@@ -13,6 +13,8 @@ import {
 
 import { Navigazione } from '../componenti/navigazione'
 
+import { NOME_STAGIONE, STAGIONI_ANNO, type Stagione } from '@/lib/mazzo/stagioni'
+
 import { togliScelta } from './azioni'
 
 export const dynamic = 'force-dynamic'
@@ -137,6 +139,9 @@ function Elenco({ titolo, scelte }: { titolo: string; scelte: Scelta[] }) {
                   ...s.fasce.map((f) => NOME_FASCIA[f as FasciaMazzo] ?? f),
                   ...(s.portata ? [NOME_PORTATA[s.portata as Portata] ?? s.portata] : []),
                   ...(s.lavoro ? ['in ufficio'] : []),
+                  ...(s.stagioni.length > 0 && s.stagioni.length < STAGIONI_ANNO.length
+                    ? [s.stagioni.map((st) => NOME_STAGIONE[st as Stagione] ?? st).join(' e ')]
+                    : []),
                 ].join(' · ')}
               </p>
             </div>

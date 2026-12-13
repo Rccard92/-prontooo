@@ -4,6 +4,7 @@ import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@pronto
 
 import { COMBINAZIONI, PREFISSO_COMBO, combinazioneDa } from './combinazioni'
 import { type Etichettatura, type TipoMazzo, propostaPerRicetta, pulisci } from './etichette'
+import { propostaStagioni } from './stagioni'
 
 /** Lo stesso prefisso di `ricettario/scelta.ts` e `giornata/daRicetta.ts`. */
 export const PREFISSO_CATALOGO = 'catalogo-'
@@ -50,7 +51,15 @@ function cartaDaCombinazione(id: string): Carta | null {
       ...(c.weekend ? ['Da weekend'] : []),
     ],
     ingredienti: c.alimenti.map((a) => a.nome),
-    proposta: { fasce: [...c.fasce], portata: null, lavoro: false },
+    proposta: {
+      fasce: [...c.fasce],
+      portata: null,
+      lavoro: false,
+      stagioni: propostaStagioni(
+        c.titolo,
+        c.alimenti.map((a) => a.nome),
+      ),
+    },
   }
 }
 
@@ -132,6 +141,7 @@ export async function prossimeCarte(
       ricettaId: ricettaIngredienti.ricettaId,
       riga: ricettaIngredienti.rigaGrezza,
       gruppo: alimenti.gruppo,
+      alimento: alimenti.nome,
     })
     .from(ricettaIngredienti)
     .leftJoin(alimenti, eq(alimenti.id, ricettaIngredienti.alimentoId))
@@ -154,7 +164,13 @@ export async function prossimeCarte(
       immagineUrl: r.immagineUrl,
       dettagli: [r.fonteNome, ...(tempo ? [tempo] : [])],
       ingredienti: sue.map((i) => i.riga),
-      proposta: propostaPerRicetta(r.ruolo, gruppi),
+      proposta: {
+        ...propostaPerRicetta(r.ruolo, gruppi),
+        stagioni: propostaStagioni(
+          r.titolo,
+          sue.map((i) => i.alimento).filter((n): n is string => n !== null),
+        ),
+      },
     }
   })
 }
@@ -194,6 +210,7 @@ export async function decidi(utenteId: number, tipo: TipoMazzo, d: Decisione): P
     fasce: voluta ? etichette.fasce : [],
     portata: voluta ? etichette.portata : null,
     lavoro: voluta ? etichette.lavoro : false,
+    stagioni: voluta ? etichette.stagioni : [],
     decisaIl: new Date(),
   }
 
@@ -264,6 +281,7 @@ export type Scelta = {
   fasce: string[]
   portata: string | null
   lavoro: boolean
+  stagioni: string[]
 }
 
 /** Le carte volute di un mazzo, per rivederle e toglierne qualcuna. */
@@ -276,6 +294,7 @@ export async function scelteVolute(utenteId: number, tipo: TipoMazzo): Promise<S
       fasce: sceltePiatti.fasce,
       portata: sceltePiatti.portata,
       lavoro: sceltePiatti.lavoro,
+      stagioni: sceltePiatti.stagioni,
     })
     .from(sceltePiatti)
     .where(

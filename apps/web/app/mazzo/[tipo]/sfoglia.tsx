@@ -13,6 +13,7 @@ import {
   type Portata,
   type TipoMazzo,
 } from '@/lib/mazzo/etichette'
+import { NOME_STAGIONE, STAGIONI_ANNO, type Stagione } from '@/lib/mazzo/stagioni'
 
 import { altreCarte, annullaCarta, salvaCarta } from '../azioni'
 
@@ -203,6 +204,19 @@ export function Sfoglia({ tipo, iniziali }: { tipo: TipoMazzo; iniziali: Carta[]
     )
   }
 
+  function cambiaStagione(st: Stagione) {
+    setEtichette((e) =>
+      e
+        ? {
+            ...e,
+            stagioni: e.stagioni.includes(st)
+              ? e.stagioni.filter((x) => x !== st)
+              : [...e.stagioni, st],
+          }
+        : e,
+    )
+  }
+
   function cambiaPortata(p: Portata) {
     setEtichette((e) => (e ? { ...e, portata: e.portata === p ? null : p } : e))
   }
@@ -293,6 +307,35 @@ export function Sfoglia({ tipo, iniziali }: { tipo: TipoMazzo; iniziali: Carta[]
                   ))}
                 </Riga>
               ) : null}
+
+              <Riga titolo="Stagione">
+                <Scelta
+                  accesa={etichette.stagioni.length === STAGIONI_ANNO.length}
+                  colore="bg-inchiostro text-bianco border-inchiostro"
+                  onClick={() => setEtichette((e) => (e ? { ...e, stagioni: [...STAGIONI_ANNO] } : e))}
+                >
+                  Tutto l&apos;anno
+                </Scelta>
+                {STAGIONI_ANNO.map((st) => (
+                  <Scelta
+                    key={st}
+                    accesa={
+                      etichette.stagioni.includes(st) &&
+                      etichette.stagioni.length < STAGIONI_ANNO.length
+                    }
+                    colore="bg-inchiostro text-bianco border-inchiostro"
+                    onClick={() =>
+                      // Da "tutto l'anno" un tocco su una stagione vuol dire
+                      // "solo questa", non "tutte tranne questa".
+                      etichette.stagioni.length === STAGIONI_ANNO.length
+                        ? setEtichette((e) => (e ? { ...e, stagioni: [st] } : e))
+                        : cambiaStagione(st)
+                    }
+                  >
+                    {NOME_STAGIONE[st]}
+                  </Scelta>
+                ))}
+              </Riga>
 
               {mazzo.lavoro ? (
                 <Riga titolo="Al lavoro">

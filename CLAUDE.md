@@ -175,6 +175,8 @@ Due mazzi, perche' sono due problemi:
 
 Ogni carta arriva con una **proposta** (`propostaPerRicetta`), perche' confermare costa un gesto e scegliere da zero tre tocchi. La proposta segue quello che e' stato detto a voce: **la cena e' leggera, niente primi e niente pasta** - un primo, o un piatto unico con dentro un cereale, si propone solo a pranzo. La proposta e' solo una proposta: nel piano entra quello che hai confermato.
 
+**La stagione e' una quarta riga della carta**, e non si calcola e basta (`lib/mazzo/stagioni.ts`). La granita non ha ingredienti di stagione e la domenica di dicembre non si propone lo stesso; la zuppa di lenticchie si potrebbe fare ad agosto e nessuno la vuole. E' un'abitudine, la dice chi mangia. La proposta viene da due fonti: i mesi degli ingredienti in `stagioni.ts` del vocabolario (una stagione conta se almeno due dei suoi tre mesi vanno bene), e il titolo - zuppe e bolliti d'autunno e d'inverno, insalate di riso e piatti freddi d'estate, granita e gelato solo d'estate. Una scelta salvata senza stagioni vale tutto l'anno (`vaBeneNel`).
+
 Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in mano, cosi' non si aspetta mai. "Riporta l'ultima" aspetta che il salvataggio sia arrivato prima di cancellarlo, altrimenti arriverebbe dopo e la carta resterebbe decisa.
 
 ## Come si compone un pasto

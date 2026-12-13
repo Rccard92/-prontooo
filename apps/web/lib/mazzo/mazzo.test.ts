@@ -5,6 +5,7 @@ import { VOCABOLARIO } from '@prontooo/db/alimenti'
 
 import { COMBINAZIONI, combinazioneDa } from './combinazioni'
 import { propostaPerRicetta, pulisci } from './etichette'
+import { propostaStagioni, stagioneDel, vaBeneNel } from './stagioni'
 
 describe('combinazioni', () => {
   const nomi = new Set(VOCABOLARIO.map((v) => v.nome))
@@ -77,15 +78,25 @@ describe('proposta per una ricetta del catalogo', () => {
 
 describe('pulizia di quello che arriva dal telefono', () => {
   it('il mazzo dei piatti non accetta la colazione', () => {
-    const p = pulisci('piatti', { fasce: ['colazione', 'cena'], portata: 'secondo', lavoro: true })
+    const p = pulisci('piatti', {
+      fasce: ['colazione', 'cena'],
+      portata: 'secondo',
+      lavoro: true,
+      stagioni: ['inverno'],
+    })
 
-    assert.deepEqual(p, { fasce: ['cena'], portata: 'secondo', lavoro: true })
+    assert.deepEqual(p, { fasce: ['cena'], portata: 'secondo', lavoro: true, stagioni: ['inverno'] })
   })
 
   it("il mazzo leggero non accetta pranzo, portate ne' lavoro", () => {
-    const p = pulisci('leggeri', { fasce: ['pranzo', 'merenda'], portata: 'primo', lavoro: true })
+    const p = pulisci('leggeri', {
+      fasce: ['pranzo', 'merenda'],
+      portata: 'primo',
+      lavoro: true,
+      stagioni: ['estate'],
+    })
 
-    assert.deepEqual(p, { fasce: ['merenda'], portata: null, lavoro: false })
+    assert.deepEqual(p, { fasce: ['merenda'], portata: null, lavoro: false, stagioni: ['estate'] })
   })
 
   it('una portata inventata non passa', () => {
@@ -93,8 +104,70 @@ describe('pulizia di quello che arriva dal telefono', () => {
       fasce: ['pranzo'],
       portata: 'antipastone' as never,
       lavoro: false,
+      stagioni: [],
     })
 
     assert.equal(p.portata, null)
+  })
+})
+
+describe('stagioni', () => {
+  it('la granita si propone solo d\'estate', () => {
+    assert.deepEqual(propostaStagioni('Granita e brioche col tuppo', ['Granita siciliana']), [
+      'estate',
+    ])
+  })
+
+  it('una zuppa e\' un piatto d\'autunno e d\'inverno', () => {
+    assert.deepEqual(propostaStagioni('Zuppa di lenticchie', ['Lenticchie secche']), [
+      'autunno',
+      'inverno',
+    ])
+  })
+
+  it('senza ingredienti di stagione e senza indizi, tutto l\'anno', () => {
+    assert.deepEqual(propostaStagioni('Pasta e ceci', ['Pasta di semola', 'Ceci lessati']), [
+      'primavera',
+      'estate',
+      'autunno',
+      'inverno',
+    ])
+  })
+
+  it('gli ingredienti stringono: le zucchine, da maggio a settembre, sono d\'estate', () => {
+    assert.deepEqual(propostaStagioni('Pasta con le zucchine', ['Zucchine']), ['estate'])
+  })
+
+  it('i kiwi stanno fra l\'inverno e la primavera', () => {
+    assert.deepEqual(propostaStagioni('Skyr con kiwi', ['Skyr', 'Kiwi']), ['primavera', 'inverno'])
+  })
+
+  it('un\'insalata di riso coi pomodori e\' d\'estate, non anche di primavera', () => {
+    assert.deepEqual(propostaStagioni('Insalata di riso', ['Riso basmati', 'Pomodorini']), ['estate'])
+  })
+
+  it('una carbonara non dipende dalla stagione', () => {
+    assert.equal(propostaStagioni('Spaghetti alla carbonara', ['Pasta di semola', 'Uova']).length, 4)
+  })
+
+  it('ogni combinazione ha almeno una stagione proposta', () => {
+    for (const c of COMBINAZIONI) {
+      const st = propostaStagioni(
+        c.titolo,
+        c.alimenti.map((a) => a.nome),
+      )
+
+      assert.ok(st.length > 0, c.id)
+    }
+  })
+
+  it('dicembre e\' inverno, e la granita a dicembre non va', () => {
+    assert.equal(stagioneDel(12), 'inverno')
+    assert.equal(vaBeneNel(['estate'], 12), false)
+    assert.equal(vaBeneNel(['estate'], 7), true)
+  })
+
+  it('una scelta senza stagioni vale tutto l\'anno', () => {
+    assert.equal(vaBeneNel([], 12), true)
   })
 })

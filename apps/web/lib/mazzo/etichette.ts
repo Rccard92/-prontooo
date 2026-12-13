@@ -1,10 +1,12 @@
+import { STAGIONI_ANNO, type Stagione } from './stagioni'
+
 /**
  * Le etichette di una carta: dove la metti, cos'e', se viaggia.
  *
  * Sono poche apposta. Con dieci etichette per carta la stessa ricetta oggi
  * finisce in un posto e domani in un altro, e un catalogo etichettato a caso
- * vale quanto uno etichettato da una tabella di parole. Tre righe, sempre le
- * stesse, e tutto il resto - i minuti, gli allergeni, la proteina - si ricava
+ * vale quanto uno etichettato da una tabella di parole. Quattro righe, sempre
+ * le stesse, e tutto il resto - i minuti, gli allergeni, la proteina - si ricava
  * dagli ingredienti invece di chiederlo.
  */
 export const FASCE_MAZZO = ['colazione', 'spuntino', 'pranzo', 'merenda', 'cena'] as const
@@ -17,6 +19,8 @@ export type Etichettatura = {
   fasce: FasciaMazzo[]
   portata: Portata | null
   lavoro: boolean
+  /** Quando ha senso proporla. Tutte e quattro = tutto l'anno. */
+  stagioni: Stagione[]
 }
 
 export const NOME_FASCIA: Record<FasciaMazzo, string> = {
@@ -71,7 +75,10 @@ export function eTipoMazzo(valore: string): valore is TipoMazzo {
  * - un secondo va bene a pranzo e a cena
  * - un dolce non si propone in nessun pasto: lo metti tu dove vuoi, se lo vuoi
  */
-export function propostaPerRicetta(ruolo: string | null, gruppi: string[]): Etichettatura {
+export function propostaPerRicetta(
+  ruolo: string | null,
+  gruppi: string[],
+): Omit<Etichettatura, 'stagioni'> {
   const conCereale = gruppi.includes('cereale')
 
   switch (ruolo) {
@@ -106,5 +113,14 @@ export function pulisci(tipo: TipoMazzo, grezze: Etichettatura): Etichettatura {
   const portata =
     grezze.portata !== null && mazzo.portate.includes(grezze.portata) ? grezze.portata : null
 
-  return { fasce, portata, lavoro: mazzo.lavoro && grezze.lavoro === true }
+  // Nessuna stagione non vuol dire "mai": una ricetta che non esce mai si
+  // scarta, non si tiene. Vuol dire che non l'hai detto, e vale tutto l'anno.
+  const stagioni = STAGIONI_ANNO.filter((st) => (grezze.stagioni ?? []).includes(st))
+
+  return {
+    fasce,
+    portata,
+    lavoro: mazzo.lavoro && grezze.lavoro === true,
+    stagioni: stagioni.length > 0 ? stagioni : [...STAGIONI_ANNO],
+  }
 }

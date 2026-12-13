@@ -666,6 +666,10 @@ export const sceltePiatti = pgTable(
     portata: text('portata'),
     // Si puo' portare al lavoro: regge il viaggio e si scalda.
     lavoro: boolean('lavoro').notNull().default(false),
+    // primavera, estate, autunno, inverno: quando ha senso proporla. La
+    // granita non ha ingredienti di stagione e a dicembre non si propone
+    // lo stesso - e' un'abitudine, e la dice chi mangia.
+    stagioni: jsonb('stagioni').$type<string[]>().notNull().default([]),
     decisaIl: timestamp('decisa_il', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex('scelte_piatti_utente_chiave_idx').on(t.utenteId, t.chiave)],

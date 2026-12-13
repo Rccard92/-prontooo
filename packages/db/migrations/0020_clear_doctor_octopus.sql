@@ -1,0 +1,1 @@
+ALTER TABLE "scelte_piatti" ADD COLUMN "stagioni" jsonb DEFAULT '[]'::jsonb NOT NULL;

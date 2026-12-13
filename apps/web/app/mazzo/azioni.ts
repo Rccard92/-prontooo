@@ -42,6 +42,7 @@ export async function salvaCarta(
       fasce: Array.isArray(e.fasce) ? e.fasce : [],
       portata: typeof e.portata === 'string' ? e.portata : null,
       lavoro: e.lavoro === true,
+      stagioni: Array.isArray(e.stagioni) ? e.stagioni : [],
     },
   })
 }
