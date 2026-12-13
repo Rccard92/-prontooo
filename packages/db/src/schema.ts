@@ -635,3 +635,40 @@ export const promemoriaMandati = pgTable(
   },
   (t) => [uniqueIndex('promemoria_genere_data_idx').on(t.utenteId, t.genere, t.data)],
 )
+
+/**
+ * Le carte del mazzo: per ogni ricetta, se l'hai voluta e dove la metti.
+ *
+ * E' la risposta al tiramisu' a colazione. Prima a quale pasto andasse una
+ * ricetta lo indovinava una tabella di parole sul titolo, e quello che non era
+ * vietato era permesso. Qui lo dice chi la mangia, una carta alla volta, e
+ * nel piano entra **solo** quello che ha una riga con `voluta` vero - e solo
+ * nelle fasce scritte qui.
+ *
+ * `chiave` tiene insieme i due mondi con lo stesso prefisso di
+ * `giornata_pasti.ricetta_libro`: `catalogo-123` per una ricetta raccolta dai
+ * siti, `combo-yogurt-greco-mirtilli` per una combinazione di colazione o
+ * merenda. Non e' una foreign key apposta: le combinazioni stanno nel codice.
+ */
+export const sceltePiatti = pgTable(
+  'scelte_piatti',
+  {
+    id: serial('id').primaryKey(),
+    utenteId: integer('utente_id')
+      .notNull()
+      .references(() => utenti.id, { onDelete: 'cascade' }),
+    chiave: text('chiave').notNull(),
+    voluta: boolean('voluta').notNull(),
+    // Le fasce in cui la vuoi: colazione, spuntino, pranzo, merenda, cena.
+    // Vuoto quando non la vuoi.
+    fasce: jsonb('fasce').$type<string[]>().notNull().default([]),
+    // primo, secondo, piatto_unico, contorno, dolce. Nullo per le combinazioni.
+    portata: text('portata'),
+    // Si puo' portare al lavoro: regge il viaggio e si scalda.
+    lavoro: boolean('lavoro').notNull().default(false),
+    decisaIl: timestamp('decisa_il', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('scelte_piatti_utente_chiave_idx').on(t.utenteId, t.chiave)],
+)
+
+export type SceltaPiatto = typeof sceltePiatti.$inferSelect

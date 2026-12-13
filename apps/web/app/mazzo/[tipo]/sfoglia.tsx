@@ -1,0 +1,470 @@
+'use client'
+
+import Link from 'next/link'
+import { type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
+
+import type { Carta } from '@/lib/mazzo/archivio'
+import {
+  type Etichettatura,
+  type FasciaMazzo,
+  MAZZI,
+  NOME_FASCIA,
+  NOME_PORTATA,
+  type Portata,
+  type TipoMazzo,
+} from '@/lib/mazzo/etichette'
+
+import { altreCarte, annullaCarta, salvaCarta } from '../azioni'
+
+/** Quanto bisogna trascinare perche' valga come decisione. */
+const SOGLIA = 110
+/** Sotto questo numero di carte in mano se ne chiedono altre. */
+const RISERVA = 5
+
+/** Ogni fascia ha il suo colore fisso in tutta l'app. */
+const COLORE_FASCIA: Record<FasciaMazzo, string> = {
+  colazione: 'bg-limone text-inchiostro border-limone',
+  spuntino: 'bg-limone text-inchiostro border-limone',
+  merenda: 'bg-limone text-inchiostro border-limone',
+  pranzo: 'bg-basilico text-bianco border-basilico',
+  cena: 'bg-pomodoro text-bianco border-pomodoro',
+}
+
+const SPENTA = 'bg-bianco text-fumo border-bordo'
+
+type Fatta = { carta: Carta; etichette: Etichettatura; voluta: boolean }
+
+export function Sfoglia({ tipo, iniziali }: { tipo: TipoMazzo; iniziali: Carta[] }) {
+  const mazzo = MAZZI[tipo]
+
+  const [coda, setCoda] = useState<Carta[]>(iniziali)
+  const [etichette, setEtichette] = useState<Etichettatura | null>(iniziali[0]?.proposta ?? null)
+  const [dx, setDx] = useState(0)
+  const [uscita, setUscita] = useState<'si' | 'no' | null>(null)
+  const [ultima, setUltima] = useState<Fatta | null>(null)
+  const [avviso, setAvviso] = useState<string | null>(null)
+  const [conto, setConto] = useState({ si: 0, no: 0 })
+  // Il server ha detto che non ce ne sono altre. Non e' "finite": puo' darsi
+  // che ce ne siano ancora in mano.
+  const [esaurito, setEsaurito] = useState(iniziali.length === 0)
+  const [trascino, setTrascino] = useState(false)
+
+  const partenza = useRef<number | null>(null)
+  const chiedendo = useRef(false)
+  // I salvataggi ancora in corso, per chiave: "riporta l'ultima" aspetta che
+  // il salvataggio sia arrivato prima di cancellarlo, altrimenti arriverebbe
+  // dopo e la carta resterebbe decisa.
+  const salvataggi = useRef(new Map<string, Promise<boolean>>())
+
+  const corrente = coda[0] ?? null
+  // Le combinazioni non hanno foto: al suo posto si scrive cosa c'e' dentro.
+  const combinazione = corrente?.chiave.startsWith('combo-') ?? false
+
+  // La carta nuova arriva con la sua proposta, non con le etichette di quella
+  // di prima.
+  useEffect(() => {
+    setEtichette(corrente?.proposta ?? null)
+    setAvviso(null)
+  }, [corrente?.chiave]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // La foto della prossima si scarica adesso, cosi' quando arriva c'e' gia'.
+  useEffect(() => {
+    const prossima = coda[1]?.immagineUrl
+
+    if (prossima) new Image().src = prossima
+  }, [coda])
+
+  const rifornisci = useCallback(
+    async (inMano: Carta[]) => {
+      if (chiedendo.current) return
+
+      chiedendo.current = true
+
+      try {
+        const inViaggio = [...inMano.map((c) => c.chiave), ...salvataggi.current.keys()]
+        const nuove = await altreCarte(tipo, inViaggio)
+
+        setCoda((attuale) => {
+          const gia = new Set(attuale.map((c) => c.chiave))
+
+          return [...attuale, ...nuove.filter((c) => !gia.has(c.chiave))]
+        })
+
+        if (nuove.length === 0) setEsaurito(true)
+      } finally {
+        chiedendo.current = false
+      }
+    },
+    [tipo],
+  )
+
+  // Quando in mano ne restano poche se ne chiedono altre. Sta in un effetto e
+  // non dentro `decidi`: chiamare il server mentre React calcola lo stato
+  // nuovo e' un aggiornamento nel mezzo di un render, e React lo rifiuta.
+  useEffect(() => {
+    if (!esaurito && coda.length < RISERVA) void rifornisci(coda)
+  }, [coda, esaurito, rifornisci])
+
+  const finite = esaurito && coda.length === 0
+
+  const decidi = useCallback(
+    (voluta: boolean) => {
+      if (!corrente || !etichette || uscita) return
+
+      if (voluta && etichette.fasce.length === 0) {
+        setAvviso('Scegli almeno un pasto in cui la vuoi.')
+        setDx(0)
+
+        return
+      }
+
+      const fatta: Fatta = { carta: corrente, etichette, voluta }
+
+      setUscita(voluta ? 'si' : 'no')
+
+      const salvataggio = salvaCarta(tipo, corrente.chiave, voluta, etichette)
+        .catch(() => false)
+        .then((ok) => {
+          if (!ok) setAvviso(`Non sono riuscito a salvare «${fatta.carta.titolo}». Riprova.`)
+
+          return ok
+        })
+        .finally(() => salvataggi.current.delete(fatta.carta.chiave))
+
+      salvataggi.current.set(corrente.chiave, salvataggio)
+
+      window.setTimeout(() => {
+        setCoda((attuale) => attuale.slice(1))
+        setUltima(fatta)
+        setConto((c) => (voluta ? { ...c, si: c.si + 1 } : { ...c, no: c.no + 1 }))
+        setUscita(null)
+        setDx(0)
+      }, 200)
+    },
+    [corrente, etichette, uscita, tipo],
+  )
+
+  const riporta = useCallback(async () => {
+    if (!ultima || uscita) return
+
+    const { carta, etichette: sue, voluta } = ultima
+
+    setUltima(null)
+    setConto((c) => (voluta ? { ...c, si: c.si - 1 } : { ...c, no: c.no - 1 }))
+    await salvataggi.current.get(carta.chiave)
+    await annullaCarta(carta.chiave)
+
+    setCoda((attuale) => [{ ...carta, proposta: sue }, ...attuale])
+  }, [ultima, uscita])
+
+  // Dalla tastiera, per chi sfoglia dal computer.
+  useEffect(() => {
+    function tasto(e: KeyboardEvent) {
+      if (e.key === 'ArrowRight') decidi(true)
+      if (e.key === 'ArrowLeft') decidi(false)
+      if (e.key === 'Backspace') void riporta()
+    }
+
+    window.addEventListener('keydown', tasto)
+
+    return () => window.removeEventListener('keydown', tasto)
+  }, [decidi, riporta])
+
+  function giu(e: PointerEvent<HTMLElement>) {
+    // I tocchi sulle etichette sono tocchi, non trascinamenti.
+    if ((e.target as HTMLElement).closest('button, a')) return
+
+    partenza.current = e.clientX
+    setTrascino(true)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  function muovi(e: PointerEvent<HTMLElement>) {
+    if (partenza.current === null) return
+
+    setDx(e.clientX - partenza.current)
+  }
+
+  function su() {
+    if (partenza.current === null) return
+
+    partenza.current = null
+    setTrascino(false)
+
+    if (dx > SOGLIA) decidi(true)
+    else if (dx < -SOGLIA) decidi(false)
+    else setDx(0)
+  }
+
+  function cambiaFascia(f: FasciaMazzo) {
+    setAvviso(null)
+    setEtichette((e) =>
+      e ? { ...e, fasce: e.fasce.includes(f) ? e.fasce.filter((x) => x !== f) : [...e.fasce, f] } : e,
+    )
+  }
+
+  function cambiaPortata(p: Portata) {
+    setEtichette((e) => (e ? { ...e, portata: e.portata === p ? null : p } : e))
+  }
+
+  const spostamento = uscita === 'si' ? 600 : uscita === 'no' ? -600 : dx
+
+  return (
+    // La carta che esce di lato non deve allargare la pagina: sul telefono
+    // farebbe rimpicciolire tutto e spostare la barra dei tasti.
+    <div className="min-h-dvh overflow-x-clip bg-fondo pb-36">
+      <header className="mx-auto flex max-w-md items-center justify-between px-4 pt-5">
+        <Link href="/mazzo" className="text-sm font-semibold text-basilico-scuro">
+          Le tue ricette
+        </Link>
+        <p className="cifre text-sm text-fumo">
+          {conto.si} tenute · {conto.no} scartate
+        </p>
+      </header>
+
+      <main className="mx-auto max-w-md px-4 pt-3">
+        <h1 className="font-marchio text-2xl text-inchiostro">{mazzo.titolo}</h1>
+
+        {corrente && etichette ? (
+          <article
+            onPointerDown={giu}
+            onPointerMove={muovi}
+            onPointerUp={su}
+            onPointerCancel={su}
+            className="scheda relative mt-4 touch-pan-y overflow-hidden select-none"
+            style={{
+              transform: `translateX(${spostamento}px) rotate(${spostamento / 25}deg)`,
+              transition: trascino ? 'none' : 'transform 200ms ease',
+            }}
+          >
+            <Timbro testo="Tienila" lato="sinistra" visibile={dx / SOGLIA} colore="basilico" />
+            <Timbro testo="Scarta" lato="destra" visibile={-dx / SOGLIA} colore="pomodoro" />
+
+            {corrente.immagineUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- le foto arrivano da domini arbitrari
+              <img
+                src={corrente.immagineUrl}
+                alt=""
+                draggable={false}
+                className="aspect-4/3 w-full object-cover"
+              />
+            ) : combinazione ? (
+              <div className="flex aspect-[5/2] w-full items-end bg-limone-tenue p-5">
+                <p className="font-marchio text-xl leading-tight text-inchiostro">
+                  {corrente.ingredienti.join(' · ')}
+                </p>
+              </div>
+            ) : (
+              <div className="flex aspect-[5/2] w-full items-center justify-center bg-basilico-tenue">
+                <span className="font-marchio text-xl text-basilico-scuro">senza foto</span>
+              </div>
+            )}
+
+            <div className="p-5">
+              <h2 className="text-xl leading-snug font-bold text-inchiostro">{corrente.titolo}</h2>
+              <p className="cifre mt-1 text-sm text-fumo">{corrente.dettagli.join(' · ')}</p>
+
+              {combinazione ? null : <Ingredienti righe={corrente.ingredienti} />}
+
+              <Riga titolo="Quando">
+                {mazzo.fasce.map((f) => (
+                  <Scelta
+                    key={f}
+                    accesa={etichette.fasce.includes(f)}
+                    colore={COLORE_FASCIA[f]}
+                    onClick={() => cambiaFascia(f)}
+                  >
+                    {NOME_FASCIA[f]}
+                  </Scelta>
+                ))}
+              </Riga>
+
+              {mazzo.portate.length > 0 ? (
+                <Riga titolo="Cos'è">
+                  {mazzo.portate.map((p) => (
+                    <Scelta
+                      key={p}
+                      accesa={etichette.portata === p}
+                      colore="bg-inchiostro text-bianco border-inchiostro"
+                      onClick={() => cambiaPortata(p)}
+                    >
+                      {NOME_PORTATA[p]}
+                    </Scelta>
+                  ))}
+                </Riga>
+              ) : null}
+
+              {mazzo.lavoro ? (
+                <Riga titolo="Al lavoro">
+                  <Scelta
+                    accesa={etichette.lavoro}
+                    colore="bg-basilico text-bianco border-basilico"
+                    onClick={() => setEtichette((e) => (e ? { ...e, lavoro: !e.lavoro } : e))}
+                  >
+                    Si porta in ufficio
+                  </Scelta>
+                </Riga>
+              ) : null}
+
+              {avviso ? (
+                <p role="alert" className="mt-4 text-sm font-semibold text-pomodoro">
+                  {avviso}
+                </p>
+              ) : null}
+            </div>
+          </article>
+        ) : finite ? (
+          <div className="scheda mt-4 px-6 py-12 text-center">
+            <h2 className="font-marchio text-2xl text-inchiostro">Mazzo finito</h2>
+            <p className="mx-auto mt-3 max-w-xs text-fumo">
+              Hai visto tutte le carte. Le tue scelte le trovi nelle tue ricette, e da lì puoi
+              toglierne una quando vuoi.
+            </p>
+            <Link href="/mazzo" className="bottone mt-8 hover:bg-basilico-scuro">
+              Vedi le tue ricette
+            </Link>
+          </div>
+        ) : (
+          <div className="scheda mt-4 px-6 py-12 text-center text-fumo">Prendo le carte…</div>
+        )}
+      </main>
+
+      {corrente ? (
+        <nav
+          aria-label="Decidi"
+          className="fixed inset-x-0 bottom-0 z-20 border-t border-bordo bg-bianco/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+        >
+          <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-3">
+            <button
+              type="button"
+              onClick={() => decidi(false)}
+              className="flex-1 rounded-full border-2 border-pomodoro py-3 font-semibold text-pomodoro"
+            >
+              Scarta
+            </button>
+            <button
+              type="button"
+              onClick={() => void riporta()}
+              disabled={!ultima}
+              aria-label="Riporta l'ultima carta"
+              title="Riporta l'ultima carta"
+              className="flex size-12 shrink-0 items-center justify-center rounded-full bg-fondo text-fumo disabled:opacity-30"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="size-6"
+                aria-hidden="true"
+              >
+                <path d="M9 14 4 9l5-5" />
+                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => decidi(true)}
+              className="bottone flex-1 py-3 hover:bg-basilico-scuro"
+            >
+              Tienila
+            </button>
+          </div>
+        </nav>
+      ) : null}
+    </div>
+  )
+}
+
+function Ingredienti({ righe }: { righe: string[] }) {
+  const [tutti, setTutti] = useState(false)
+  const mostrate = tutti ? righe : righe.slice(0, 7)
+
+  if (righe.length === 0) return null
+
+  return (
+    <div className="mt-4">
+      <ul className="space-y-1 text-[15px] text-inchiostro">
+        {mostrate.map((r, i) => (
+          <li key={i} className="flex gap-2">
+            <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-basilico" />
+            <span>{r}</span>
+          </li>
+        ))}
+      </ul>
+      {righe.length > 7 && !tutti ? (
+        <button
+          type="button"
+          onClick={() => setTutti(true)}
+          className="mt-2 text-sm font-semibold text-basilico-scuro"
+        >
+          Altri {righe.length - 7} ingredienti
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+function Riga({ titolo, children }: { titolo: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-5">
+      <p className="text-xs font-semibold tracking-wide text-fumo uppercase">{titolo}</p>
+      <div className="mt-2 flex flex-wrap gap-2">{children}</div>
+    </div>
+  )
+}
+
+function Scelta({
+  accesa,
+  colore,
+  onClick,
+  children,
+}: {
+  accesa: boolean
+  colore: string
+  onClick: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={accesa}
+      onClick={onClick}
+      className={`rounded-full border px-3.5 py-2 text-sm font-semibold transition-colors ${
+        accesa ? colore : SPENTA
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
+
+function Timbro({
+  testo,
+  lato,
+  visibile,
+  colore,
+}: {
+  testo: string
+  lato: 'sinistra' | 'destra'
+  visibile: number
+  colore: 'basilico' | 'pomodoro'
+}) {
+  const opacita = Math.max(0, Math.min(1, visibile))
+
+  if (opacita === 0) return null
+
+  return (
+    <span
+      aria-hidden="true"
+      className={`absolute top-5 z-10 rounded-xl border-4 bg-bianco/80 px-3 py-1 font-marchio text-2xl ${
+        lato === 'sinistra' ? 'left-5 -rotate-12' : 'right-5 rotate-12'
+      } ${colore === 'basilico' ? 'border-basilico text-basilico' : 'border-pomodoro text-pomodoro'}`}
+      style={{ opacity: opacita }}
+    >
+      {testo}
+    </span>
+  )
+}

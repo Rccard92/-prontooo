@@ -158,7 +158,24 @@ Fase 0 chiusa: repo, Postgres con volume, web e worker in produzione, deploy aut
 
 Fatto: login multiutente, benvenuto a passi, scelta degli ingredienti per macro-categorie, volantini scaricati da soli, catalogo che si riempie da solo dalle sitemap, wizard, lista degli ingredienti (PDF del nutrizionista o scelta a mano), giornata ON/OFF con ricalibrazione, lista della spesa derivata, ricettario per componenti e modalita' cucina, volantini e offerte con soglia di confidenza, PWA installabile che regge senza rete, promemoria push, storico e peso, import manuale come attrezzo da officina.
 
-Manca solo `ANTHROPIC_API_KEY` su Railway. La catena e' scritta e deployata: senza chiave il worker lo dice nei log a ogni giro e il catalogo resta sfogliabile com'era; il giorno che la chiave c'e', parte da sola.
+La chiave Anthropic c'e': a dicembre 2026 il catalogo era tutto normalizzato, 2526 ricette raccolte e 1674 utilizzabili nel piano.
+
+**Dicembre 2026, si riparte dalle ricette.** Da settembre l'app non l'aveva usata nessuno, e il motivo era il cuore: piatti che non tornavano, il tiramisu' a colazione. Il primo pezzo rifatto e' il **mazzo** (sotto). Il prossimo e' il pianificatore che pesca **solo** dal mazzo.
+
+## Il mazzo: le ricette le sceglie chi le mangia
+
+`apps/web/lib/mazzo/` e `app/mazzo/`. Si sfoglia come Tinder: a destra la tieni, a sinistra la scarti, e prima di tenerla correggi con un tocco **quando** la mangi (colazione, meta' mattina, pranzo, pomeriggio, cena), **cos'e'** (primo, secondo, piatto unico, contorno, dolce) e se **si porta in ufficio**. Le decisioni stanno in `scelte_piatti`, per utente.
+
+Nasce dal tiramisu' a colazione, che non era un caso sfortunato: `fasce.ts` diceva `dolce: ['colazione', 'merenda']`, e "dolce" lo decideva una lista di parole sul titolo. Due errori: la conoscenza era **indovinata**, e quello che non era vietato era **permesso**. Il mazzo li rovescia tutti e due. Nel piano deve entrare solo quello che ha una riga con `voluta` vero, e solo nelle fasce scritte li'.
+
+Due mazzi, perche' sono due problemi:
+
+- **Colazioni e merende** non sono ricette dei siti, sono abitudini: a casa si gira su otto o dieci colazioni. Stanno in `combinazioni.ts`, scritte per intero e concrete ("Yogurt greco con banana e gocce di cioccolato"), e ogni alimento deve esistere nel vocabolario col suo nome - lo controlla il test
+- **Pranzi e cene** sono le ricette del catalogo che il piano sa usare (`posti` non vuoto), primi, secondi, piatti unici e contorni. I dolci non entrano nel mazzo: nei cinque pasti non c'e' un posto per il dolce
+
+Ogni carta arriva con una **proposta** (`propostaPerRicetta`), perche' confermare costa un gesto e scegliere da zero tre tocchi. La proposta segue quello che e' stato detto a voce: **la cena e' leggera, niente primi e niente pasta** - un primo, o un piatto unico con dentro un cereale, si propone solo a pranzo. La proposta e' solo una proposta: nel piano entra quello che hai confermato.
+
+Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in mano, cosi' non si aspetta mai. "Riporta l'ultima" aspetta che il salvataggio sia arrivato prima di cancellarlo, altrimenti arriverebbe dopo e la carta resterebbe decisa.
 
 ## Come si compone un pasto
 

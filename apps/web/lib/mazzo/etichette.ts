@@ -1,0 +1,110 @@
+/**
+ * Le etichette di una carta: dove la metti, cos'e', se viaggia.
+ *
+ * Sono poche apposta. Con dieci etichette per carta la stessa ricetta oggi
+ * finisce in un posto e domani in un altro, e un catalogo etichettato a caso
+ * vale quanto uno etichettato da una tabella di parole. Tre righe, sempre le
+ * stesse, e tutto il resto - i minuti, gli allergeni, la proteina - si ricava
+ * dagli ingredienti invece di chiederlo.
+ */
+export const FASCE_MAZZO = ['colazione', 'spuntino', 'pranzo', 'merenda', 'cena'] as const
+export type FasciaMazzo = (typeof FASCE_MAZZO)[number]
+
+export const PORTATE = ['primo', 'secondo', 'piatto_unico', 'contorno', 'dolce'] as const
+export type Portata = (typeof PORTATE)[number]
+
+export type Etichettatura = {
+  fasce: FasciaMazzo[]
+  portata: Portata | null
+  lavoro: boolean
+}
+
+export const NOME_FASCIA: Record<FasciaMazzo, string> = {
+  colazione: 'Colazione',
+  spuntino: 'Metà mattina',
+  pranzo: 'Pranzo',
+  merenda: 'Pomeriggio',
+  cena: 'Cena',
+}
+
+export const NOME_PORTATA: Record<Portata, string> = {
+  primo: 'Primo',
+  secondo: 'Secondo',
+  piatto_unico: 'Piatto unico',
+  contorno: 'Contorno',
+  dolce: 'Dolce',
+}
+
+/** I due mazzi, e cosa si puo' scegliere in ognuno. */
+export const MAZZI = {
+  leggeri: {
+    titolo: 'Colazioni e merende',
+    fasce: ['colazione', 'spuntino', 'merenda'] as FasciaMazzo[],
+    portate: [] as Portata[],
+    lavoro: false,
+  },
+  piatti: {
+    titolo: 'Pranzi e cene',
+    fasce: ['pranzo', 'cena'] as FasciaMazzo[],
+    portate: ['primo', 'secondo', 'piatto_unico', 'contorno', 'dolce'] as Portata[],
+    lavoro: true,
+  },
+} as const
+
+export type TipoMazzo = keyof typeof MAZZI
+
+export function eTipoMazzo(valore: string): valore is TipoMazzo {
+  return valore in MAZZI
+}
+
+/**
+ * La proposta per una ricetta del catalogo, prima che tu la guardi.
+ *
+ * Serve solo a farti andare veloce: confermare costa un gesto, scegliere da
+ * zero tre tocchi. Chi decide resta chi sfoglia, e nel piano entra quello che
+ * ha confermato, non questa proposta.
+ *
+ * Le regole sono quelle dette a voce, non un modello:
+ * - **la cena e' leggera: niente primi e niente pasta.** Un primo si propone
+ *   solo a pranzo, e un piatto unico con dentro pasta, riso o un altro
+ *   cereale pure
+ * - un secondo va bene a pranzo e a cena
+ * - un dolce non si propone in nessun pasto: lo metti tu dove vuoi, se lo vuoi
+ */
+export function propostaPerRicetta(ruolo: string | null, gruppi: string[]): Etichettatura {
+  const conCereale = gruppi.includes('cereale')
+
+  switch (ruolo) {
+    case 'primo':
+      return { fasce: ['pranzo'], portata: 'primo', lavoro: false }
+    case 'secondo':
+      return { fasce: ['pranzo', 'cena'], portata: 'secondo', lavoro: false }
+    case 'piatto_unico':
+      return {
+        fasce: conCereale ? ['pranzo'] : ['pranzo', 'cena'],
+        portata: 'piatto_unico',
+        lavoro: false,
+      }
+    case 'contorno':
+      return { fasce: ['pranzo', 'cena'], portata: 'contorno', lavoro: false }
+    case 'dolce':
+      return { fasce: [], portata: 'dolce', lavoro: false }
+    default:
+      return { fasce: ['pranzo'], portata: null, lavoro: false }
+  }
+}
+
+/**
+ * Tiene solo quello che quel mazzo ammette.
+ *
+ * Arriva da un form, quindi si pulisce: una fascia che il mazzo non offre o
+ * una portata inventata non si salvano.
+ */
+export function pulisci(tipo: TipoMazzo, grezze: Etichettatura): Etichettatura {
+  const mazzo = MAZZI[tipo]
+  const fasce = FASCE_MAZZO.filter((f) => grezze.fasce.includes(f) && mazzo.fasce.includes(f))
+  const portata =
+    grezze.portata !== null && mazzo.portate.includes(grezze.portata) ? grezze.portata : null
+
+  return { fasce, portata, lavoro: mazzo.lavoro && grezze.lavoro === true }
+}

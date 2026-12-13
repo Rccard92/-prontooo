@@ -13,7 +13,7 @@ import Link from 'next/link'
  * sbaglia. Gli ingredienti e l'uscita stanno nel profilo - la lista la scrivi
  * una volta, l'uscita la usi quasi mai, e tutte e due sono roba tua.
  */
-type Voce = 'oggi' | 'spesa' | 'offerte' | 'storico' | 'profilo'
+type Voce = 'oggi' | 'spesa' | 'ricette' | 'offerte' | 'storico' | 'profilo'
 
 const VOCI: { href: string; nome: string; chiave: Voce; disegno: string[] }[] = [
   // I disegni sono tracciati a mano qui dentro invece di arrivare da una
@@ -31,11 +31,16 @@ const VOCI: { href: string; nome: string; chiave: Voce; disegno: string[] }[] = 
     chiave: 'spesa',
     disegno: ['M6 8h12l1 12H5L6 8Z', 'M9 8a3 3 0 0 1 6 0'],
   },
+  // Le offerte hanno lasciato il posto alle ricette: adesso il pezzo da
+  // curare e' cosa si mangia, e le offerte restano raggiungibili da /offerte.
   {
-    href: '/offerte',
-    nome: 'Offerte',
-    chiave: 'offerte',
-    disegno: ['M20.6 13.4 12 22l-9-9V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z', 'M7.5 7.5h.01'],
+    href: '/mazzo',
+    nome: 'Ricette',
+    chiave: 'ricette',
+    disegno: [
+      'M4 19.5A2.5 2.5 0 0 1 6.5 17H20',
+      'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z',
+    ],
   },
   {
     href: '/storico',
@@ -55,7 +60,7 @@ export function Navigazione({ attiva }: { attiva?: Voce }) {
   return (
     <nav
       aria-label="Sezioni"
-      // `pb-[env(...)]` e' la barra di casa dell'iPhone: senza, le voci ci
+      // `pb-[env(safe-area-inset-bottom)]` e' la barra di casa dell'iPhone: senza, le voci ci
       // finiscono sotto e il tocco lo prende il telefono invece dell'app.
       className="fixed inset-x-0 bottom-0 z-20 border-t border-bordo bg-bianco/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
     >

@@ -1,0 +1,312 @@
+import { and, asc, eq, inArray, notInArray, sql } from 'drizzle-orm'
+
+import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@prontooo/db'
+
+import { COMBINAZIONI, PREFISSO_COMBO, combinazioneDa } from './combinazioni'
+import { type Etichettatura, type TipoMazzo, propostaPerRicetta, pulisci } from './etichette'
+
+/** Lo stesso prefisso di `ricettario/scelta.ts` e `giornata/daRicetta.ts`. */
+export const PREFISSO_CATALOGO = 'catalogo-'
+
+/**
+ * Le portate che il mazzo dei piatti mostra. I dolci restano fuori: nei cinque
+ * pasti della giornata non c'e' un posto per il dolce, e sfogliarli sarebbe
+ * tempo speso per niente.
+ */
+const RUOLI_NEL_MAZZO = ['primo', 'secondo', 'piatto_unico', 'contorno']
+
+function durata(minuti: number | null): string | null {
+  if (minuti === null || minuti <= 0) return null
+  if (minuti < 60) return `${minuti} min`
+
+  const ore = Math.floor(minuti / 60)
+  const resto = minuti % 60
+
+  return resto === 0 ? `${ore} h` : `${ore} h ${resto} min`
+}
+
+export type Carta = {
+  chiave: string
+  titolo: string
+  immagineUrl: string | null
+  /** Una riga sotto il titolo: fonte, minuti, dolce o salata. */
+  dettagli: string[]
+  ingredienti: string[]
+  proposta: Etichettatura
+}
+
+function cartaDaCombinazione(id: string): Carta | null {
+  const c = combinazioneDa(PREFISSO_COMBO + id)
+
+  if (!c) return null
+
+  return {
+    chiave: PREFISSO_COMBO + c.id,
+    titolo: c.titolo,
+    immagineUrl: null,
+    dettagli: [
+      c.gusto === 'dolce' ? 'Dolce' : 'Salata',
+      `${c.minuti} min`,
+      ...(c.weekend ? ['Da weekend'] : []),
+    ],
+    ingredienti: c.alimenti.map((a) => a.nome),
+    proposta: { fasce: [...c.fasce], portata: null, lavoro: false },
+  }
+}
+
+/** Le chiavi che hai gia' deciso, voluta o no: non tornano nel mazzo. */
+async function chiaviDecise(utenteId: number, prefisso: string): Promise<string[]> {
+  const righe = await db()
+    .select({ chiave: sceltePiatti.chiave })
+    .from(sceltePiatti)
+    .where(and(eq(sceltePiatti.utenteId, utenteId), sql`${sceltePiatti.chiave} like ${prefisso + '%'}`))
+
+  return righe.map((r) => r.chiave)
+}
+
+/**
+ * Le prossime carte da sfogliare.
+ *
+ * `inViaggio` sono quelle che il telefono ha gia' in mano o sta ancora
+ * salvando: senza, una carta decisa da mezzo secondo tornerebbe in fondo al
+ * mazzo perche' il salvataggio non e' ancora arrivato.
+ */
+export async function prossimeCarte(
+  utenteId: number,
+  tipo: TipoMazzo,
+  inViaggio: string[],
+  quante: number,
+): Promise<Carta[]> {
+  if (tipo === 'leggeri') {
+    const fuori = new Set([...(await chiaviDecise(utenteId, PREFISSO_COMBO)), ...inViaggio])
+
+    return COMBINAZIONI.filter((c) => !fuori.has(PREFISSO_COMBO + c.id))
+      .slice(0, quante)
+      .map((c) => cartaDaCombinazione(c.id))
+      .filter((c): c is Carta => c !== null)
+  }
+
+  const esclusi = inViaggio
+    .filter((k) => k.startsWith(PREFISSO_CATALOGO))
+    .map((k) => Number(k.slice(PREFISSO_CATALOGO.length)))
+    .filter((n) => Number.isInteger(n))
+
+  const righe = await db()
+    .select({
+      id: ricette.id,
+      titolo: ricette.titolo,
+      immagineUrl: ricette.immagineUrl,
+      minutiTotali: ricette.minutiTotali,
+      fonteNome: ricette.fonteNome,
+      ruolo: ricette.ruolo,
+    })
+    .from(ricette)
+    .where(
+      and(
+        // Solo quelle che il piano sa usare: ingredienti capiti e grammi.
+        sql`jsonb_array_length(${ricette.posti}) > 0`,
+        inArray(ricette.ruolo, RUOLI_NEL_MAZZO),
+        esclusi.length > 0 ? notInArray(ricette.id, esclusi) : undefined,
+        sql`not exists (
+          select 1 from ${sceltePiatti}
+          where ${sceltePiatti.utenteId} = ${utenteId}
+            and ${sceltePiatti.chiave} = ${PREFISSO_CATALOGO} || ${ricette.id}
+        )`,
+      ),
+    )
+    // Prima quelle che e' piu' probabile tu voglia: con la foto, e che stanno
+    // in una sera. Dentro, un ordine mescolato ma fisso - md5 dell'id - cosi'
+    // le fonti si alternano invece di arrivare a blocchi, e ricaricando la
+    // pagina non cambia la carta che avevi davanti.
+    .orderBy(
+      sql`${ricette.immagineUrl} is null`,
+      sql`coalesce(${ricette.minutiTotali}, 999) > 45`,
+      sql`md5(${ricette.id}::text)`,
+    )
+    .limit(quante)
+
+  if (righe.length === 0) return []
+
+  const ingredienti = await db()
+    .select({
+      ricettaId: ricettaIngredienti.ricettaId,
+      riga: ricettaIngredienti.rigaGrezza,
+      gruppo: alimenti.gruppo,
+    })
+    .from(ricettaIngredienti)
+    .leftJoin(alimenti, eq(alimenti.id, ricettaIngredienti.alimentoId))
+    .where(
+      inArray(
+        ricettaIngredienti.ricettaId,
+        righe.map((r) => r.id),
+      ),
+    )
+    .orderBy(asc(ricettaIngredienti.ricettaId), asc(ricettaIngredienti.posizione))
+
+  return righe.map((r) => {
+    const sue = ingredienti.filter((i) => i.ricettaId === r.id)
+    const gruppi = sue.map((i) => i.gruppo).filter((g): g is string => g !== null)
+    const tempo = durata(r.minutiTotali)
+
+    return {
+      chiave: PREFISSO_CATALOGO + r.id,
+      titolo: r.titolo,
+      immagineUrl: r.immagineUrl,
+      dettagli: [r.fonteNome, ...(tempo ? [tempo] : [])],
+      ingredienti: sue.map((i) => i.riga),
+      proposta: propostaPerRicetta(r.ruolo, gruppi),
+    }
+  })
+}
+
+/** Una chiave e' di quel mazzo e punta a qualcosa che esiste. */
+async function chiaveValida(tipo: TipoMazzo, chiave: string): Promise<boolean> {
+  if (tipo === 'leggeri') return combinazioneDa(chiave) !== null
+
+  if (!chiave.startsWith(PREFISSO_CATALOGO)) return false
+
+  const id = Number(chiave.slice(PREFISSO_CATALOGO.length))
+
+  if (!Number.isInteger(id) || id <= 0) return false
+
+  const [riga] = await db().select({ id: ricette.id }).from(ricette).where(eq(ricette.id, id)).limit(1)
+
+  return riga !== undefined
+}
+
+export type Decisione = { chiave: string; voluta: boolean; etichette: Etichettatura }
+
+/**
+ * Salva una carta. Decidere di nuovo la stessa carta sovrascrive: e' cosi'
+ * che si corregge.
+ *
+ * Una carta voluta senza nessuna fascia non si salva come voluta: non
+ * saprebbe dove andare, e una ricetta "si'" che non esce mai e' un "si'" che
+ * mente.
+ */
+export async function decidi(utenteId: number, tipo: TipoMazzo, d: Decisione): Promise<boolean> {
+  if (!(await chiaveValida(tipo, d.chiave))) return false
+
+  const etichette = pulisci(tipo, d.etichette)
+  const voluta = d.voluta && etichette.fasce.length > 0
+  const valori = {
+    voluta,
+    fasce: voluta ? etichette.fasce : [],
+    portata: voluta ? etichette.portata : null,
+    lavoro: voluta ? etichette.lavoro : false,
+    decisaIl: new Date(),
+  }
+
+  await db()
+    .insert(sceltePiatti)
+    .values({ utenteId, chiave: d.chiave, ...valori })
+    .onConflictDoUpdate({ target: [sceltePiatti.utenteId, sceltePiatti.chiave], set: valori })
+
+  return true
+}
+
+/** Toglie la decisione: la carta torna nel mazzo. */
+export async function dimentica(utenteId: number, chiave: string): Promise<void> {
+  await db()
+    .delete(sceltePiatti)
+    .where(and(eq(sceltePiatti.utenteId, utenteId), eq(sceltePiatti.chiave, chiave)))
+}
+
+export type Conteggio = {
+  viste: number
+  volute: number
+  /** Quante volute per fascia. */
+  perFascia: Record<string, number>
+  lavoro: number
+  /** Quante carte restano da vedere. */
+  restano: number
+}
+
+/** A che punto sei con un mazzo. */
+export async function conteggio(utenteId: number, tipo: TipoMazzo): Promise<Conteggio> {
+  const prefisso = tipo === 'leggeri' ? PREFISSO_COMBO : PREFISSO_CATALOGO
+
+  const scelte = await db()
+    .select({ voluta: sceltePiatti.voluta, fasce: sceltePiatti.fasce, lavoro: sceltePiatti.lavoro })
+    .from(sceltePiatti)
+    .where(and(eq(sceltePiatti.utenteId, utenteId), sql`${sceltePiatti.chiave} like ${prefisso + '%'}`))
+
+  const perFascia: Record<string, number> = {}
+
+  for (const s of scelte) {
+    if (!s.voluta) continue
+    for (const f of s.fasce) perFascia[f] = (perFascia[f] ?? 0) + 1
+  }
+
+  let totale = COMBINAZIONI.length
+
+  if (tipo === 'piatti') {
+    const [riga] = await db()
+      .select({ n: sql<number>`count(*)::int` })
+      .from(ricette)
+      .where(and(sql`jsonb_array_length(${ricette.posti}) > 0`, inArray(ricette.ruolo, RUOLI_NEL_MAZZO)))
+
+    totale = riga?.n ?? 0
+  }
+
+  return {
+    viste: scelte.length,
+    volute: scelte.filter((s) => s.voluta).length,
+    perFascia,
+    lavoro: scelte.filter((s) => s.voluta && s.lavoro).length,
+    restano: Math.max(0, totale - scelte.length),
+  }
+}
+
+export type Scelta = {
+  chiave: string
+  titolo: string
+  fasce: string[]
+  portata: string | null
+  lavoro: boolean
+}
+
+/** Le carte volute di un mazzo, per rivederle e toglierne qualcuna. */
+export async function scelteVolute(utenteId: number, tipo: TipoMazzo): Promise<Scelta[]> {
+  const prefisso = tipo === 'leggeri' ? PREFISSO_COMBO : PREFISSO_CATALOGO
+
+  const scelte = await db()
+    .select({
+      chiave: sceltePiatti.chiave,
+      fasce: sceltePiatti.fasce,
+      portata: sceltePiatti.portata,
+      lavoro: sceltePiatti.lavoro,
+    })
+    .from(sceltePiatti)
+    .where(
+      and(
+        eq(sceltePiatti.utenteId, utenteId),
+        eq(sceltePiatti.voluta, true),
+        sql`${sceltePiatti.chiave} like ${prefisso + '%'}`,
+      ),
+    )
+    .orderBy(asc(sceltePiatti.decisaIl))
+
+  const titoli = new Map<string, string>()
+
+  if (tipo === 'leggeri') {
+    for (const c of COMBINAZIONI) titoli.set(PREFISSO_COMBO + c.id, c.titolo)
+  } else {
+    const ids = scelte
+      .map((s) => Number(s.chiave.slice(PREFISSO_CATALOGO.length)))
+      .filter((n) => Number.isInteger(n))
+
+    if (ids.length > 0) {
+      const righe = await db()
+        .select({ id: ricette.id, titolo: ricette.titolo })
+        .from(ricette)
+        .where(inArray(ricette.id, ids))
+
+      for (const r of righe) titoli.set(PREFISSO_CATALOGO + r.id, r.titolo)
+    }
+  }
+
+  return scelte
+    .filter((s) => titoli.has(s.chiave))
+    .map((s) => ({ ...s, titolo: titoli.get(s.chiave)! }))
+}
