@@ -1,13 +1,16 @@
 @import "tailwindcss";
 
 /*
-  Direzione visiva: caldo e contemporaneo. Fondo bianco, angoli morbidi, ombre
-  leggere, e tre colori vivi presi dal cibo vero - basilico, pomodoro, limone.
-  Niente spigoli, niente superfici fredde.
+  Direzione visiva: l'orto dal mattino alla sera. Tutto verde, dal lime della
+  colazione al bosco della cena, e i gradienti raccontano a che punto della
+  giornata sei. Rosso e giallo non decorano mai: dicono che qualcosa non va o
+  che chiede attenzione.
 
   La palette di default di Tailwind resta azzerata: slate, zinc e gray non
-  devono entrare nemmeno per sbaglio. I neutri qui sotto hanno tutti una punta
-  di verde, cosi' stanno insieme al resto invece di sembrare grigi di sistema.
+  devono entrare nemmeno per sbaglio.
+
+  Contrasto: basilico su bianco 5,2, fumo sul fondo 5,4, bosco sul lime 11,4.
+  Il lime e la menta non portano mai testo bianco.
 */
 @theme {
   --color-*: initial;
@@ -15,43 +18,88 @@
   --color-current: currentColor;
   --color-bianco: #ffffff;
 
-  --color-basilico: #1eb85c;
-  --color-basilico-scuro: #159049;
-  --color-basilico-tenue: #e8f7ee;
+  --color-bosco: #0a2e20;
+  --color-basilico: #0a7d48;
+  --color-basilico-scuro: #0a6b40;
+  --color-basilico-tenue: #dcf4e0;
+  --color-menta: #5fdc8f;
+  --color-lime: #c8f25c;
+  --color-lime-tenue: #effbd0;
+  --color-salvia: #9fc7b0;
 
-  --color-pomodoro: #e8402a;
-  --color-pomodoro-tenue: #fdecea;
+  --color-pomodoro: #c8321a;
+  --color-pomodoro-tenue: #ffe9e2;
 
-  --color-limone: #ffc629;
-  --color-limone-tenue: #fff6e0;
+  --color-limone: #ffcf3f;
+  --color-limone-tenue: #fff4cf;
 
-  --color-inchiostro: #14261c;
-  --color-fumo: #64786c;
-  --color-fondo: #f6faf7;
-  --color-bordo: #e4ece7;
+  --color-inchiostro: #0a2e20;
+  --color-fumo: #4f6b5c;
+  --color-fondo: #f2f8f0;
+  --color-bordo: #dbe9db;
 
   --font-*: initial;
-  --font-marchio: var(--font-fraunces), Georgia, serif;
-  --font-testo: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-marchio: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-testo: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
   --default-font-family: var(--font-testo);
 
   /* Angoli: grandi sulle superfici, medi sui controlli, pieni sulle pillole. */
-  --radius-scheda: 1.5rem;
-  --radius-controllo: 0.875rem;
+  --radius-scheda: 1.75rem;
+  --radius-controllo: 1.125rem;
 
-  /* Due ombre soltanto: una di appoggio e una di sollevamento. */
-  --shadow-appoggio: 0 1px 2px rgb(20 38 28 / 0.05), 0 6px 20px -8px rgb(20 38 28 / 0.12);
-  --shadow-sollevata: 0 2px 4px rgb(20 38 28 / 0.06), 0 16px 32px -12px rgb(20 38 28 / 0.2);
+  --shadow-appoggio: 0 1px 1px rgb(10 46 32 / 0.04), 0 10px 28px -18px rgb(10 46 32 / 0.28);
+  --shadow-sollevata: 0 2px 6px rgb(10 46 32 / 0.08), 0 24px 48px -20px rgb(10 46 32 / 0.42);
+  --shadow-azione: 0 1px 0 rgb(255 255 255 / 0.28) inset, 0 12px 24px -12px rgb(6 74 43 / 0.65);
+
+  --animate-sali: sali 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  @keyframes sali {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 1.25rem;
+    color-scheme: light;
   }
 
   body {
     background-color: var(--color-fondo);
     color: var(--color-inchiostro);
+    font-size: 1rem;
+    line-height: 1.5;
+    /* Il telefono non deve colorare di grigio quello che tocchi: lo dice gia'
+       il pulsante, abbassandosi. */
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  /* Un fieldset di suo non si stringe sotto al contenuto, e sborda. */
+  fieldset {
+    min-width: 0;
+  }
+
+  button,
+  summary,
+  label:has(input),
+  select {
+    cursor: pointer;
+    touch-action: manipulation;
   }
 
   /* I numeri non devono ballare: prezzi, tempi e porzioni sono tabulari. */
@@ -60,36 +108,135 @@
   }
 
   ::selection {
-    background-color: var(--color-limone);
-    color: var(--color-inchiostro);
+    background-color: var(--color-lime);
+    color: var(--color-bosco);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-basilico);
+    outline: 3px solid var(--color-basilico);
     outline-offset: 2px;
+  }
+
+  summary {
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  /* I tasti piu' e meno li disegna il contatore. */
+  input[type='number'] {
+    appearance: textfield;
+  }
+
+  input::-webkit-outer-spin-button,
+  input::-webkit-inner-spin-button {
+    appearance: none;
+    margin: 0;
+  }
+
+  input[type='search']::-webkit-search-cancel-button {
+    appearance: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
   }
 }
 
-/* La scheda: superficie bianca, angoli morbidi, ombra d'appoggio. */
+/* ── Superfici ─────────────────────────────────────────────────────────── */
+
 @utility scheda {
   background-color: var(--color-bianco);
   border-radius: var(--radius-scheda);
   box-shadow: var(--shadow-appoggio);
 }
 
-/* Il pulsante pieno. Verde di default: e' il colore dell'azione. */
+/* Il bosco: la superficie scura, una sola per schermata. */
+@utility bosco {
+  background-color: var(--color-bosco);
+  background-image:
+    radial-gradient(90% 80% at 0% 100%, rgb(200 242 92 / 0.42), transparent 62%),
+    radial-gradient(80% 90% at 100% 0%, rgb(31 184 102 / 0.62), transparent 64%);
+  color: var(--color-bianco);
+}
+
+/* La luce in cima a ogni pagina: parte lime e si perde nel fondo. */
+@utility alba {
+  background-image:
+    radial-gradient(70% 100% at 12% 0%, rgb(200 242 92 / 0.6), transparent 70%),
+    radial-gradient(70% 100% at 92% 0%, rgb(95 220 143 / 0.5), transparent 72%);
+}
+
+/* La foglia dell'accento, che e' la forma del marchio. */
+@utility foglia {
+  border-radius: 64% 16% 64% 16%;
+}
+
+/* La giornata che si fa sera: ogni pasto ha la sua luce. */
+@utility luce-colazione {
+  background-image: linear-gradient(140deg, #f6fcc4, #c8f25c);
+  color: var(--color-bosco);
+}
+@utility luce-spuntino {
+  background-image: linear-gradient(140deg, #dcfad0, #8be69a);
+  color: var(--color-bosco);
+}
+@utility luce-pranzo {
+  background-image: linear-gradient(140deg, #8fe9a9, #34b873);
+  color: var(--color-bosco);
+}
+@utility luce-merenda {
+  background-image: linear-gradient(140deg, #c9f5e4, #62d3b0);
+  color: var(--color-bosco);
+}
+@utility luce-cena {
+  background-image: linear-gradient(140deg, #14784d, #0a2e20);
+  color: var(--color-lime);
+}
+
+/* ── Pulsanti ──────────────────────────────────────────────────────────── */
+
 @utility bottone {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  min-height: 3.25rem;
   border-radius: 999px;
   padding: 0.75rem 1.5rem;
-  font-weight: 600;
-  background-color: var(--color-basilico);
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.2;
+  background-image: linear-gradient(135deg, #0b8a4f, #075c38);
   color: var(--color-bianco);
-  box-shadow: var(--shadow-appoggio);
-  transition: background-color 150ms ease;
+  box-shadow: var(--shadow-azione);
+  transition:
+    transform 140ms ease,
+    filter 140ms ease;
+
+  &:hover {
+    filter: brightness(1.08);
+  }
+  &:active {
+    transform: scale(0.97);
+  }
+  &:disabled {
+    opacity: 0.55;
+  }
+}
+
+/* Sul bosco l'azione e' lime. */
+@utility bottone-lime {
+  background-image: linear-gradient(135deg, #e4ff93, #a9e635);
+  color: var(--color-bosco);
+  box-shadow: 0 12px 28px -14px rgb(200 242 92 / 0.8);
 }
 
 @utility bottone-chiaro {
@@ -97,27 +244,231 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  min-height: 2.75rem;
   border-radius: 999px;
-  padding: 0.5rem 1rem;
-  font-weight: 600;
+  padding: 0.5rem 1.125rem;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.2;
   background-color: var(--color-basilico-tenue);
   color: var(--color-basilico-scuro);
-  transition: background-color 150ms ease;
+  transition:
+    transform 140ms ease,
+    background-color 140ms ease;
+
+  &:hover {
+    background-color: #cbeed2;
+  }
+  &:active {
+    transform: scale(0.97);
+  }
+  &:disabled {
+    opacity: 0.55;
+  }
 }
 
-/* La pillola: l'etichetta della fascia sopra ogni ricetta. */
+/* L'azione che non deve attirare: solo testo, ma larga quanto un dito. */
+@utility bottone-testo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding-inline: 0.25rem;
+  font-weight: 700;
+  color: var(--color-basilico-scuro);
+}
+
+/* Il pulsante tondo con dentro solo un'icona. */
+@utility tondo {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+  background-color: var(--color-bianco);
+  color: var(--color-inchiostro);
+  box-shadow: var(--shadow-appoggio);
+  transition: transform 140ms ease;
+
+  &:active {
+    transform: scale(0.92);
+  }
+}
+
+/* ── Etichette e scelte ────────────────────────────────────────────────── */
+
 @utility pillola {
   display: inline-flex;
   align-items: center;
+  gap: 0.3rem;
   border-radius: 999px;
-  padding: 0.25rem 0.75rem;
+  padding: 0.25rem 0.7rem;
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 700;
+  line-height: 1.35;
 }
 
+/* Una scelta che si tocca. Si accende da sola quando dentro c'e' una casella
+   spuntata, o quando e' un link con aria-current. */
+@utility gettone {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  border-radius: 999px;
+  padding: 0.5rem 1rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  background-color: var(--color-bianco);
+  color: var(--color-inchiostro);
+  box-shadow: inset 0 0 0 1.5px var(--color-bordo);
+  transition:
+    background-color 140ms ease,
+    transform 140ms ease;
+
+  &:active {
+    transform: scale(0.96);
+  }
+  &:has(input:checked),
+  &[aria-current],
+  &[aria-pressed='true'] {
+    background-color: var(--color-bosco);
+    color: var(--color-lime);
+    box-shadow: none;
+  }
+  &:has(input:focus-visible) {
+    outline: 3px solid var(--color-basilico);
+    outline-offset: 2px;
+  }
+}
+
+/* La riga intera che si sceglie: radio e caselle con una spiegazione. */
+@utility scelta {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 3.5rem;
+  border-radius: var(--radius-controllo);
+  padding: 0.75rem 1rem;
+  background-color: var(--color-bianco);
+  box-shadow: inset 0 0 0 1.5px var(--color-bordo);
+  transition:
+    background-color 140ms ease,
+    box-shadow 140ms ease;
+
+  &:has(input:checked) {
+    background-color: var(--color-lime-tenue);
+    box-shadow: inset 0 0 0 2px var(--color-basilico);
+  }
+  /* Le condizioni hanno dentro altre caselle: conta solo la loro. */
+  &:has([data-condizione]:not(:checked)) {
+    background-color: var(--color-bianco);
+    box-shadow: inset 0 0 0 1.5px var(--color-bordo);
+  }
+}
+
+/* Il segno di spunta: quadrato morbido per le caselle, tondo per i radio. */
+@utility spunta {
+  appearance: none;
+  flex-shrink: 0;
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: 0.55rem;
+  background-color: var(--color-bianco);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 72%;
+  box-shadow: inset 0 0 0 2px #a9c4b3;
+  transition:
+    background-color 140ms ease,
+    transform 140ms ease;
+
+  &[type='radio'] {
+    border-radius: 999px;
+  }
+  &:checked {
+    background-color: var(--color-basilico);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.6 4.6L19 7.5'/%3E%3C/svg%3E");
+    box-shadow: none;
+  }
+}
+
+/* ── Campi ─────────────────────────────────────────────────────────────── */
+
+@utility campo {
+  width: 100%;
+  min-height: 3.25rem;
+  border-radius: var(--radius-controllo);
+  padding: 0.75rem 1rem;
+  font-size: 1rem;
+  color: var(--color-inchiostro);
+  background-color: var(--color-bianco);
+  box-shadow: inset 0 0 0 1.5px var(--color-bordo);
+  outline: none;
+  transition: box-shadow 140ms ease;
+
+  &::placeholder {
+    color: #7d9688;
+  }
+  &:focus {
+    box-shadow:
+      inset 0 0 0 2px var(--color-basilico),
+      0 0 0 4px rgb(95 220 143 / 0.28);
+  }
+  &:is(select) {
+    appearance: none;
+    padding-right: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a6b40' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.875rem center;
+    background-size: 1.125rem;
+  }
+}
+
+/* L'etichetta sopra un campo. */
+@utility nome-campo {
+  display: block;
+  margin-bottom: 0.5rem;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: var(--color-inchiostro);
+}
+
+/* ── Scorrimento ───────────────────────────────────────────────────────── */
+
+/* Una fila che scorre di lato ed esce dai margini della pagina: si vede che
+   continua, e non serve una freccia. */
+@utility fila {
+  display: flex;
+  gap: 0.5rem;
+  margin-inline: -1.25rem;
+  padding-inline: 1.25rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 1.25rem;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+  & > * {
+    scroll-snap-align: start;
+  }
+}
+
+/* ── Stampa ────────────────────────────────────────────────────────────── */
+
 /*
- * La stampa. Serve a una cosa sola: il resoconto per la visita, salvato in PDF
- * dal telefono. Quindi fondo bianco, niente ombre, e le tabelle che non si
+ * Serve a una cosa sola: il resoconto per la visita, salvato in PDF dal
+ * telefono. Quindi fondo bianco, niente ombre, e le tabelle che non si
  * spezzano a meta' fra due pagine.
  */
 @media print {

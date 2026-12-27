@@ -1,11 +1,11 @@
 """Punto di ingresso del worker.
 
 Il worker non espone HTTP: legge fonti esterne e scrive su Postgres. A ogni
-giro fa due cose:
+giro fa cinque cose:
 
 1. riempie il catalogo raccogliendo ricette dalle sitemap delle fonti
 2. fa leggere al web un blocco di ricette non ancora normalizzate
-3. scarica i volantini delle insegne, quando quelli in casa sono vecchi
+3. scarica i volantini dei supermercati che qualcuno ha scelto
 4. bussa alla rotta dei promemoria del web, che decide se ne va mandato uno
 5. lascia un battito, cosi' la pagina di stato sa che e' vivo
 
@@ -88,7 +88,7 @@ def un_giro(url: str) -> None:
     except Exception as errore:
         print(f"normalizzazione fallita: {errore}", file=sys.stderr, flush=True)
 
-    # I volantini costano una query quando in casa ce n'e' gia' uno fresco.
+    # I volantini costano una domanda al web e una query, se li ho visti da poco.
     try:
         for riga in raccogli_volantini(url):
             print(f"volantini | {riga}", flush=True)

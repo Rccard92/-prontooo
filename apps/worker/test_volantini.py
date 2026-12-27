@@ -1,0 +1,106 @@
+"""Si lancia con `uv run python -m unittest`."""
+
+import io
+import json
+import unittest
+from unittest import mock
+
+import httpx
+from pypdf import PdfReader, PdfWriter
+
+import volantini as v
+
+
+class Trovare(unittest.TestCase):
+    def test_le_pagine_numerate_sono_un_volantino(self) -> None:
+        testo = " ".join(
+            f'"https://flyer.eurospin.com/files/abc/{n:02d}-202701it-eit-00.jpg"' for n in range(1, 9)
+        )
+        [uno] = v.sfogliabili_in(testo, "https://flyer.eurospin.com/it-it/x")
+
+        self.assertEqual(uno.chiave, "https://flyer.eurospin.com/files/abc")
+        self.assertEqual(len(uno.immagini), 8)
+        self.assertTrue(uno.immagini[0].endswith("01-202701it-eit-00.jpg"))
+
+    def test_fra_miniature_e_pagine_vince_la_pagina(self) -> None:
+        testo = " ".join(
+            f'"https://a.it/f/thumb-{n}.jpg" "https://a.it/f/page-{n}.jpg"' for n in range(1, 7)
+        )
+        [uno] = v.sfogliabili_in(testo, "https://a.it/")
+
+        self.assertIn("/page-1.jpg", uno.immagini[0])
+
+    def test_tre_foto_non_sono_un_volantino(self) -> None:
+        testo = " ".join(f'"https://a.it/f/{n}-x.jpg"' for n in range(1, 4))
+
+        self.assertEqual(v.sfogliabili_in(testo, "https://a.it/"), [])
+
+    def test_il_pdf_anche_dentro_un_json_e_mai_la_privacy(self) -> None:
+        testo = v.in_chiaro(r'{"a":"https:\/\/x.it\/volantino-1.pdf","b":"https:\/\/x.it\/privacy.pdf"}')
+
+        self.assertEqual(v.pdf_in(testo, "https://x.it/"), ["https://x.it/volantino-1.pdf"])
+
+    def test_il_link_di_lidl_porta_ai_dati(self) -> None:
+        testo = '<a href="/l/it/volantini/volantino-dal-04-01/ar/0">Volantino</a><a href="https://facebook.com/offerte">Offerte</a>'
+        [uno] = v.link_in(testo, "https://www.lidl.it/c/volantino-lidl/s1")
+
+        self.assertIn("flyer_identifier=volantino-dal-04-01", uno)
+
+    def test_eurospin_ha_due_domini_ma_e_una_casa(self) -> None:
+        testo = '<a href="https://flyer.eurospin.com/it-it/promozioni/p01">Sfoglia</a>'
+
+        self.assertEqual(len(v.link_in(testo, "https://www.eurospin.it/")), 1)
+
+    def test_i_dati_di_un_volantino(self) -> None:
+        col_pdf = json.dumps({"flyer": {"pdfUrl": "https://o.it/a.pdf?x=1"}})
+        a_pagine = json.dumps({"flyer": {"pages": [{"image": f"https://i.it/{n}"} for n in range(5)]}})
+
+        self.assertEqual(v.dentro_un_volantino(col_pdf)[0].chiave, "https://o.it/a.pdf")
+        self.assertEqual(len(v.dentro_un_volantino(a_pagine)[0].immagini), 5)
+        self.assertEqual(v.dentro_un_volantino("<html>"), [])
+
+    def test_dalla_home_al_volantino(self) -> None:
+        pagine = {
+            "/": '<a href="/volantino/">Volantini</a>',
+            "/volantino/": '<a href="/doc/volantino-sett.pdf">Scarica</a>',
+        }
+        cliente = httpx.Client(
+            transport=httpx.MockTransport(lambda r: httpx.Response(200, html=pagine.get(r.url.path, "")))
+        )
+
+        self.assertEqual(
+            [x.pdf for x in v.cerca(cliente, "https://www.a.it/").volantini],
+            ["https://www.a.it/doc/volantino-sett.pdf"],
+        )
+
+
+class Rete(unittest.TestCase):
+    def test_non_si_esce_verso_la_rete_privata(self) -> None:
+        for ip in ("127.0.0.1", "10.0.0.4", "fd12::1", "169.254.169.254"):
+            with mock.patch("socket.getaddrinfo", return_value=[(0, 0, 0, "", (ip, 443))]):
+                with self.assertRaises(httpx.HTTPError):
+                    v.solo_pubblici(httpx.Request("GET", "https://postgres.interno/"))
+
+    def test_solo_https(self) -> None:
+        with self.assertRaises(httpx.HTTPError):
+            v.solo_pubblici(httpx.Request("GET", "http://www.lidl.it/"))
+
+
+class Pagine(unittest.TestCase):
+    def test_un_pdf_si_spezza_e_si_ferma_al_tetto(self) -> None:
+        scrittore = PdfWriter()
+
+        for _ in range(v.PAGINE_MASSIME + 6):
+            scrittore.add_blank_page(200, 200)
+
+        uscita = io.BytesIO()
+        scrittore.write(uscita)
+        pezzi = v.a_pezzi(uscita.getvalue())
+        conto = [len(PdfReader(io.BytesIO(p.dati)).pages) for p in pezzi]
+
+        self.assertEqual(sum(conto), v.PAGINE_MASSIME)
+        self.assertLessEqual(max(conto), v.PAGINE_INSIEME)
+
+
+if __name__ == "__main__":
+    unittest.main()

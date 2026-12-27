@@ -46,7 +46,7 @@ precedente.
 | Lista della spesa derivata, dispensa, reparti | Funziona |
 | Ricettario per componenti e modalità cucina | Funziona |
 | Offerte con soglia di confidenza, dove conviene andare | Funziona |
-| Volantini scaricati dal worker da solo | Trova le pagine; il PDF dipende dall'insegna |
+| Volantini dei tuoi supermercati, scaricati e letti da soli | PDF e immagini; dove il sito non si apre si caricano a mano |
 | PWA installabile, offline, promemoria push | Funziona, da provare sul telefono |
 | Storico, peso, resoconto per la visita | Funziona |
 | Sostituzioni equivalenti, scelta che impara e guarda le offerte | Funziona |
@@ -56,9 +56,9 @@ Manca soltanto quello che ha bisogno della chiave Anthropic: la **normalizzazion
 ingredienti delle ricette del catalogo**, e quindi gli allergeni sulle ricette. Tutto il resto
 gira senza chiave, per scelta.
 
-Sui volantini la raccolta automatica trova le pagine giuste da sola, partendo dalla home. Quello
-che trova dentro dipende dall'insegna: chi pubblica un PDF si legge, chi fa solo sfogliare no, e
-per quelli resta il caricamento a mano finche' non trovo la strada dei loro dati.
+Sui volantini la raccolta parte dai supermercati scelti da chi usa l'app, e adesso legge anche
+quelli fatti di immagini. Non e' ancora provata sui siti veri: dove non trova niente i log dicono
+cosa ha aperto, e resta il caricamento a mano.
 
 Restano due prove che da qui non posso fare: i promemoria su un telefono vero e l'app installata.
 
@@ -364,6 +364,11 @@ volta e mangiare due o tre giorni, gli avanzi che tornano in dispensa con la lor
 **Fase 13 — Le foto.** Scontrino, frigo e data sulla confezione letti dalla fotocamera. Costa una
 chiamata al modello per foto, quindi arriva quando il resto si usa. Sempre con conferma.
 
+**Fase 14 — I supermercati e il design.** I negozi si scelgono al primo avvio: l'app scarica e
+legge solo quei volantini, divide la spesa per negozio, dice quanto risparmi e rifà la settimana
+su quello che è in offerta. Insieme, tutte le schermate ridisegnate: palette verde, logo e icone
+nostri. *Fatto quando:* il volantino di questa settimana entra da solo e la lista ti dice dove andare.
+
 ---
 
 ## 11. Le regole che non si violano
@@ -394,7 +399,7 @@ Fase 1  Il piano è tuo        →  fatta
 Fase 2  La giornata           →  fatta
 Fase 3  Settimana e spesa     →  fatta
 Fase 4  Ricette al servizio   →  fatta col ricettario, senza chiave
-Fase 5  Volantini e offerte   →  fatta a mano; la raccolta automatica no
+Fase 5  Volantini e offerte   →  fatta; la raccolta da provare sui siti veri
 Fase 6  Uso reale             →  fatta
 Fase 7  Resoconto e ingegno   →  fatta
 Fase 8  La dispensa            →  fatta
@@ -403,6 +408,7 @@ Fase 10 La casa condivisa      →  fatta
 Fase 11 Quanto costa           →  fatta
 Fase 12 Ricette tue e batch    →  fatta, senza raccolte e senza import dai social
 Fase 13 Le foto                →  fatta, da provare con foto vere
+Fase 14 Supermercati e design  →  fatta, da provare sui volantini veri
 
 Le fasi 9-13 sono state scritte insieme, su richiesta esplicita, e provate col modello finto e
 il telefono simulato. Restano da provare sul telefono vero: la fotocamera, la lettura delle foto

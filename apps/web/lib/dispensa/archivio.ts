@@ -21,6 +21,8 @@ import {
 export type Scorta = {
   id: number
   alimentoId: number | null
+  /** Il nome nel vocabolario: `nome` e' quello scritto sulla confezione. */
+  alimento: string | null
   nome: string
   marca: string | null
   immagineUrl: string | null
@@ -36,6 +38,7 @@ export type Scorta = {
 const CAMPI = {
   id: dispensa.id,
   alimentoId: dispensa.alimentoId,
+  alimento: alimenti.nome,
   nome: sql<string>`coalesce(nullif(${dispensa.nome}, ''), ${alimenti.nome}, 'Senza nome')`,
   marca: dispensa.marca,
   immagineUrl: dispensa.immagineUrl,

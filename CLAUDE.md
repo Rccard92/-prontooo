@@ -83,7 +83,7 @@ Il primo che si iscrive entra senza invito. Dal secondo in poi serve `CODICE_INV
 - Le esclusioni per allergia sono rigide e non aggirabili dal suggeritore. Le esclusioni per preferenza sono morbide
 - La lista della spesa è **derivata** dal piano, non è un'entità salvata. Cambia il piano, cambia la lista
 - Un match offerta ↔ ingrediente sotto soglia di confidenza si mostra come "da verificare", mai come certo
-- Conad varia per cooperativa regionale e punto vendita: va usato sempre il volantino del punto vendita configurato
+- Conad e le altre cooperative variano per punto vendita: va usato sempre il volantino del negozio scelto, mai quello di un altro
 
 ## La dispensa
 
@@ -107,15 +107,29 @@ Stanno in `apps/web/lib/offerte/`. Un volantino non e' un documento, e' un manif
 
 `agganciaOfferta` non basta che agganci: deve dire **quanto** ci crede. Il punteggio mette insieme quanto del nome dell'alimento e' dentro il nome dell'offerta (pesa il doppio: il volantino ha sempre marca e formato in piu') e quanto del nome dell'offerta e' spiegato dall'alimento (che e' quello che scarta "Gelato al pistacchio" per "Pistacchi"). Sotto `SOGLIA_CERTA` l'offerta si mostra come **da verificare**, mai come certa, e il consiglio su dove andare si fa solo sulle certe.
 
-Il consiglio delle tappe e' prudente per scelta: due tappe si consigliano solo se rendono almeno tre euro o quattro cose in piu'.
+### I supermercati li sceglie chi fa la spesa
 
-I volantini li scarica il worker (`apps/worker/volantini.py`), dentro il ciclo che gia' gira: nessun servizio in piu' e nessun cron. Un volantino dura una settimana, quindi prima di muoversi si guarda in database se per quell'insegna ce n'e' gia' uno fresco - nel caso normale il giro costa una query. Il PDF non si legge nel worker: si passa a `POST /api/interno/volantino`, perche' il lettore deve restare uno solo, come per le ricette.
+`profilo.supermercati`, scelti nel benvenuto e cambiabili dal profilo. Le insegne sono in `lib/offerte/insegne.ts`: quelle con un volantino unico (Lidl, Eurospin, MD, Aldi, Penny, Todis) si spuntano e basta; quelle dove ogni negozio ha i suoi prezzi (Conad e le altre cooperative) vogliono il **link** del volantino del proprio punto vendita, e senza link non si scaricano - mostrare i prezzi di un altro negozio e' peggio di niente. Il link lo apre il nostro server, quindi `linkValido` accetta solo https sul dominio dell'insegna.
 
-Le pagine dei volantini cambiano spesso e il PDF non sta sempre nello stesso posto, quindi non si cerca un indirizzo preciso: si prende la pagina e si cercano **tutti** i link a un PDF, anche dentro i blob JSON, scartando informative e regolamenti. Quando una fonte smette di funzionare i log lo dicono con chiarezza invece di tacere, ed e' li' che si va a guardare - il primo giro vero ha risposto 404 su tutte e tre le insegne, ed e' cosi' che l'ho saputo.
+`eTuo` decide quali volantini vede ognuno. Nessun supermercato scelto = si vede tutto quello che c'e', ma non si scarica niente.
 
-**Quello che si e' visto provando davvero**: MD pubblica un PDF e si legge. Lidl ed Eurospin il volantino lo fanno solo sfogliare - nessun PDF in nessuna delle pagine, Lidl passa per `esi.leaflets.schwarz` - e per leggere i loro prezzi servirebbe guardare le immagini, cioe' la chiave. Per quelle insegne resta il caricamento a mano, e non e' pigrizia: non c'e' un file da scaricare.
+### Come arriva un volantino
 
-Conad non sta nel codice ma in `VOLANTINO_CONAD_URL`, e non e' pigrizia: e' una cooperativa, il volantino cambia per cooperativa regionale e per negozio, e scriverne uno fisso qui dentro vorrebbe dire mostrare prezzi che non sono quelli che paghi.
+Il worker (`apps/worker/volantini.py`) chiede a `GET /api/interno/supermercati` cosa serve, cioe' solo le insegne scelte da qualcuno. Dalla pagina dell'insegna segue i link che parlano di volantini e cerca due cose: un **PDF**, oppure una **serie di immagini numerate** - che e' come sono fatti i volantini che si sfogliano e basta, Lidl ed Eurospin. Le pagine vanno a `POST /api/interno/volantino` quattro per volta e le guarda il modello (`leggi-pagine.ts`, `MODELLO_VOLANTINI`). Senza la chiave Anthropic si manda il PDF intero e si legge il testo, come prima.
+
+**Leggere un volantino costa**, circa un euro. I freni stanno nel worker e non si tolgono: un'insegna si guarda una volta ogni venti ore, un volantino gia' passato (`volantini.chiave`) non si rilegge mai, due volantini validi per insegna al massimo, `VOLANTINI_PAGINE` pagine l'uno. Quello caricato a mano da `/offerte` ha un tetto di tre al giorno a testa.
+
+Il worker apre indirizzi trovati in pagine di altri: `solo_pubblici` ferma tutto quello che non e' https su un indirizzo pubblico, a ogni redirect, senno' una pagina potrebbe mandarlo sulla rete privata di Railway.
+
+Quando non trova niente i log dicono quali pagine ha aperto, e l'app dice "Il sito non me lo fa leggere": resta il caricamento a mano, PDF o foto.
+
+`daLettura` (`lettura.ts`) non si fida del modello: prezzo, prezzo pieno e prezzo al chilo devono tornare fra loro. Se non tornano l'offerta non si butta, resta **da verificare**.
+
+### Dalla spesa al negozio, e ritorno
+
+`lib/spesa/negozi.ts` divide la lista per fermata, solo sulle offerte certe. La seconda fermata si consiglia se rende almeno tre euro o quattro cose in piu': costa tempo e benzina. Il risparmio si conta contro quello che paghi di solito, sennò contro il prezzo barrato, e **dove non si sa non si dice**.
+
+"Fammi la settimana con le offerte" (`rifaiConLeOfferte`) riscrive i pasti previsti, mai quelli mangiati o bloccati. L'offerta e' un **peso**, forte ma un peso: esclusioni, stagione e "non lo stesso di ieri" decidono prima. Pesa al quadrato della quota scontata, perche' un contorno in offerta sta in mezzo ricettario e da solo non deve decidere.
 
 ## L'app sul telefono
 
@@ -127,46 +141,44 @@ Chi decide **se** e **quando** e' il web, in `lib/promemoria/manda.ts`, che ha d
 
 ## Design
 
-Direzione scelta: **caldo e contemporaneo**. Fondo bianco, angoli morbidi, ombre leggere, tre colori vivi presi dal cibo. Niente spigoli, niente superfici fredde.
+Direzione scelta: **l'orto dal mattino alla sera**. Tutto verde e sfumature di verde, dal lime della colazione al bosco della cena: il gradiente dice a che punto della giornata sei. La forma che torna dappertutto e' la **foglia** - due angoli tondi e due vivi - nel logo, nei bolli, nelle insegne, nelle spunte.
 
-I token stanno in `apps/web/app/globals.css`, dentro `@theme`. La palette di default di Tailwind resta azzerata con `--color-*: initial`: `slate`, `zinc` e `gray` non sono raggiungibili. I neutri hanno tutti una punta di verde, cosi' stanno insieme al resto invece di sembrare grigi di sistema.
+I token stanno in `apps/web/app/globals.css`, dentro `@theme`. La palette di default di Tailwind resta azzerata con `--color-*: initial`: `slate`, `zinc` e `gray` non sono raggiungibili.
 
 ```
-basilico    #1EB85C   azioni, conferme, il colore che comanda
-pomodoro    #E8402A   allergeni, errori, scadenze
-limone      #FFC629   attenzione, colazione, evidenziazioni
-inchiostro  #14261C   testo
-fumo        #64786C   testo secondario
-fondo       #F6FAF7   fondo pagina
-bianco      #FFFFFF   superficie delle schede
-bordo       #E4ECE7   filetti
+bosco/inchiostro  #0A2E20   testo, e le superfici scure
+basilico          #0A7D48   azioni, conferme, il colore che comanda
+menta             #5FDC8F   sfumature
+lime              #C8F25C   accento, quello che e' acceso adesso
+fumo              #4F6B5C   testo secondario
+fondo             #F2F8F0   fondo pagina
+bordo             #DBE9DB   filetti
+pomodoro          #C8321A   solo errori, allergeni, scaduto
+limone            #FFCF3F   solo quello che chiede attenzione
 ```
 
-`font-marchio` e' Fraunces (marchio e titoli), `font-testo` e' Plus Jakarta Sans (tutto il resto). La classe `cifre` mette le cifre tabulari dove i numeri si incolonnano: tempi, porzioni, prezzi.
+**Lime e menta non portano mai testo bianco**: sopra ci va il bosco. Rosso e giallo non decorano mai.
 
-Quattro utility, e sono l'intero sistema:
+`font-marchio` e' Bricolage Grotesque (marchio, titoli, numeri grandi), `font-testo` e' Figtree (tutto il resto). La classe `cifre` mette le cifre tabulari dove i numeri si incolonnano.
 
-- `scheda` — superficie bianca, `--radius-scheda` (24px), ombra d'appoggio
-- `bottone` — pillola verde piena, per l'azione principale
-- `bottone-chiaro` — pillola verde tenue, per le azioni secondarie
-- `pillola` — l'etichetta della fascia sopra ogni ricetta
+Le utility stanno in `globals.css`: `scheda` (superficie bianca), `bosco` (superficie scura, **una per pagina**: e' la cosa che conta), `alba` (il cielo in testa alla pagina), `foglia`, `luce-*` (i gradienti delle fasce), `bottone` / `bottone-lime` / `bottone-chiaro` / `bottone-testo` / `tondo`, `pillola`, `gettone`, `scelta` + `spunta`, `campo`, `fila`.
 
-Ogni fascia ha il suo colore fisso in tutta l'app: colazione, spuntino e merenda su limone; pranzo e antipasto su basilico; cena e dolce su pomodoro.
+I pezzi stanno in `apps/web/app/componenti/`: `ui.tsx` (Pagina, Testata, Avviso, Bollo, Riquadro, Cassetto, Voce, Vuoto, Barra), `icone.tsx` (tutte disegnate qui, SVG, stesso tratto), `piatto.tsx` (la figura quando la foto non c'e'), `fiore.tsx` (la giornata a petali), `insegna.tsx`. Prima di scrivere CSS nuovo si guarda li'.
 
 Regole:
 
-- L'ombra si usa per dire "questa e' una superficie", non per decorare. Due sole ombre: `shadow-appoggio` a riposo, `shadow-sollevata` sotto il dito
-- Il verde e' il colore dell'azione. Rosso solo per quello che non va o non si puo' mangiare, giallo per quello che chiede attenzione
+- Quello che si tocca e' alto almeno 44px, le azioni principali 52 e larghe quanto la pagina
+- Un'azione principale per schermata. In un modulo lungo resta fissa in basso
+- Elenchi lunghi e impostazioni stanno in un `Cassetto` chiuso, col riassunto di quello che c'e' dentro
+- Niente deve sbordare a 393px: la prova si fa a quella larghezza
+- A `Icona` con un `className` va data anche la misura (`size-5`), senno' si allarga quanto puo'
 - Le foto delle ricette vanno grandi, mai francobolli in una griglia
-- Niente font Inter, niente palette `slate` / `zinc` / `gray`, niente emoji al posto delle icone, niente `->` nel testo dei pulsanti
-
-Prima di scrivere CSS per una schermata nuova: piano compatto di colore, tipografia e layout, e usa le utility che ci sono invece di inventarne altre.
-
-Librerie previste quando servono (non installate finche' non servono): Base UI o Radix vestiti a mano, Motion per i momenti animati, Embla, Phosphor Icons, Vaul per i pannelli dal basso, NumberFlow per i numeri che cambiano.
+- Niente font Inter, niente `slate` / `zinc` / `gray`, niente emoji al posto delle icone, niente `->` nei pulsanti
+- I moduli e le tendine funzionano senza JavaScript finche' si puo'
 
 ## Copy
 
-Italiano, tono diretto, frasi brevi. I pulsanti dicono cosa succede ("Salva il piano", non "Conferma"). Gli stati vuoti dicono cosa fare, non si scusano.
+Italiano, tono diretto, frasi brevi, accenti veri nei testi mostrati (l'apostrofo si usa solo nei commenti). I pulsanti dicono cosa succede ("Salva il piano", non "Conferma"). Gli stati vuoti dicono cosa fare, non si scusano.
 
 ## Stato
 
@@ -176,7 +188,7 @@ Fatto: login multiutente, benvenuto a passi, scelta degli ingredienti per macro-
 
 La chiave Anthropic c'e': a dicembre 2026 il catalogo era tutto normalizzato, 2526 ricette raccolte e 1674 utilizzabili nel piano.
 
-**Dicembre 2026, si riparte dalle ricette.** Da settembre l'app non l'aveva usata nessuno, e il motivo era il cuore: piatti che non tornavano, il tiramisu' a colazione. Rifatti: il **mazzo**, la **dispensa**, la **settimana dal mazzo**, la **casa condivisa**, il **costo**, le **ricette di casa** e le **foto** (tutte sotto). Quello che manca sta nella roadmap, sezione 13.
+**Dicembre 2026, si riparte dalle ricette.** Da settembre l'app non l'aveva usata nessuno, e il motivo era il cuore: piatti che non tornavano, il tiramisu' a colazione. Rifatti: il **mazzo**, la **dispensa**, la **settimana dal mazzo**, la **casa condivisa**, il **costo**, le **ricette di casa**, le **foto**, i **supermercati** e tutto il **design** (tutte sotto). Quello che manca sta nella roadmap, sezione 13.
 
 `/ricomincia` cancella i dati di chi e' in sessione e lo riporta al primo avvio. Non tocca gli altri, il catalogo ne' le letture delle foto, che sono il freno alla spesa. Una tabella personale nuova va aggiunta a `lib/accesso/ricomincia.ts`.
 
@@ -328,7 +340,7 @@ Una ricetta del catalogo non ancora normalizzata, o normalizzata ma con una riga
 
 ### Il benvenuto a passi
 
-`apps/web/app/benvenuto/[passo]` e i passi in `apps/web/lib/benvenuto/passi.ts`. Chi si iscrive non trova una colonna di schede da compilare - quella la chiudi - ma una domanda per volta: **corpo**, **movimento**, **come stai**, **cosa non mangi**, **i tuoi pasti** (quali, per quanti, in quanto tempo) e in fondo **le ricette**: si sfoglia il mazzo e si preparano i primi giorni. La spunta degli ingredienti su `/ingredienti/gusti` resta raggiungibile dal profilo.
+`apps/web/app/benvenuto/[passo]` e i passi in `apps/web/lib/benvenuto/passi.ts`. Chi si iscrive non trova una colonna di schede da compilare - quella la chiudi - ma una domanda per volta: **corpo**, **movimento**, **come stai**, **cosa non mangi**, **i tuoi pasti** (quali, per quanti, in quanto tempo), **dove fai la spesa** e in fondo **le ricette**: si sfoglia il mazzo e si preparano i primi giorni. La spunta degli ingredienti su `/ingredienti/gusti` resta raggiungibile dal profilo.
 
 Ogni passo **scrive subito** invece di tenere tutto in memoria fino alla fine. Serve a due cose: se chiudi il telefono a meta' non ricominci da capo, e soprattutto il passo dopo puo' leggere quello che hai appena scelto. E' cosi' che chi al quarto passo toglie il pesce, al sesto non se lo trova fra le carte da sfogliare - l'esclusione e' gia' nel database quando il mazzo fa la sua query. Una domanda che dipende da una risposta ancora in un campo nascosto non sarebbe personalizzata, sarebbe indovinata.
 

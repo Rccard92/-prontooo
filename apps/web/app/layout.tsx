@@ -1,21 +1,20 @@
 import type { Metadata } from 'next'
-import { Fraunces, Plus_Jakarta_Sans } from 'next/font/google'
+import { Bricolage_Grotesque, Figtree } from 'next/font/google'
 
 import './globals.css'
 import { RegistraSw } from './componenti/registra-sw'
 
-const jakarta = Plus_Jakarta_Sans({
+const figtree = Figtree({
   subsets: ['latin'],
-  variable: '--font-jakarta',
+  variable: '--font-figtree',
   display: 'swap',
 })
 
-// Solo per il marchio e i titoli grossi: da' calore senza irrigidire la UI.
-const fraunces = Fraunces({
+// Per il marchio, i titoli e i numeri grandi: largo, un po' storto, riconoscibile.
+const bricolage = Bricolage_Grotesque({
   subsets: ['latin'],
-  variable: '--font-fraunces',
+  variable: '--font-bricolage',
   display: 'swap',
-  axes: ['SOFT', 'WONK'],
 })
 
 export const metadata: Metadata = {
@@ -33,20 +32,15 @@ export const metadata: Metadata = {
 }
 
 export const viewport = {
-  themeColor: '#ffffff',
+  themeColor: '#e6f6cf',
   // Sul telefono l'app sta sotto la tacca e sopra la barra di casa.
   viewportFit: 'cover' as const,
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="it" className={`${jakarta.variable} ${fraunces.variable}`}>
-      <body
-        // Lo spazio per la barra in basso si mette qui una volta sola: e'
-        // fissa sullo schermo, quindi non occupa posto nel flusso, e senza
-        // questo l'ultima riga di ogni pagina le finisce sotto.
-        className="min-h-dvh pb-[calc(4.5rem+env(safe-area-inset-bottom))] antialiased"
-      >
+    <html lang="it" className={`${figtree.variable} ${bricolage.variable}`}>
+      <body className="min-h-dvh antialiased">
         {children}
         <RegistraSw />
       </body>

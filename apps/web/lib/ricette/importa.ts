@@ -129,7 +129,7 @@ export async function importaDaUrl(
   if (!qualunque && !daTenereInCatalogo(ruolo)) {
     return {
       ok: false,
-      motivo: `Questa e' ${ruolo ?? 'una ricetta non classificabile'}: il catalogo tiene primi, secondi, piatti unici e contorni.`,
+      motivo: `Questa è ${ruolo ?? 'una ricetta non classificabile'}: il catalogo tiene primi, secondi, piatti unici e contorni.`,
     }
   }
 

@@ -54,42 +54,42 @@ export const CONDIZIONI: Condizione[] = [
         alimenti: ['Tofu', 'Tempeh', 'Edamame', 'Bevanda di soia', 'Germogli di soia'],
         cosaFa: 'La soia esce di rado, non sparisce.',
         quantoSiSa:
-          'Questo e\' il punto piu\' solido: la soia puo\' ridurre l\'assorbimento della levotiroxina. Conta soprattutto la distanza dalla pastiglia, quindi se la mangi lontano dalla terapia il problema si ridimensiona.',
+          'Questo è il punto più solido: la soia può ridurre l\'assorbimento della levotiroxina. Conta soprattutto la distanza dalla pastiglia, quindi se la mangi lontano dalla terapia il problema si ridimensiona.',
       },
       {
         id: 'selenio',
         verso: 'piu_spesso',
         alimenti: ['Tonno al naturale', 'Merluzzo', 'Sardine', 'Uova', 'Noci', 'Semi di girasole'],
-        cosaFa: 'Pesce, uova e frutta secca escono piu\' spesso.',
+        cosaFa: 'Pesce, uova e frutta secca escono più spesso.',
         quantoSiSa:
-          'Selenio e zinco arrivano di qui, e sul selenio nella tiroidite autoimmune qualche studio c\'e\'. Non e\' una cura: e\' mangiare un po\' piu\' spesso cose che fanno comunque bene.',
+          'Selenio e zinco arrivano di qui, e sul selenio nella tiroidite autoimmune qualche studio c\'è. Non è una cura: è mangiare un po\' più spesso cose che fanno comunque bene.',
       },
     ],
     esclusioniSuggerite: [
       {
         etichetta: 'glutine',
         perche:
-          'Molti con Hashimoto tolgono il glutine e dicono di stare meglio, e la celiachia e\' davvero piu\' frequente in chi ha una tiroidite autoimmune. Ma fuori dalla celiachia le prove sono discusse: non lo accendo io, lo accendi tu se lo hai deciso col medico.',
+          'Molti con Hashimoto tolgono il glutine e dicono di stare meglio, e la celiachia è davvero più frequente in chi ha una tiroidite autoimmune. Ma fuori dalla celiachia le prove sono discusse: non lo accendo io, lo accendi tu se lo hai deciso col medico.',
       },
     ],
   },
   {
     id: 'colesterolo',
     nome: 'Colesterolo alto',
-    spiega: 'Meno grassi saturi e piu\' fibra solubile, che e\' la parte su cui si puo\' agire mangiando.',
+    spiega: 'Meno grassi saturi e più fibra solubile, che è la parte su cui si può agire mangiando.',
     regole: [
       {
         id: 'saturi',
         verso: 'di_rado',
         alimenti: ['Burro', 'Salsiccia', 'Mortadella', 'Speck', 'Caciocavallo', 'Pecorino', 'Gorgonzola'],
         cosaFa: 'Burro, salumi grassi e formaggi stagionati escono di rado.',
-        quantoSiSa: 'E\' la raccomandazione piu\' condivisa che ci sia sul tema.',
+        quantoSiSa: 'È la raccomandazione più condivisa che ci sia sul tema.',
       },
       {
         id: 'fibra',
         verso: 'piu_spesso',
         alimenti: ["Fiocchi d'avena", 'Orzo perlato', 'Ceci lessati', 'Lenticchie lessate', 'Fagioli cannellini'],
-        cosaFa: 'Avena, orzo e legumi escono piu\' spesso.',
+        cosaFa: 'Avena, orzo e legumi escono più spesso.',
         quantoSiSa: 'La fibra solubile di avena e legumi ha effetto misurato sul colesterolo.',
       },
     ],
@@ -97,20 +97,20 @@ export const CONDIZIONI: Condizione[] = [
   {
     id: 'pressione',
     nome: 'Pressione alta',
-    spiega: 'Meno sale nascosto: nei salumi e nei formaggi stagionati ce n\'e\' piu\' che nella saliera.',
+    spiega: 'Meno sale nascosto: nei salumi e nei formaggi stagionati ce n\'è più che nella saliera.',
     regole: [
       {
         id: 'sodio',
         verso: 'di_rado',
         alimenti: ['Prosciutto crudo', 'Speck', 'Mortadella', 'Salsiccia', 'Pecorino', 'Grana Padano', 'Olive verdi', 'Olive nere'],
         cosaFa: 'Salumi, formaggi stagionati e olive escono di rado.',
-        quantoSiSa: 'Il legame fra sodio e pressione e\' solido, e da li\' arriva gran parte del sale che mangiamo.',
+        quantoSiSa: 'Il legame fra sodio e pressione è solido, e da lì arriva gran parte del sale che mangiamo.',
       },
       {
         id: 'potassio',
         verso: 'piu_spesso',
         alimenti: ['Spinaci', 'Bietola', 'Banana', 'Patate', 'Fagioli cannellini'],
-        cosaFa: 'Verdure a foglia, patate e legumi escono piu\' spesso.',
+        cosaFa: 'Verdure a foglia, patate e legumi escono più spesso.',
         quantoSiSa: 'Il potassio bilancia il sodio. Se prendi diuretici o hai problemi ai reni questa regola va spenta: parlane col medico.',
       },
     ],
@@ -118,21 +118,21 @@ export const CONDIZIONI: Condizione[] = [
   {
     id: 'glicemia',
     nome: 'Glicemia da tenere d\'occhio',
-    spiega: 'Meno zuccheri veloci, piu\' integrali e legumi.',
+    spiega: 'Meno zuccheri veloci, più integrali e legumi.',
     regole: [
       {
         id: 'zuccheri',
         verso: 'di_rado',
         alimenti: ['Miele', 'Marmellata senza zuccheri aggiunti', 'Datteri', 'Uvetta', 'Granita siciliana', "Sciroppo d'acero", 'Gelato'],
         cosaFa: 'Dolcificanti, frutta secca zuccherina e dolci al cucchiaio escono di rado.',
-        quantoSiSa: 'Alzano la glicemia in fretta: e\' il motivo piu\' diretto che ci sia.',
+        quantoSiSa: 'Alzano la glicemia in fretta: è il motivo più diretto che ci sia.',
       },
       {
         id: 'integrali',
         verso: 'piu_spesso',
         alimenti: ['Pasta di semola integrale', 'Riso integrale', 'Orzo perlato', 'Farro perlato', 'Ceci lessati', 'Lenticchie lessate'],
-        cosaFa: 'Integrali e legumi escono piu\' spesso.',
-        quantoSiSa: 'Stessa quantita\' di carboidrati, salita piu\' lenta.',
+        cosaFa: 'Integrali e legumi escono più spesso.',
+        quantoSiSa: 'Stessa quantità di carboidrati, salita più lenta.',
       },
     ],
   },
@@ -147,7 +147,7 @@ export const CONDIZIONI: Condizione[] = [
         alimenti: ['Passata di pomodoro', 'Sugo di pomodoro', 'Pomodori', 'Pomodorini', 'Cioccolato fondente 70%', 'Cornetto', 'Cotoletta di pollo', 'Cipolla'],
         cosaFa: 'Pomodoro, cioccolato, fritti e cipolla escono di rado.',
         quantoSiSa:
-          'Qui si va molto a persona: sono i sospetti piu\' comuni, ma c\'e\' chi tollera benissimo il pomodoro e chi non regge il caffe\'. Se una di queste non ti da\' fastidio, spegni la regola.',
+          'Qui si va molto a persona: sono i sospetti più comuni, ma c\'è chi tollera benissimo il pomodoro e chi non regge il caffè. Se una di queste non ti dà fastidio, spegni la regola.',
       },
     ],
   },

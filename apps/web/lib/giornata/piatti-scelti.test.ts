@@ -176,3 +176,20 @@ test('se hai tenuto un contorno, accanto ci va il tuo', () => {
   assert.ok(servito.some((c) => c.da === 'catalogo-9'))
   assert.ok(!servito.some((c) => c.da === 'contorno'))
 })
+
+test('la settimana con le offerte spinge i piatti scontati, ma non scavalca niente', () => {
+  const saldi = { ...contesto, offerte: new Set([merluzzo.id]) }
+
+  assert.ok(peso(pesce, 'cena', saldi, [], nessuno) > 5 * peso(fettina, 'cena', saldi, [], nessuno))
+  assert.equal(ammissibile(pesce, 'cena', { ...saldi, esclusioni: ['pesce'] }), false)
+})
+
+test('l’olio in offerta non rende conveniente un piatto', () => {
+  const condito = piatto('catalogo-3', [
+    [pollo, 150],
+    [olio, 10],
+  ])
+  const saldi = { ...contesto, offerte: new Set([olio.id]) }
+
+  assert.equal(peso(condito, 'cena', saldi, [], nessuno), peso(condito, 'cena', contesto, [], nessuno))
+})

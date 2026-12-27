@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { utenteConProfilo, utenteCorrente } from '@/lib/accesso/sessione'
+import { gruppiDi } from '@/lib/cibo'
 import { GRUPPI_FUORI, PIATTI_FUORI } from '@/lib/giornata/piatti'
 import {
   type Scoperta,
@@ -12,7 +13,7 @@ import {
   settimana,
 } from '@/lib/giornata/componi'
 import { chiaviTenute } from '@/lib/giornata/dalMazzo'
-import { eData, quando, settimanaDi } from '@/lib/giornata/settimana'
+import { eData, giornoPerEsteso, quando, settimanaDi } from '@/lib/giornata/settimana'
 import { NOME_TIPO_GIORNO, TIPI_GIORNO, type TipoGiorno } from '@/lib/giornata/modello'
 import { NOME_FASCIA, eFascia } from '@/lib/ricette/fasce'
 import { NOME_LIVELLO } from '@/lib/ricettario/modello'
@@ -30,17 +31,16 @@ import {
   tieniPiatto,
 } from './azioni-giornata'
 import { Calendario } from './componenti/calendario'
-import { Navigazione, durata } from './componenti/navigazione'
+import { Contatore } from './componenti/contatore'
+import { Fiore } from './componenti/fiore'
+import { Icona, type NomeIcona, eIcona } from './componenti/icone'
+import { Invia } from './componenti/invia'
+import { Marchio } from './componenti/marchio'
+import { durata } from './componenti/navigazione'
+import { FotoPiatto } from './componenti/piatto'
+import { Avviso, Bollo, Nervature, Pagina, Titolino, Vuoto } from './componenti/ui'
 
 export const dynamic = 'force-dynamic'
-
-const stileFascia: Record<string, string> = {
-  colazione: 'bg-limone-tenue text-inchiostro',
-  spuntino: 'bg-limone-tenue text-inchiostro',
-  merenda: 'bg-limone-tenue text-inchiostro',
-  pranzo: 'bg-basilico-tenue text-basilico-scuro',
-  cena: 'bg-pomodoro-tenue text-pomodoro',
-}
 
 type Pasto = NonNullable<Awaited<ReturnType<typeof leggiGiornata>>>['pasti'][number]
 
@@ -50,22 +50,36 @@ const stileLivello: Record<string, string> = {
   adattabile: 'bg-limone-tenue text-inchiostro',
 }
 
-function Barra({ nome, valore, obiettivo, colore }: { nome: string; valore: number; obiettivo: number; colore: string }) {
-  const percentuale = obiettivo > 0 ? Math.min(100, Math.round((valore / obiettivo) * 100)) : 0
+const ICONA_GIORNO: Record<TipoGiorno, NomeIcona> = {
+  standard: 'colazione',
+  on: 'corsa',
+  off: 'cena',
+}
+
+/** Sul bosco i nomi stanno corti: quello lungo resta per chi ascolta. */
+const CORTO_GIORNO: Record<TipoGiorno, string> = {
+  standard: 'Normale',
+  on: 'Mi alleno',
+  off: 'Riposo',
+}
+
+/** Un macro sul bosco: quanto ne hai preso, e quanto manca alla fine. */
+function Macro({ nome, valore, obiettivo }: { nome: string; valore: number; obiettivo: number }) {
   const oltre = obiettivo > 0 && valore > obiettivo
 
   return (
     <div>
-      <div className="flex items-baseline justify-between text-sm">
-        <span className="font-semibold text-inchiostro">{nome}</span>
-        <span className={`cifre ${oltre ? 'text-pomodoro' : 'text-fumo'}`}>
-          {Math.round(valore)} / {Math.round(obiettivo)}
+      <p className="flex items-baseline justify-between gap-2">
+        <span className="text-sm text-bianco/80">{nome}</span>
+        <span className="cifre text-sm font-bold whitespace-nowrap">
+          {Math.round(valore)}
+          <span className="font-normal text-bianco/75"> / {Math.round(obiettivo)} g</span>
         </span>
-      </div>
-      <div className="mt-1 h-2 overflow-hidden rounded-full bg-fondo">
+      </p>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-bianco/18">
         <div
-          className={`h-full rounded-full ${oltre ? 'bg-pomodoro' : colore}`}
-          style={{ width: `${percentuale}%` }}
+          className={`h-full rounded-full ${oltre ? 'bg-limone' : 'bg-linear-to-r from-menta to-lime'}`}
+          style={{ width: `${obiettivo > 0 ? Math.min(100, (valore / obiettivo) * 100) : 0}%` }}
         />
       </div>
     </div>
@@ -91,49 +105,42 @@ function Attrezzi({
   ricetta: RicettaDelPasto
   tenuta: boolean
 }) {
-  const tondo =
-    'flex size-9 items-center justify-center rounded-full bg-bianco/90 text-inchiostro shadow-appoggio backdrop-blur'
+  const voce =
+    'flex min-h-12 w-full items-center gap-3 rounded-[1rem] px-3 text-left text-[0.9375rem] font-semibold text-inchiostro active:bg-fondo'
 
   return (
     <div className="absolute top-3 right-3 z-10 flex items-start gap-2">
       {ricetta.cambiabile ? (
         <form action={cambiaRicetta}>
           <input type="hidden" name="pasto" value={pasto.id} />
-          <button type="submit" className={tondo} aria-label="Cambia ricetta" title="Cambia ricetta">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4">
-              <path d="M21 12a9 9 0 1 1-2.6-6.4" />
-              <path d="M21 3v6h-6" />
-            </svg>
+          <button type="submit" className="tondo" aria-label="Cambia ricetta" title="Cambia ricetta">
+            <Icona nome="cambia" />
           </button>
         </form>
       ) : null}
 
-      <details className="relative">
-        <summary
-          aria-label="Altre opzioni"
-          className={`${tondo} cursor-pointer list-none [&::-webkit-details-marker]:hidden`}
-        >
-          <svg viewBox="0 0 24 24" fill="currentColor" className="size-4" aria-hidden="true">
-            <circle cx="5" cy="12" r="1.8" />
-            <circle cx="12" cy="12" r="1.8" />
-            <circle cx="19" cy="12" r="1.8" />
-          </svg>
+      <details className="group relative">
+        <summary aria-label="Altre opzioni" className="tondo">
+          <Icona nome="altro" className="size-5 group-open:hidden" />
+          <Icona nome="croce" className="hidden size-5 group-open:block" />
         </summary>
 
-        <div className="rounded-scheda absolute right-0 z-10 mt-2 w-52 border border-bordo bg-bianco p-1 shadow-sollevata">
+        <div className="absolute right-0 z-10 mt-2 w-64 rounded-[1.4rem] bg-bianco p-1.5 shadow-sollevata ring-1 ring-bosco/5">
           {ricetta.stessa ? (
             <>
               {tenuta ? null : (
                 <form action={tieniPiatto}>
                   <input type="hidden" name="pasto" value={pasto.id} />
-                  <button type="submit" className="rounded-controllo w-full px-3 py-2 text-left text-sm text-inchiostro hover:bg-fondo">
-                    Mi piace, tienila fra le mie
+                  <button type="submit" className={voce}>
+                    <Icona nome="cuore" className="size-5 text-basilico" />
+                    Tienila fra le mie
                   </button>
                 </form>
               )}
               <form action={scartaPiatto}>
                 <input type="hidden" name="pasto" value={pasto.id} />
-                <button type="submit" className="rounded-controllo w-full px-3 py-2 text-left text-sm text-inchiostro hover:bg-fondo">
+                <button type="submit" className={voce}>
+                  <Icona nome="vietato" className="size-5 text-pomodoro" />
                   Non propormela più
                 </button>
               </form>
@@ -142,13 +149,52 @@ function Attrezzi({
 
           <form action={saltaPasto}>
             <input type="hidden" name="pasto" value={pasto.id} />
-            <button type="submit" className="rounded-controllo w-full px-3 py-2 text-left text-sm text-inchiostro hover:bg-fondo">
-              Saltato
+            <button type="submit" className={voce}>
+              <Icona nome="avanti" className="size-5 text-fumo" />
+              Questo pasto lo salto
             </button>
           </form>
         </div>
       </details>
     </div>
+  )
+}
+
+/** Un pasto gia' registrato si fa piccolo: il piatto e' fatto, resta il conto. */
+function PastoFatto({ pasto, nome }: { pasto: Pasto; nome: string }) {
+  const kcal = pasto.consumati.reduce((t, c) => t + c.kcal, 0)
+  const saltato = pasto.stato === 'saltato'
+
+  return (
+    <article
+      id={`pasto-${pasto.id}`}
+      className={`flex items-center gap-3.5 rounded-[1.5rem] p-3.5 ${
+        saltato ? 'border-2 border-dashed border-bordo' : 'bg-basilico-tenue'
+      }`}
+    >
+      <Bollo
+        icona={saltato ? 'vietato' : 'spunta'}
+        luce={saltato ? 'bg-bordo text-fumo' : 'bg-basilico text-bianco'}
+        className="size-12"
+      />
+      <div className="min-w-0 flex-1">
+        <h3 className="cifre flex items-baseline justify-between gap-2 font-bold text-inchiostro">
+          {nome}
+          <span className="text-sm">{saltato ? 'saltato' : `${kcal} kcal`}</span>
+        </h3>
+        {pasto.consumati.length > 0 ? (
+          <p className="cifre line-clamp-2 text-sm text-fumo">
+            {pasto.consumati.map((c) => `${c.nome} ${c.quantita} ${c.unita}`).join(', ')}
+          </p>
+        ) : null}
+      </div>
+      <form action={annullaRegistrazione}>
+        <input type="hidden" name="pasto" value={pasto.id} />
+        <button type="submit" className="tondo" aria-label={`Annulla: ${nome}`} title="Annulla">
+          <Icona nome="annulla" />
+        </button>
+      </form>
+    </article>
   )
 }
 
@@ -164,153 +210,103 @@ function SchedaPasto({
   tenuta: boolean
 }) {
   const nome = eFascia(pasto.fascia) ? NOME_FASCIA[pasto.fascia] : pasto.fascia
-  const registrato = pasto.stato !== 'previsto'
-  const kcalConsumate = pasto.consumati.reduce((t, c) => t + c.kcal, 0)
 
-  const stile = stileFascia[pasto.fascia] ?? 'bg-basilico-tenue text-basilico-scuro'
+  if (pasto.stato !== 'previsto') return <PastoFatto pasto={pasto} nome={nome} />
+
   const accanto = [
     ...new Set(pasto.previsti.filter((c) => c.da && c.ruolo !== 'grasso').map((c) => c.nome.toLowerCase())),
   ]
+  const icona = eIcona(pasto.fascia) ? pasto.fascia : 'pranzo'
 
   return (
-    <article className={`scheda relative overflow-hidden ${registrato ? 'opacity-70' : ''}`}>
-      {/* La foto sta sopra e sta grande: e' la ricetta, non una decorazione.
-          Un pasto gia' registrato non la porta - li' il piatto e' fatto, e
-          quello che serve e' il conto di cosa hai mangiato. */}
-      {ricetta && !registrato ? (
-        <Link href={`/cucina/${pasto.id}`} className="group block">
-          <div className={`relative w-full overflow-hidden ${ricetta.immagineUrl ? 'aspect-16/9' : 'aspect-[5/2] pt-6'} ${stile}`}>
-            {ricetta.immagineUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element -- le foto arrivano da domini arbitrari
-              <img
-                src={ricetta.immagineUrl}
-                alt=""
-                loading="lazy"
-                className="size-full object-cover transition-transform group-hover:scale-105"
-              />
-            ) : (
-              // Senza foto non si mette un rettangolo grigio con scritto
-              // "senza foto": si mette il colore della fascia e quello che
-              // c'e' nel piatto: il nome sta gia' scritto sotto.
-              <div className="flex size-full items-center justify-center px-6">
-                <span className="font-marchio text-center text-2xl leading-tight">
-                  {pasto.previsti
-                    .slice(0, 4)
-                    .map((c) => c.nome)
-                    .join(' · ')}
-                </span>
-              </div>
-            )}
+    <article id={`pasto-${pasto.id}`} className="scheda relative">
+      {/* La foto sta sopra e sta grande: e' la ricetta, non una decorazione. */}
+      <Link href={`/cucina/${pasto.id}`} className="block overflow-hidden rounded-t-scheda">
+        <div className="relative">
+          <FotoPiatto
+            src={ricetta?.immagineUrl}
+            gruppi={gruppiDi(pasto.previsti.map((c) => c.nome))}
+            fascia={pasto.fascia}
+            className={ricetta?.immagineUrl ? 'aspect-16/10' : 'aspect-[2/1]'}
+          />
+          <span className="pillola absolute bottom-3 left-3 bg-bianco/92 py-1.5 text-bosco shadow-appoggio">
+            <Icona nome={icona} className="size-4" />
+            {nome}
+          </span>
+        </div>
+      </Link>
 
-            <span className={`pillola absolute top-3 left-3 shadow-appoggio ${stile}`}>{nome}</span>
-          </div>
-        </Link>
-      ) : null}
+      {/* Cambiare ricetta e' una cosa che fai **a** questa scheda, non
+          un'azione del pasto: il posto e' l'angolo. */}
+      {ricetta ? <Attrezzi pasto={pasto} ricetta={ricetta} tenuta={tenuta} /> : null}
 
-      {/* Gli attrezzi stanno sull'angolo della foto, non in mezzo ai pulsanti
-          sotto. Cambiare ricetta e' una cosa che fai **a** questa scheda, non
-          un'azione del pasto: il posto e' l'angolo, come su una scheda di
-          carta si gira l'orecchio. */}
-      {ricetta && !registrato ? <Attrezzi pasto={pasto} ricetta={ricetta} tenuta={tenuta} /> : null}
-
-      <div className="p-4">
-        {!ricetta || registrato ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className={`pillola ${stile}`}>{nome}</span>
-            {registrato ? (
-              <span className="cifre text-sm font-bold text-inchiostro">
-                {pasto.stato === 'saltato' ? 'saltato' : `${kcalConsumate} kcal`}
+      <div className="p-5">
+        <Link href={`/cucina/${pasto.id}`} className="block">
+          <h3 className="font-marchio text-[1.375rem] leading-[1.15] font-bold tracking-[-0.025em] text-inchiostro">
+            {ricetta?.titolo ?? pasto.previsti.map((c) => c.nome).join(', ')}
+          </h3>
+          <p className="cifre mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-sm font-medium text-fumo">
+            {kcal > 0 ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Icona nome="fiamma" className="size-4" />
+                {kcal} kcal
               </span>
             ) : null}
-          </div>
-        ) : null}
-
-        {ricetta && !registrato ? (
-          <Link href={`/cucina/${pasto.id}`} className="block">
-            <h3 className="font-marchio text-xl leading-snug text-inchiostro">{ricetta.titolo}</h3>
-            <p className="cifre mt-1 flex flex-wrap items-center gap-x-2 text-xs text-fumo">
-              {ricetta.stessa ? (
-                tenuta ? null : (
-                  <span className="pillola bg-limone-tenue text-inchiostro">Te la propongo io</span>
-                )
-              ) : (
-                <span className={`pillola ${stileLivello[ricetta.livello]}`}>
-                  {NOME_LIVELLO[ricetta.livello]}
-                </span>
-              )}
-              {kcal > 0 ? <span className="font-semibold text-inchiostro">{kcal} kcal</span> : null}
-              <span>{durata(ricetta.minuti)}</span>
-              {pasto.bloccato ? <span>già cucinato</span> : null}
-              {ricetta.fonte ? <span>{ricetta.fonte.nome}</span> : null}
-            </p>
-            {accanto.length > 0 ? (
-              <p className="mt-2 text-sm text-fumo">Accanto: {accanto.join(', ')}</p>
+            {ricetta && durata(ricetta.minuti) ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Icona nome="orologio" className="size-4" />
+                {durata(ricetta.minuti)}
+              </span>
             ) : null}
-          </Link>
-        ) : null}
+            {pasto.bloccato ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Icona nome="pentola" className="size-4" />
+                già cucinato
+              </span>
+            ) : null}
+            {ricetta && !ricetta.stessa ? (
+              <span className={`pillola ${stileLivello[ricetta.livello]}`}>{NOME_LIVELLO[ricetta.livello]}</span>
+            ) : null}
+            {ricetta?.stessa && !tenuta ? (
+              <span className="pillola bg-limone-tenue text-inchiostro">Te la propongo io</span>
+            ) : null}
+          </p>
+          {accanto.length > 0 ? (
+            <p className="mt-2 text-[0.9375rem] text-fumo">Accanto: {accanto.join(', ')}</p>
+          ) : null}
+        </Link>
 
-        {registrato ? (
-          <ul className="mt-2 flex flex-col gap-1">
-            {pasto.consumati.length === 0 ? (
-              <li className="text-sm text-fumo">Niente.</li>
-            ) : (
-              pasto.consumati.map((c, i) => (
-                <li key={i} className="cifre text-sm text-inchiostro">
-                  {c.nome} · {c.quantita} {c.unita}
-                </li>
-              ))
-            )}
-          </ul>
-        ) : null}
-
-
-        {registrato ? (
-          <form action={annullaRegistrazione} className="mt-3">
+        {/* Due pulsanti, e sono le due cose che fai ogni giorno: l'ho
+            mangiato, oppure ho mangiato altro. */}
+        <div className="mt-4 grid grid-cols-2 gap-2.5">
+          <form action={spuntaPasto}>
             <input type="hidden" name="pasto" value={pasto.id} />
-            <button type="submit" className="pillola bg-fondo text-fumo">
-              Annulla
+            <button type="submit" className="bottone w-full px-3 whitespace-nowrap">
+              <Icona nome="spunta" className="size-4.5" strokeWidth={2.6} />
+              L&rsquo;ho mangiato
             </button>
           </form>
-        ) : (
-          // Due pulsanti, e sono le due cose che fai ogni giorno: l'ho
-          // mangiato, oppure ho mangiato altro. Cambiare ricetta, cambiare
-          // gli alimenti e saltare sono passati negli attrezzi d'angolo:
-          // quelle si fanno alla scheda, queste al pasto.
-          <div className="mt-4 flex flex-col gap-2">
-            <div className="flex items-stretch gap-2">
-              <form action={spuntaPasto} className="flex-1">
-                <input type="hidden" name="pasto" value={pasto.id} />
-                <button
-                  type="submit"
-                  className="bottone w-full px-3 whitespace-nowrap hover:bg-basilico-scuro"
-                >
-                  L&rsquo;ho mangiato
-                </button>
-              </form>
 
-              {/* Casella nascosta ed etichetta: e' il modo di aprire un
-                  pannello senza una riga di JavaScript, lo stesso delle
-                  fisarmoniche delle condizioni. Il pulsante sta nella riga,
-                  il pannello si apre sotto a tutta larghezza - dentro meta'
-                  scheda il menu dei piatti non ci starebbe. */}
-              <label
-                htmlFor={`fuori-${pasto.id}`}
-                className="bottone-chiaro flex flex-1 cursor-pointer items-center justify-center px-3 text-center whitespace-nowrap"
-              >
-                Ho mangiato fuori
-              </label>
-            </div>
+          {/* Casella nascosta ed etichetta: il pannello si apre senza una riga
+              di JavaScript, a tutta larghezza sotto i pulsanti. */}
+          <label
+            htmlFor={`fuori-${pasto.id}`}
+            className="bottone-chiaro min-h-13 px-3 whitespace-nowrap select-none"
+          >
+            <Icona nome="ristorante" className="size-4.5" />
+            Ero fuori
+          </label>
 
-            <input type="checkbox" id={`fuori-${pasto.id}`} className="peer sr-only" />
+          <input type="checkbox" id={`fuori-${pasto.id}`} className="peer sr-only" />
 
-            <div className="rounded-controllo hidden bg-fondo p-3 peer-checked:block">
-              <form action={registraFuori} className="flex flex-wrap items-center gap-2">
-                <input type="hidden" name="pasto" value={pasto.id} />
-                <select
-                  name="piatto"
-                  id={`piatto-${pasto.id}`}
-                  className="rounded-controllo flex-1 border border-bordo bg-bianco px-3 py-2 text-sm text-inchiostro outline-none focus:border-basilico"
-                >
+          <div className="col-span-2 hidden rounded-[1.4rem] bg-fondo p-4 peer-checked:block">
+            <form action={registraFuori} className="flex flex-col gap-3">
+              <input type="hidden" name="pasto" value={pasto.id} />
+              <div>
+                <label htmlFor={`piatto-${pasto.id}`} className="nome-campo">
+                  Cosa hai mangiato
+                </label>
+                <select name="piatto" id={`piatto-${pasto.id}`} className="campo">
                   {GRUPPI_FUORI.map((gruppo) => (
                     <optgroup key={gruppo} label={gruppo}>
                       {PIATTI_FUORI.filter((p) => p.gruppo === gruppo).map((p) => (
@@ -321,26 +317,20 @@ function SchedaPasto({
                     </optgroup>
                   ))}
                 </select>
-                <input
-                  type="number"
-                  name="porzioni"
-                  id={`porzioni-${pasto.id}`}
-                  min={0.5}
-                  max={4}
-                  step={0.5}
-                  defaultValue={1}
-                  className="cifre rounded-controllo w-16 border border-bordo bg-bianco px-2 py-2 text-right text-sm text-inchiostro outline-none focus:border-basilico"
-                />
-                <button type="submit" className="bottone-chiaro">
-                  Registra
-                </button>
-              </form>
-              <p className="mt-2 text-xs text-fumo">
-                Sono stime: una pizza cambia di duecento calorie fra un posto e l&rsquo;altro.
-              </p>
-            </div>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-semibold">Porzioni</span>
+                <Contatore nome="porzioni" id={`porzioni-${pasto.id}`} etichetta="Porzioni" valore={1} min={0.5} max={4} passo={0.5} />
+              </div>
+              <button type="submit" className="bottone">
+                Registra
+              </button>
+            </form>
+            <p className="mt-3 text-sm text-fumo">
+              Sono stime: una pizza cambia di duecento calorie fra un posto e l&rsquo;altro.
+            </p>
           </div>
-        )}
+        </div>
       </div>
     </article>
   )
@@ -390,15 +380,9 @@ export default async function Oggi({
     console.error('lettura della giornata fallita:', errore)
 
     return (
-      <div className="min-h-dvh bg-fondo">
-        <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6">
-          <div className="scheda px-6 py-12 text-center">
-            <h1 className="font-marchio text-2xl text-pomodoro">Il database non risponde</h1>
-            <p className="mt-2 text-base text-fumo">Il dettaglio sta nei log del deploy.</p>
-          </div>
-        </main>
-        <Navigazione attiva="oggi" />
-      </div>
+      <Pagina attiva="oggi">
+        <Vuoto icona="attenzione" titolo="Il database non risponde" testo="Il dettaglio sta nei log del deploy." />
+      </Pagina>
     )
   }
 
@@ -412,153 +396,166 @@ export default async function Oggi({
   const consumato = giorno?.consumato
   const sforato = obiettivo && consumato ? Math.round(consumato.kcal - obiettivo.kcal) : 0
 
+  const tipoOra = (giorno?.giornata.tipoGiorno ?? 'standard') as TipoGiorno
+  const restano = obiettivo && consumato ? Math.round(obiettivo.kcal - consumato.kcal) : 0
+
   return (
-    <div className="min-h-dvh bg-fondo">
-      <main className="mx-auto w-full max-w-2xl px-4 py-4 sm:px-6 sm:py-6">
-        <>
-            <Calendario giorni={giorniSettimana} scelto={data} oggi={oggi()} />
+    <Pagina attiva="oggi">
+      <header className="mb-5 flex items-center justify-between gap-3">
+        <h1>
+          <Marchio className="text-[1.75rem]" />
+        </h1>
+        <div className="flex gap-2">
+          <Link href="/storico" className="tondo" aria-label="Com’è andata" title="Com’è andata">
+            <Icona nome="grafico" />
+          </Link>
+          <Link href="/resoconto" className="tondo" aria-label="Il resoconto" title="Il resoconto">
+            <Icona nome="documento" />
+          </Link>
+        </div>
+      </header>
 
-            <form action={cambiaTipoGiorno} className="scheda mt-5 flex flex-wrap items-center gap-2 p-4">
+      <Calendario giorni={giorniSettimana} scelto={data} oggi={oggi()} />
+
+      {giorno && obiettivo && consumato && giorno.pasti.length > 0 ? (
+        <section className="bosco animate-sali relative mt-5 overflow-hidden rounded-[2rem] p-5 shadow-sollevata">
+          <Nervature className="-right-16 -bottom-14 size-64 text-bianco/8" />
+
+          <h2 className="relative font-marchio text-xl leading-tight font-bold tracking-[-0.02em] first-letter:uppercase">
+            {eOggi ? 'Oggi' : giornoPerEsteso(data)}
+          </h2>
+
+          <div className="relative mt-3 grid grid-cols-[minmax(0,10.5rem)_minmax(0,1fr)] items-center gap-4 sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-8">
+            <Fiore
+              className="-ml-2 aspect-square w-[calc(100%+0.75rem)]"
+              petali={giorno.pasti.map((p) => ({
+                id: p.id,
+                fascia: p.fascia,
+                nome: eFascia(p.fascia) ? NOME_FASCIA[p.fascia] : p.fascia,
+                stato: p.stato,
+              }))}
+              kcal={consumato.kcal}
+              obiettivo={obiettivo.kcal}
+            />
+            <div className="flex flex-col gap-3.5">
+              <Macro nome="Proteine" valore={consumato.proteine} obiettivo={obiettivo.proteine} />
+              <Macro nome="Carbo" valore={consumato.carboidrati} obiettivo={obiettivo.carboidrati} />
+              <Macro nome="Grassi" valore={consumato.grassi} obiettivo={obiettivo.grassi} />
+            </div>
+          </div>
+
+          <p className="cifre relative mt-4 text-[0.9375rem] text-bianco/85">
+            {sforato > 60
+              ? `Sei a +${sforato} kcal. Ho ridotto i pasti che restano dove potevo; domani si riparte dall’obiettivo pieno, non si recupera.`
+              : restano > 0
+                ? `Restano ${restano} kcal. Tocca un petalo per andare al pasto.`
+                : 'Giornata a posto.'}
+          </p>
+
+          <form action={cambiaTipoGiorno} className="relative mt-4 grid grid-cols-3 gap-1 rounded-full bg-bosco/55 p-1">
+            <input type="hidden" name="data" value={data} />
+            {TIPI_GIORNO.map((tipo) => (
+              <button
+                key={tipo}
+                type="submit"
+                name="tipo"
+                value={tipo}
+                aria-pressed={tipoOra === tipo}
+                aria-label={NOME_TIPO_GIORNO[tipo]}
+                className={`flex min-h-11 items-center justify-center gap-1.5 rounded-full text-sm font-bold whitespace-nowrap ${
+                  tipoOra === tipo ? 'bg-lime text-bosco' : 'text-bianco/85'
+                }`}
+              >
+                <Icona nome={ICONA_GIORNO[tipo]} className="size-4" />
+                {CORTO_GIORNO[tipo]}
+              </button>
+            ))}
+          </form>
+        </section>
+      ) : null}
+
+      {scoperte.length > 0 ? (
+        <Avviso className="mt-5" icona="calendario">
+          <strong>Questo mese ti manca qualcosa.</strong>{' '}
+          {scoperte
+            .map((s) => `${eFascia(s.fascia) ? NOME_FASCIA[s.fascia] : s.fascia} senza ${s.posto}`)
+            .filter((nome, i, tutti) => tutti.indexOf(nome) === i)
+            .join(', ')}
+          : quello che avevi spuntato adesso è fuori stagione.{' '}
+          <Link href="/ingredienti/gusti" className="font-bold underline underline-offset-4">
+            Spunta qualcosa di questo periodo
+          </Link>
+        </Avviso>
+      ) : null}
+
+      {!giorno || giorno.pasti.length === 0 ? (
+        passato ? (
+          // Un giorno passato si guarda, non si compone: un menu per
+          // martedi' scorso non vuol dire niente, e un pulsante che lo
+          // offre e' un invito a sporcare lo storico.
+          <Vuoto
+            className="mt-6"
+            icona="calendario"
+            titolo="Quel giorno non c’era niente"
+            testo="Non hai preparato la giornata e non hai registrato nulla."
+          />
+        ) : (
+          <Vuoto
+            className="mt-6"
+            icona="oggi"
+            titolo={eOggi ? 'Non c’è ancora la giornata' : 'Questo giorno è da preparare'}
+            testo="Pesco fra le ricette che hai tenuto, parto da quello che scade in dispensa e metto i tuoi grammi."
+          >
+            <form action={generaGiorno} className="w-full max-w-xs">
               <input type="hidden" name="data" value={data} />
-              {TIPI_GIORNO.map((tipo) => {
-                const attivo = (giorno?.giornata.tipoGiorno ?? 'standard') === tipo
-
-                return (
-                  <button
-                    key={tipo}
-                    type="submit"
-                    name="tipo"
-                    value={tipo}
-                    className={`pillola ${attivo ? 'bg-basilico text-bianco' : 'bg-fondo text-fumo'}`}
-                  >
-                    {NOME_TIPO_GIORNO[tipo as TipoGiorno]}
-                  </button>
-                )
-              })}
+              <Invia attesa="Preparo la giornata…" className="bottone bottone-lime w-full">
+                Prepara la giornata
+              </Invia>
             </form>
+          </Vuoto>
+        )
+      ) : (
+        <>
+          <Titolino accanto={`${giorno.pasti.length} pasti`}>{eOggi ? 'I pasti di oggi' : 'I pasti'}</Titolino>
 
-            {scoperte.length > 0 ? (
-              <div className="rounded-scheda mt-5 bg-limone-tenue px-5 py-4">
-                <p className="font-semibold text-inchiostro">Questo mese ti manca qualcosa</p>
-                <p className="mt-1 text-sm text-inchiostro">
-                  {scoperte
-                    .map(
-                      (s) =>
-                        `${eFascia(s.fascia) ? NOME_FASCIA[s.fascia] : s.fascia} senza ${s.posto}`,
-                    )
-                    .filter((nome, i, tutti) => tutti.indexOf(nome) === i)
-                    .join(', ')}
-                  : quello che avevi spuntato lì adesso è fuori stagione, quindi l&rsquo;ho
-                  lasciato fuori invece di proportelo a dispetto del calendario.{' '}
-                  <Link
-                    href="/ingredienti/gusti"
-                    className="font-semibold underline underline-offset-4"
-                  >
-                    Spunta qualcosa di questo periodo
-                  </Link>
-                  .
-                </p>
-              </div>
-            ) : null}
+          {proposte > 0 && !passato ? (
+            // Si dichiara: "nel piano entra solo quello che hai tenuto" e' la
+            // promessa, e finche' il mazzo e' corto non si puo' mantenere da
+            // sola.
+            <Avviso className="mb-4" icona="ricette">
+              {proposte === 1
+                ? 'Un piatto l’ho scelto io'
+                : `${proposte} piatti li ho scelti io`}
+              : fra le tue ricette non ce n&rsquo;erano abbastanza.{' '}
+              <Link href="/mazzo" className="font-bold underline underline-offset-4">
+                Sfoglia e tieni quelle che ti piacciono
+              </Link>
+            </Avviso>
+          ) : null}
 
-            {giorno && obiettivo && consumato ? (
-              <div className="scheda mt-5 p-5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="text-base font-bold text-inchiostro">Come va la giornata</h2>
-                  {sforato > 60 ? (
-                    <span className="cifre pillola bg-pomodoro-tenue text-pomodoro">
-                      sei a +{sforato} kcal
-                    </span>
-                  ) : null}
-                </div>
+          <div className="flex flex-col gap-4">
+            {giorno.pasti.map((pasto) => (
+              <SchedaPasto
+                key={pasto.id}
+                pasto={pasto}
+                ricetta={ricette.get(pasto.id)}
+                kcal={kcal.get(pasto.id) ?? 0}
+                tenuta={pasto.ricettaLibro !== null && tenute.has(pasto.ricettaLibro)}
+              />
+            ))}
+          </div>
 
-                <div className="mt-4 flex flex-col gap-3">
-                  <Barra nome="Calorie" valore={consumato.kcal} obiettivo={obiettivo.kcal} colore="bg-basilico" />
-                  <Barra nome="Proteine" valore={consumato.proteine} obiettivo={obiettivo.proteine} colore="bg-basilico" />
-                  <Barra nome="Carboidrati" valore={consumato.carboidrati} obiettivo={obiettivo.carboidrati} colore="bg-limone" />
-                  <Barra nome="Grassi" valore={consumato.grassi} obiettivo={obiettivo.grassi} colore="bg-limone" />
-                </div>
-
-                {sforato > 60 ? (
-                  <p className="mt-4 text-sm text-fumo">
-                    Ho ridotto i pasti che restano dove potevo. Domani si riparte dall&rsquo;obiettivo
-                    pieno: non si recupera.
-                  </p>
-                ) : null}
-              </div>
-            ) : null}
-
-            {!giorno || giorno.pasti.length === 0 ? (
-              passato ? (
-                // Un giorno passato si guarda, non si compone: un menu per
-                // martedi' scorso non vuol dire niente, e un pulsante che lo
-                // offre e' un invito a sporcare lo storico.
-                <div className="scheda mt-5 px-6 py-12 text-center">
-                  <h2 className="font-marchio text-2xl text-inchiostro">Quel giorno non c&rsquo;era niente</h2>
-                  <p className="mx-auto mt-2 max-w-md text-base text-fumo">
-                    Non hai preparato la giornata e non hai registrato nulla.
-                  </p>
-                </div>
-              ) : (
-                <form action={generaGiorno} className="scheda mt-5 px-6 py-12 text-center">
-                  <input type="hidden" name="data" value={data} />
-                  <h2 className="font-marchio text-2xl text-inchiostro">
-                    {eOggi ? 'Non c’è ancora la giornata' : 'Questo giorno è da preparare'}
-                  </h2>
-                  <p className="mx-auto mt-2 max-w-md text-base text-fumo">
-                    Pesco fra le ricette che hai tenuto, parto da quello che scade in dispensa e
-                    metto i tuoi grammi.
-                  </p>
-                  <button type="submit" className="bottone mt-6 hover:bg-basilico-scuro">
-                    Prepara la giornata
-                  </button>
-                </form>
-              )
-            ) : (
-              <>
-                {proposte > 0 && !passato ? (
-                  // Si dichiara: "nel piano entra solo quello che hai tenuto"
-                  // e' la promessa, e finche' il mazzo e' corto non si puo'
-                  // mantenere da sola.
-                  <div className="rounded-scheda mt-5 bg-limone-tenue px-5 py-4">
-                    <p className="text-sm text-inchiostro">
-                      {proposte === 1
-                        ? 'Un piatto di oggi l’ho scelto io'
-                        : `${proposte} piatti di questo giorno li ho scelti io`}
-                      : fra le tue ricette non ce n&rsquo;erano abbastanza.{' '}
-                      <Link href="/mazzo" className="font-semibold underline underline-offset-4">
-                        Sfoglia e tieni quelle che ti piacciono
-                      </Link>
-                      .
-                    </p>
-                  </div>
-                ) : null}
-
-                <div className="mt-6 flex flex-col gap-4">
-                  {giorno.pasti.map((pasto) => (
-                    <SchedaPasto
-                      key={pasto.id}
-                      pasto={pasto}
-                      ricetta={ricette.get(pasto.id)}
-                      kcal={kcal.get(pasto.id) ?? 0}
-                      tenuta={pasto.ricettaLibro !== null && tenute.has(pasto.ricettaLibro)}
-                    />
-                  ))}
-                </div>
-
-                {passato ? null : (
-                  <form action={generaGiorno} className="mt-6">
-                    <input type="hidden" name="data" value={data} />
-                    <button type="submit" className="bottone-chiaro w-full hover:bg-basilico hover:text-bianco">
-                      Rifai la giornata
-                    </button>
-                  </form>
-                )}
-              </>
-            )}
+          {passato ? null : (
+            <form action={generaGiorno} className="mt-6">
+              <input type="hidden" name="data" value={data} />
+              <Invia attesa="Rifaccio la giornata…" className="bottone-chiaro w-full">
+                <Icona nome="cambia" className="size-4.5" />
+                Rifai la giornata
+              </Invia>
+            </form>
+          )}
         </>
-      </main>
-      <Navigazione attiva="oggi" />
-    </div>
+      )}
+    </Pagina>
   )
 }

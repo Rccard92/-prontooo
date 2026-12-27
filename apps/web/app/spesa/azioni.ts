@@ -8,7 +8,7 @@ import { alimenti, db, profilo, spesaSpuntati } from '@prontooo/db'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { conviventi } from '@/lib/casa/archivio'
-import { preparaGiorni } from '@/lib/giornata/componi'
+import { preparaGiorni, rifaiConLeOfferte } from '@/lib/giornata/componi'
 import { eData, settimanaDi } from '@/lib/giornata/settimana'
 import { aggiungi } from '@/lib/dispensa/archivio'
 import { luogoPerReparto } from '@/lib/dispensa/modello'
@@ -119,6 +119,17 @@ export async function preparaSettimana(dati: FormData) {
   await preparaGiorni(utenteId, settimanaDi(settimana))
   revalidatePath('/spesa')
   revalidatePath('/')
+}
+
+/** "Fammi la settimana con le offerte": riscrive i pasti non ancora mangiati. */
+export async function settimanaConLeOfferte(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const chiesta = dati.get('settimana')
+  const settimana = eData(chiesta) ? chiesta : lunediDi()
+
+  await rifaiConLeOfferte(utenteId, settimanaDi(settimana))
+  revalidatePath('/')
+  redirect(`/spesa?${settimana === lunediDi() ? '' : 'settimana=prossima&'}fatta=1`)
 }
 
 function numero(v: unknown): number | null {

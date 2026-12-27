@@ -43,7 +43,7 @@ export const ATTENUAZIONI: Attenuazione[] = [
     cosaFa:
       'Una sola fonte di glutine per pasto - o la pasta o il pane, non tutti e due - e non a tutti i pasti della giornata.',
     quantoSiSa:
-      'La sensibilita’ al glutine non celiaca esiste: in uno studio in doppio cieco il 44% di chi la lamentava e’ peggiorato col glutine somministrato di nascosto. Ma si sospetta che in molti casi il colpevole non sia il glutine, siano i fruttani del grano - che e’ anche il motivo per cui ridurre funziona spesso meglio che eliminare.',
+      'La sensibilità al glutine non celiaca esiste: in uno studio in doppio cieco il 44% di chi la lamentava è peggiorato col glutine somministrato di nascosto. Ma si sospetta che in molti casi il colpevole non sia il glutine, siano i fruttani del grano - che è anche il motivo per cui ridurre funziona spesso meglio che eliminare.',
   },
   {
     etichetta: 'lattosio',
@@ -52,7 +52,7 @@ export const ATTENUAZIONI: Attenuazione[] = [
     cosaFa:
       'Non toglie il latticino dal piatto: quando esiste la versione senza lattosio, il piano propone quella.',
     quantoSiSa:
-      'L’intolleranza al lattosio e’ una cosa misurata, non un’opinione: manca l’enzima. Ma e’ una questione di dose, e i formaggi stagionati ne hanno pochissimo di loro - per questo togliere tutti i latticini e’ quasi sempre piu’ di quello che serve.',
+      'L’intolleranza al lattosio è una cosa misurata, non un’opinione: manca l’enzima. Ma è una questione di dose, e i formaggi stagionati ne hanno pochissimo di loro - per questo togliere tutti i latticini è quasi sempre più di quello che serve.',
   },
 ]
 

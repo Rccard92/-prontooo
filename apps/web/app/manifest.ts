@@ -7,14 +7,14 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Pianifica la settimana, fai la lista, compra dove conviene.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#F6FAF7',
-    theme_color: '#1EB85C',
+    background_color: '#F2F8F0',
+    theme_color: '#0A7D48',
     lang: 'it',
     orientation: 'portrait',
     icons: [
       { src: '/icona-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/icona-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/icona-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+      { src: '/icona-piena.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
     // "Condividi" da un sito di ricette porta il link qui dentro. GET, e la
     // pagina non salva niente da sola: riempie il campo e aspetta il tocco.

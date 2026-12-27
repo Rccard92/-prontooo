@@ -1,10 +1,9 @@
-import Link from 'next/link'
-
 import { utenteConProfilo } from '@/lib/accesso/sessione'
 import { trovaIndirizzo } from '@/lib/ricette/importa'
 
+import { Icona } from '../componenti/icone'
 import { Invia } from '../componenti/invia'
-import { Navigazione } from '../componenti/navigazione'
+import { Avviso, Pagina, Testata, Voce } from '../componenti/ui'
 import { portaDentro } from '../ricette/azioni'
 
 export const dynamic = 'force-dynamic'
@@ -25,21 +24,24 @@ export default async function Importa({
   const pronto = trovaIndirizzo(...testi)
 
   return (
-    <div className="min-h-dvh bg-fondo">
-      <main className="mx-auto w-full max-w-2xl px-4 pt-8 pb-28 sm:px-6 sm:pt-12">
-        <div className="scheda p-6 sm:p-10">
-          <h1 className="font-marchio text-3xl leading-tight text-inchiostro sm:text-4xl">
-            Incolla una ricetta
-          </h1>
-          <p className="mt-3 text-base text-fumo">
-            Il link deve puntare alla ricetta, non alla categoria. Dal telefono puoi anche usare
-            Condividi dal sito e scegliere èProntooo.
-          </p>
+    <Pagina attiva="ricette">
+      <Testata
+        titolo="Porta dentro una ricetta"
+        torna={{ href: '/mazzo', nome: 'Le tue ricette' }}
+        sotto="Incolla il link: foto, ingredienti e passaggi li prendo io."
+      />
 
-          <form action={portaDentro} className="mt-8">
-            <label htmlFor="url" className="block text-sm font-semibold text-inchiostro">
-              Indirizzo della ricetta
-            </label>
+      {errore ? (
+        <Avviso tono="rosso" className="mt-5">
+          {errore}
+        </Avviso>
+      ) : null}
+
+      <form action={portaDentro} className="scheda mt-5 grid gap-5 p-5">
+        <label htmlFor="url">
+          <span className="nome-campo">Indirizzo della ricetta</span>
+          <span className="relative block">
+            <Icona nome="link" className="size-5 pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-fumo" />
             <input
               id="url"
               name="url"
@@ -47,30 +49,33 @@ export default async function Importa({
               required
               defaultValue={pronto || undefined}
               autoComplete="off"
-              placeholder="https://www.giallozafferano.it/ricette/..."
-              className="rounded-controllo mt-2 w-full border border-bordo bg-fondo px-4 py-3 text-base text-inchiostro outline-none placeholder:text-fumo/60 focus:border-basilico"
+              placeholder="https://…"
+              className="campo pl-12"
             />
-            <div className="mt-6">
-              <Invia attesa="La leggo…">Porta dentro la ricetta</Invia>
-            </div>
-          </form>
+          </span>
+        </label>
+        <Invia attesa="La leggo…">Porta dentro la ricetta</Invia>
+        <p className="text-[0.9375rem] text-fumo">
+          Il link deve aprire la ricetta, non l&rsquo;elenco.
+        </p>
+      </form>
 
-          {errore ? (
-            <p className="rounded-controllo bg-pomodoro-tenue mt-6 px-4 py-3 text-sm text-pomodoro">
-              {errore}
-            </p>
-          ) : null}
-
-          <p className="mt-6 text-sm text-fumo">
-            Non sta su nessun sito?{' '}
-            <Link href="/ricette/nuova" className="font-semibold text-basilico-scuro underline underline-offset-4">
-              Scrivila tu
-            </Link>
-            .
+      <section className="luce-colazione mt-4 flex gap-4 rounded-[1.75rem] p-5 shadow-appoggio">
+        <span className="foglia flex size-12 shrink-0 items-center justify-center bg-bosco text-lime">
+          <Icona nome="cuore" className="size-6" />
+        </span>
+        <div>
+          <h2 className="font-marchio text-lg leading-tight font-bold tracking-[-0.02em]">Più veloce, dal sito</h2>
+          <p className="mt-1 text-[0.9375rem]">
+            Mentre leggi una ricetta tocca Condividi e scegli èProntooo: il link arriva qui da solo.
+            Serve l&rsquo;app installata sul telefono.
           </p>
         </div>
-      </main>
-      <Navigazione attiva="ricette" />
-    </div>
+      </section>
+
+      <div className="scheda mt-4 overflow-hidden">
+        <Voce href="/ricette/nuova" icona="matita" nome="Scrivila tu" sotto="Se non sta su nessun sito" />
+      </div>
+    </Pagina>
   )
 }

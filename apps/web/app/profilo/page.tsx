@@ -1,4 +1,3 @@
-import Link from 'next/link'
 import { eq } from 'drizzle-orm'
 import { redirect } from 'next/navigation'
 
@@ -7,7 +6,7 @@ import { db, profilo as tabellaProfilo } from '@prontooo/db'
 import { FASCE, NOME_FASCIA } from '@/lib/ricette/fasce'
 import { leggiCosaTogliere } from '@/lib/nutrizione/attenuazioni'
 import { CONDIZIONI, chiaveRegola, esclusioniSuggeriteDa } from '@/lib/nutrizione/condizioni'
-import { IMPOSTAZIONI } from '@/lib/nutrizione/impostazioni'
+import { ESCLUSIONI, IMPOSTAZIONI } from '@/lib/nutrizione/impostazioni'
 import {
   ATTIVITA,
   type DatiCorpo,
@@ -20,10 +19,26 @@ import {
 } from '@/lib/nutrizione/fabbisogno'
 import { laCasa } from '@/lib/casa/archivio'
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
+import { erroreLink, leggiSupermercati } from '@/lib/offerte/insegne'
 import { GIORNI, PROFILO_PREDEFINITO, leggiAlimenti, leggiProfilo } from '@/lib/profilo/leggi'
 
+import { Contatore } from '../componenti/contatore'
+import { Icona, type NomeIcona, iconaDi } from '../componenti/icone'
+import { Invia } from '../componenti/invia'
+import { Misura, Sesso } from '../componenti/misure'
 import { Condizioni, CosaTogliere } from '../componenti/salute'
-import { Navigazione } from '../componenti/navigazione'
+import { GiorniFuori } from '../componenti/settimana'
+import { SceltaSupermercati } from '../componenti/supermercati'
+import {
+  Avviso,
+  Bollo,
+  Nervature,
+  Pagina,
+  Riquadro,
+  Testata,
+  Titolino,
+  Voce,
+} from '../componenti/ui'
 import { esciDallApp } from '../entra/azioni'
 import { CasaCondivisa } from './casa'
 import { CodiceInvito } from './codice'
@@ -105,6 +120,12 @@ async function salva(dati: FormData) {
       .map((r) => chiaveRegola(c.id, r.id)),
   )
 
+  const negozi = leggiSupermercati((campo) => {
+    const valore = dati.get(campo)
+
+    return typeof valore === 'string' ? valore : null
+  })
+
   const scelti = dati.getAll('alimento').map((v) => Number(v)).filter(Number.isInteger)
 
   const impostazione = String(dati.get('impostazione') ?? 'equilibrata')
@@ -133,6 +154,7 @@ async function salva(dati: FormData) {
     obiettivo: corpo.obiettivo,
     condizioni,
     regoleSpente,
+    supermercati: negozi.scelti,
     aggiornatoIl: new Date(),
   }
 
@@ -141,54 +163,51 @@ async function salva(dati: FormData) {
     .values(valori)
     .onConflictDoUpdate({ target: tabellaProfilo.id, set: valori })
 
+  if (negozi.linkSbagliati.length > 0) {
+    redirect(
+      `/profilo?apri=supermercati&errore=${encodeURIComponent(erroreLink(negozi.linkSbagliati))}`,
+    )
+  }
+
   redirect('/profilo?salvato=1')
 }
 
+/** Una voce del profilo: chiusa dice com'e' adesso, aperta si cambia. */
 function Sezione({
+  id,
+  icona,
   titolo,
+  adesso,
   spiega,
+  aperta,
   children,
 }: {
+  id: string
+  icona: NomeIcona
   titolo: string
+  adesso: string
   spiega?: string
+  aperta: boolean
   children: React.ReactNode
 }) {
   return (
-    <section className="scheda p-6 sm:p-8">
-      <h2 className="font-marchio text-2xl text-inchiostro">{titolo}</h2>
-      {spiega ? <p className="mt-2 text-sm text-fumo">{spiega}</p> : null}
-      <div className="mt-6">{children}</div>
-    </section>
-  )
-}
-
-const campo =
-  'rounded-controllo w-full border border-bordo bg-fondo px-3 py-2 text-base text-inchiostro outline-none focus:border-basilico'
-
-function Numero({
-  nome,
-  etichetta,
-  valore,
-  max = 20,
-}: {
-  nome: string
-  etichetta: string
-  valore: number
-  max?: number
-}) {
-  return (
-    <label className="block">
-      <span className="block text-sm font-semibold text-inchiostro">{etichetta}</span>
-      <input
-        type="number"
-        name={nome}
-        id={nome}
-        min={0}
-        max={max}
-        defaultValue={valore}
-        className={`${campo} cifre mt-1.5`}
-      />
-    </label>
+    <details id={id} open={aperta} className="group scroll-mt-4 border-b border-bordo last:border-0">
+      <summary className="flex min-h-18 items-center gap-3.5 px-4 py-3">
+        <Bollo icona={icona} />
+        <span className="min-w-0 flex-1">
+          <span className="block leading-snug font-bold">{titolo}</span>
+          <span className="cifre block truncate text-[0.9375rem] text-fumo group-open:hidden">{adesso}</span>
+        </span>
+        <Icona nome="giu" className="size-4.5 text-fumo transition-transform group-open:rotate-180" strokeWidth={2.2} />
+      </summary>
+      <div className="px-4 pt-1 pb-5">
+        {spiega ? <p className="mb-4 text-[0.9375rem] text-fumo">{spiega}</p> : null}
+        {children}
+        <Invia attesa="Salvo…" className="bottone mt-5 w-full">
+          Salva
+        </Invia>
+      </div>
+    </details>
   )
 }
 
@@ -212,9 +231,9 @@ const NOME_GRUPPO: Record<string, string> = {
 export default async function Profilo({
   searchParams,
 }: {
-  searchParams: Promise<{ errore?: string; salvato?: string; casa?: string }>
+  searchParams: Promise<{ errore?: string; salvato?: string; casa?: string; apri?: string }>
 }) {
-  const { errore, salvato: appenaSalvato, casa: erroreCasa } = await searchParams
+  const { errore, salvato: appenaSalvato, casa: erroreCasa, apri: aperta } = await searchParams
   const utenteId = await utenteObbligatorio()
   const casa = await laCasa(utenteId)
   const salvato = await leggiProfilo(utenteId)
@@ -249,403 +268,328 @@ export default async function Profilo({
     perGruppo.set(a.gruppo, [...(perGruppo.get(a.gruppo) ?? []), a])
   }
 
+  const apri = (id: string) => aperta === id || (primaVolta && id === 'corpo')
+  const nomi = (elenco: string[], se: string) => (elenco.length > 0 ? elenco.join(', ') : se)
+
   return (
-    <div className="min-h-dvh bg-fondo">
-      <main className="mx-auto w-full max-w-2xl px-4 pt-8 pb-28 sm:px-6 sm:pt-12">
-        <h1 className="font-marchio text-3xl text-inchiostro sm:text-4xl">
-          {primaVolta ? 'Prima di cominciare' : 'Il tuo profilo'}
-        </h1>
-        <p className="mt-2 max-w-xl text-base text-fumo">
-          {primaVolta
-            ? 'Da qui nascono le tue porzioni e il piano. Senza questi dati i grammi sarebbero numeri generici, uguali per tutti.'
-            : 'Cambia quello che vuoi, quando vuoi: oggi vuoi perdere peso, fra un anno mantenere, e il piano si sposta con te.'}
-        </p>
+    <Pagina attiva="profilo">
+      <Testata
+        titolo={primaVolta ? 'Prima di cominciare' : 'Il tuo profilo'}
+        sotto={
+          primaVolta
+            ? 'Da qui nascono le tue porzioni. Senza questi dati i grammi sarebbero uguali per tutti.'
+            : undefined
+        }
+      />
 
-        {errore ? (
-          <p className="rounded-controllo mt-5 bg-pomodoro-tenue px-4 py-3 text-sm text-pomodoro">
-            {errore}
+      {errore ? (
+        <Avviso tono="rosso" className="mt-5">
+          {errore}
+        </Avviso>
+      ) : null}
+      {appenaSalvato ? (
+        <Avviso tono="verde" className="mt-5">
+          Salvato. I prossimi pasti si fanno su questi numeri.
+        </Avviso>
+      ) : null}
+
+      {conto ? (
+        <section className="bosco relative mt-5 overflow-hidden rounded-[2rem] p-5 shadow-sollevata">
+          <Nervature className="-top-14 -right-20 size-60 text-bianco/8" />
+          <p className="relative">
+            <span className="cifre font-marchio text-[3.25rem] leading-none font-extrabold tracking-[-0.05em] text-lime">
+              {conto.giornaliero}
+            </span>
+            <span className="ml-2 font-semibold text-bianco/85">kcal al giorno</span>
           </p>
-        ) : null}
-
-        {appenaSalvato ? (
-          <p className="rounded-controllo mt-5 bg-basilico-tenue px-4 py-3 text-sm text-basilico-scuro">
-            Salvato. I pasti si rifanno su questi numeri.
+          <dl className="relative mt-5 grid grid-cols-3 gap-2">
+            {[
+              ['Proteine', conto.proteine],
+              ['Carboidrati', conto.carboidrati],
+              ['Grassi', conto.grassi],
+            ].map(([nome, grammi]) => (
+              <div key={nome} className="rounded-[1.125rem] bg-bianco/12 px-3 py-2.5">
+                <dd className="cifre font-marchio text-xl leading-tight font-bold">{grammi} g</dd>
+                <dt className="text-sm text-bianco/80">{nome}</dt>
+              </div>
+            ))}
+          </dl>
+          <p className="cifre relative mt-3.5 text-sm text-bianco/75">
+            È una stima: stando fermo ne consumi {conto.basale}. Se hai una dieta vera, vince quella.
           </p>
-        ) : null}
+        </section>
+      ) : null}
 
-        {conto ? (
-          <section className="scheda mt-6 p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-marchio text-xl text-inchiostro">Il tuo fabbisogno</h2>
-              <span className="cifre text-sm text-fumo">fermo: {conto.basale} kcal</span>
-            </div>
-            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              {[
-                { nome: 'Kcal al giorno', valore: String(conto.giornaliero) },
-                { nome: 'Proteine', valore: `${conto.proteine} g` },
-                { nome: 'Carboidrati', valore: `${conto.carboidrati} g` },
-                { nome: 'Grassi', valore: `${conto.grassi} g` },
-              ].map((v) => (
-                <div key={v.nome} className="rounded-controllo bg-fondo px-4 py-3">
-                  <p className="cifre text-xl font-bold text-inchiostro">{v.valore}</p>
-                  <p className="text-sm text-fumo">{v.nome}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        <form action={salva} className="mt-6 flex flex-col gap-5">
+      <form action={salva}>
+        <Titolino>Come mangi</Titolino>
+        <div className="scheda overflow-hidden">
           <Sezione
+            id="corpo"
+            icona="corpo"
             titolo="Come sei fatto"
-            spiega="Serve a calcolare le porzioni invece di indovinarle. Resta nel tuo pannello e non lo vede nessun altro."
+            adesso={conto ? `${corpo.eta} anni, ${corpo.altezza} cm, ${corpo.pesoKg} kg` : 'Da compilare'}
+            aperta={apri('corpo')}
           >
-            <div className="flex flex-col gap-4">
-              <div className="grid grid-cols-2 gap-4">
-                <label className="block">
-                  <span className="block text-sm font-semibold text-inchiostro">Sesso</span>
-                  <select name="sesso" defaultValue={corpo.sesso ?? 'uomo'} className={`${campo} mt-1.5`}>
-                    <option value="uomo">Uomo</option>
-                    <option value="donna">Donna</option>
-                  </select>
-                </label>
-                <Numero nome="eta" etichetta="Età" valore={corpo.eta ?? 30} max={100} />
+            <div className="grid gap-5">
+              <Sesso scelto={corpo.sesso ?? 'uomo'} />
+              <div className="grid grid-cols-3 gap-2.5">
+                <Misura nome="eta" etichetta="Età" unita="" min={14} max={100} valore={corpo.eta} />
+                <Misura nome="altezza" etichetta="Altezza" unita="cm" min={120} max={230} valore={corpo.altezza} />
+                <Misura nome="peso" etichetta="Peso" unita="kg" valore={corpo.pesoKg} />
               </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <Numero nome="altezza" etichetta="Altezza in cm" valore={corpo.altezza ?? 175} max={230} />
-                <label className="block">
-                  <span className="block text-sm font-semibold text-inchiostro">Peso in kg</span>
-                  <input
-                    type="text"
-                    name="peso"
-                    inputMode="decimal"
-                    required
-                    defaultValue={corpo.pesoKg ?? ''}
-                    className={`${campo} cifre mt-1.5`}
-                  />
-                </label>
-              </div>
-
               <fieldset>
-                <legend className="text-sm font-semibold text-inchiostro">Quanto ti muovi</legend>
-                <div className="mt-2 flex flex-col gap-1.5">
+                <legend className="nome-campo">Quanto ti muovi</legend>
+                <div className="grid gap-2">
                   {ATTIVITA.map((a) => (
-                    <label
-                      key={a}
-                      className="rounded-controllo flex cursor-pointer items-center gap-3 bg-fondo px-3 py-2"
-                    >
+                    <label key={a} className="scelta">
+                      <span className="flex-1 font-semibold">{NOME_ATTIVITA[a]}</span>
                       <input
                         type="radio"
                         name="attivita"
                         value={a}
                         defaultChecked={(corpo.attivita ?? 'moderato') === a}
-                        className="size-4 accent-basilico"
+                        className="spunta"
                       />
-                      <span className="text-sm text-inchiostro">{NOME_ATTIVITA[a]}</span>
                     </label>
                   ))}
                 </div>
               </fieldset>
-
               <fieldset>
-                <legend className="text-sm font-semibold text-inchiostro">Cosa vuoi ottenere</legend>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <legend className="nome-campo">Cosa vuoi ottenere</legend>
+                <div className="grid gap-2">
                   {OBIETTIVI.map((o) => (
-                    <label
-                      key={o}
-                      className="rounded-controllo flex cursor-pointer items-center gap-2 bg-fondo px-3 py-2"
-                    >
+                    <label key={o} className="scelta">
+                      <span className="flex-1 font-semibold">{NOME_OBIETTIVO[o]}</span>
                       <input
                         type="radio"
                         name="obiettivo"
                         value={o}
                         defaultChecked={(corpo.obiettivo ?? 'mantenere') === o}
-                        className="size-4 accent-basilico"
+                        className="spunta"
                       />
-                      <span className="text-sm text-inchiostro">{NOME_OBIETTIVO[o]}</span>
                     </label>
                   ))}
                 </div>
               </fieldset>
-
-              <p className="rounded-controllo bg-limone-tenue px-4 py-3 text-sm text-inchiostro">
-                Il conto è quello standard — Mifflin-St Jeor, il fattore di attività,
-                l&rsquo;obiettivo — e resta una stima: un nutrizionista guarda esami e storia, che
-                una formula non vede. Se hai una dieta vera, caricala e vince quella.
-              </p>
-            </div>
-          </Sezione>
-          <Sezione
-            titolo="Per quanti cucini"
-            spiega="Conta te e chi mangia le stesse cose. Le calorie restano le tue: si moltiplicano la spesa e quello che va in pentola. Chi ha il suo pannello nella tua casa non contarlo: il suo piano si somma da solo."
-          >
-            <Numero nome="persone" etichetta="Persone" valore={p.persone} max={8} />
-          </Sezione>
-
-          <Sezione
-            titolo="Cosa pianifico"
-            spiega="Spunta solo i pasti che vuoi davvero nel piano, e dimmi quanto tempo hai per ognuno."
-          >
-            <div className="flex flex-col gap-3">
-              {FASCE.map((fascia) => {
-                const attiva = p.fasceAttive.includes(fascia)
-
-                return (
-                  <div
-                    key={fascia}
-                    className="rounded-controllo flex items-center justify-between gap-4 bg-fondo px-4 py-3"
-                  >
-                    <label className="flex items-center gap-3">
-                      <input
-                        type="checkbox"
-                        name={`fascia-${fascia}`}
-                        id={`fascia-${fascia}`}
-                        value="si"
-                        defaultChecked={attiva}
-                        className="size-5 accent-basilico"
-                      />
-                      <span className="text-base font-semibold text-inchiostro">
-                        {NOME_FASCIA[fascia]}
-                      </span>
-                    </label>
-
-                    <label className="flex items-center gap-2 text-sm text-fumo">
-                      entro
-                      <input
-                        type="number"
-                        name={`minuti-${fascia}`}
-                        id={`minuti-${fascia}`}
-                        min={5}
-                        max={240}
-                        step={5}
-                        defaultValue={p.minutiMassimi[fascia] ?? 45}
-                        className="cifre rounded-controllo w-20 border border-bordo bg-bianco px-2 py-1.5 text-right text-inchiostro outline-none focus:border-basilico"
-                      />
-                      min
-                    </label>
-                  </div>
-                )
-              })}
             </div>
           </Sezione>
 
           <Sezione
-            titolo="Quando porti il pranzo con te"
-            spiega="In quei giorni pesco prima fra i piatti che hai segnato per l'ufficio. Se non ce ne sono, ne scelgo un altro."
+            id="pasti"
+            icona="oggi"
+            titolo="I tuoi pasti"
+            adesso={`${p.fasceAttive.length || FASCE.length} al giorno, per ${p.persone} ${p.persone === 1 ? 'persona' : 'persone'}`}
+            aperta={apri('pasti')}
           >
-            <div className="flex flex-wrap gap-2">
-              {GIORNI.map((giorno, i) => (
-                <label
-                  key={giorno}
-                  className="rounded-controllo flex items-center gap-2 bg-fondo px-3 py-2"
-                >
-                  <input
-                    type="checkbox"
-                    name={`fuori-${i}`}
-                    id={`fuori-${i}`}
-                    value="si"
-                    defaultChecked={p.giorniFuoriPranzo.includes(i)}
-                    className="size-4 accent-basilico"
+            <div className="grid gap-2">
+              {FASCE.map((fascia) => (
+                <div key={fascia} className="scelta flex-wrap gap-y-1 py-2">
+                  <label className="flex min-h-11 min-w-36 flex-1 items-center gap-3">
+                    <input
+                      type="checkbox"
+                      name={`fascia-${fascia}`}
+                      value="si"
+                      defaultChecked={p.fasceAttive.length === 0 || p.fasceAttive.includes(fascia)}
+                      className="spunta"
+                    />
+                    <span className="font-bold">{NOME_FASCIA[fascia]}</span>
+                  </label>
+                  <Contatore
+                    nome={`minuti-${fascia}`}
+                    etichetta={`Minuti per ${NOME_FASCIA[fascia].toLowerCase()}`}
+                    unita="min"
+                    valore={p.minutiMassimi[fascia] ?? 45}
+                    min={5}
+                    max={240}
+                    passo={5}
                   />
-                  <span className="text-sm font-semibold text-inchiostro">
-                    {giorno.slice(0, 3)}
-                  </span>
-                </label>
+                </div>
               ))}
             </div>
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <span className="leading-snug font-bold">Per quante persone cucini</span>
+              <Contatore nome="persone" etichetta="Persone" valore={p.persone} min={1} max={8} />
+            </div>
+            <p className="mt-1.5 text-sm text-fumo">
+              Chi ha il suo pannello nella tua casa non contarlo: il suo piano si somma da solo.
+            </p>
+            <fieldset className="mt-5">
+              <legend className="nome-campo">Quando porti il pranzo con te</legend>
+              <GiorniFuori scelti={p.giorniFuoriPranzo} />
+            </fieldset>
+            <div className="mt-5 flex items-center justify-between gap-3">
+              <span className="leading-snug font-bold">Dopo quanto torna una ricetta</span>
+              <Contatore
+                nome="antiRipetizione"
+                etichetta="Settimane"
+                unita="sett."
+                valore={p.settimaneAntiRipetizione}
+                max={12}
+              />
+            </div>
           </Sezione>
 
           <Sezione
-            titolo="Cosa togliere"
-            spiega="Quello che togli non entra mai nel piano. Glutine e lattosio hanno anche una via di mezzo: ridurre invece di togliere, o sostituire con la versione che sta al banco accanto."
+            id="togliere"
+            icona="vietato"
+            titolo="Cosa non mangi"
+            adesso={nomi(
+              ESCLUSIONI.filter((e) => p.esclusioni.includes(e.id)).map((e) => e.nome),
+              p.attenuazioni.length > 0 ? `Meno ${p.attenuazioni.join(' e ')}` : 'Mangi tutto',
+            )}
+            spiega="Quello che togli non entra mai nel piano. Glutine e lattosio hanno anche una via di mezzo."
+            aperta={apri('togliere')}
           >
             <CosaTogliere
               esclusioni={p.esclusioni}
               attenuazioni={p.attenuazioni}
               suggerite={esclusioniSuggeriteDa(p.condizioni)}
             />
-
-            <p className="rounded-controllo bg-limone-tenue mt-4 px-4 py-3 text-sm text-inchiostro">
-              Valgono sugli ingredienti, e nel piano entrano solo ricette di cui li ho capiti tutti.
-              Ma li legge una macchina, e le tracce sull&rsquo;etichetta non le vede: se hai
-              un&rsquo;allergia vera, ricontrolla sempre la ricetta e le confezioni.
-            </p>
+            <Avviso className="mt-4">
+              Nel piano entrano solo ricette di cui ho capito tutti gli ingredienti, ma li legge una
+              macchina e le tracce sull&rsquo;etichetta non le vede. Se hai un&rsquo;allergia vera,
+              ricontrolla sempre ricetta e confezioni.
+            </Avviso>
           </Sezione>
 
           <Sezione
+            id="salute"
+            icona="salute"
             titolo="Come stai di salute"
-            spiega="Se c'è qualcosa che già sai di te, scrivilo qui una volta sola e il piano ne tiene conto. Non è una diagnosi: è una preferenza scritta bene."
+            adesso={nomi(
+              CONDIZIONI.filter((c) => p.condizioni.includes(c.id)).map((c) => c.nome),
+              'Niente da segnalare',
+            )}
+            spiega="Non è una diagnosi e non toglie un alimento per sempre: sposta quanto spesso esce."
+            aperta={apri('salute')}
           >
             <Condizioni accese={p.condizioni} regoleSpente={p.regoleSpente} />
-
-            <p className="rounded-controllo mt-4 bg-fondo px-4 py-3 text-sm text-fumo">
-              Nessuna di queste toglie un alimento per sempre: spostano quanto spesso esce. Quello
-              che non deve comparire mai si mette in <strong>Cosa togliere</strong>, qui sopra.
-            </p>
           </Sezione>
 
           <Sezione
+            id="impostazione"
+            icona="spesa"
             titolo="Come vuoi mangiare"
-            spiega="Non toglie alimenti: sposta le proporzioni fra i ruoli del pasto. Una sola."
+            adesso={IMPOSTAZIONI.find((i) => i.id === p.impostazione)?.nome ?? 'Equilibrata'}
+            spiega="Sposta le proporzioni dentro il piatto. Una sola."
+            aperta={apri('impostazione')}
           >
-            <div className="flex flex-col gap-2">
+            <div className="grid gap-2">
               {IMPOSTAZIONI.map((i) => (
-                <label
-                  key={i.id}
-                  className="rounded-controllo flex items-start gap-3 bg-fondo px-4 py-3"
-                >
+                <label key={i.id} className="scelta">
+                  <span className="min-w-0 flex-1">
+                    <span className="block leading-snug font-bold">{i.nome}</span>
+                    <span className="mt-0.5 block text-sm leading-snug text-fumo">{i.spiega}</span>
+                  </span>
                   <input
                     type="radio"
                     name="impostazione"
-                    id={`impostazione-${i.id}`}
                     value={i.id}
                     defaultChecked={p.impostazione === i.id}
-                    className="mt-0.5 size-5 shrink-0 accent-basilico"
+                    className="spunta"
                   />
-                  <span>
-                    <span className="block text-base font-semibold text-inchiostro">{i.nome}</span>
-                    <span className="block text-sm text-fumo">{i.spiega}</span>
-                  </span>
                 </label>
               ))}
             </div>
           </Sezione>
 
           <Sezione
-            titolo="Gli ingredienti che vuoi usare"
+            id="alimenti"
+            icona="verdura"
+            titolo="Gli ingredienti che usi"
+            adesso={scelti.size > 0 ? `${scelti.size} scelti` : 'Nessuno scelto'}
             spiega="Servono per proporti i cambi quando in casa manca qualcosa. I piatti li scegli da Ricette."
+            aperta={apri('alimenti')}
           >
-            <div className="flex flex-col gap-5">
+            <div className="grid gap-6">
               {[...perGruppo.entries()].map(([gruppo, voci]) => (
-                <div key={gruppo}>
-                  <h3 className="text-sm font-bold text-inchiostro">
+                <fieldset key={gruppo}>
+                  <legend className="nome-campo flex items-center gap-2">
+                    <Icona nome={iconaDi(gruppo)} className="size-5 text-basilico" />
                     {NOME_GRUPPO[gruppo] ?? gruppo}
-                  </h3>
-                  <div className="mt-2 flex flex-wrap gap-2">
+                  </legend>
+                  <div className="flex flex-wrap gap-2">
                     {voci.map((a) => (
-                      <label key={a.id} className="cursor-pointer">
+                      <label key={a.id} className="gettone px-3.5 whitespace-normal">
                         <input
                           type="checkbox"
                           name="alimento"
-                          id={`alimento-${a.id}`}
                           value={a.id}
                           defaultChecked={scelti.has(a.id)}
-                          className="peer sr-only"
+                          className="sr-only"
                         />
-                        <span className="pillola bg-fondo text-fumo peer-checked:bg-basilico peer-checked:text-bianco">
-                          {a.nome}
-                        </span>
+                        {a.nome}
                       </label>
                     ))}
                   </div>
-                </div>
+                </fieldset>
               ))}
             </div>
-
             <input type="hidden" name="daEvitare" value={p.daEvitare.join(', ')} />
           </Sezione>
+        </div>
 
+        <Titolino>Dove fai la spesa</Titolino>
+        <div className="scheda overflow-hidden">
           <Sezione
-            titolo="Ogni quanto può tornare una ricetta"
-            spiega="Per quante settimane una ricetta già cucinata resta fuori dal piano."
+            id="supermercati"
+            icona="negozio"
+            titolo="I tuoi supermercati"
+            adesso={nomi(
+              p.supermercati.map((s) => s.insegna),
+              'Sceglili e ti dico le offerte',
+            )}
+            spiega="Leggo i loro volantini ogni settimana e metto i prezzi accanto alla lista."
+            aperta={apri('supermercati')}
           >
-            <Numero
-              nome="antiRipetizione"
-              etichetta="Settimane"
-              valore={p.settimaneAntiRipetizione}
-              max={12}
-            />
+            <SceltaSupermercati scelti={p.supermercati} />
           </Sezione>
+          <Voce href="/offerte" icona="offerta" nome="Le offerte di adesso" sotto="Volantini letti e prezzi da verificare" />
+        </div>
+      </form>
 
-          <button type="submit" className="bottone w-full hover:bg-basilico-scuro">
-            Salva le preferenze
+      <Titolino>Con chi abiti</Titolino>
+      <CasaCondivisa casa={casa} errore={erroreCasa === '1'} />
+
+      {/* Il codice per far entrare qualcun altro. Sta qui e non su Railway
+          perche' e' una cosa che si passa a voce o in chat, e andare a
+          cercarlo in un pannello di deploy ogni volta non e' un modo di
+          invitare nessuno. */}
+      <Riquadro titolo="Invita qualcuno" icona="persone" className="mt-4">
+        {invito ? (
+          <>
+            <p className="mb-4 text-[0.9375rem] text-fumo">
+              Con questo codice si crea il suo pannello: i suoi pasti, i suoi giorni, il suo peso. Non
+              vede i tuoi.
+            </p>
+            <CodiceInvito codice={invito} />
+          </>
+        ) : (
+          <p className="text-[0.9375rem] text-fumo">
+            Le iscrizioni sono chiuse: non c&rsquo;è nessun codice. Si riaprono mettendo{' '}
+            <code className="cifre">CODICE_INVITO</code> fra le variabili del servizio web.
+          </p>
+        )}
+      </Riquadro>
+
+      <Titolino>Il resto</Titolino>
+      <div className="scheda divide-y divide-bordo overflow-hidden">
+        <Voce href="/storico" icona="grafico" nome="Storico e peso" sotto="E i promemoria" />
+        <Voce href="/ingredienti" icona="documento" nome="La tua lista" sotto="Anche dalla dieta in PDF" />
+        <Voce
+          href="/ricomincia"
+          icona="cestino"
+          nome="Ricomincia da zero"
+          sotto="Cancella i tuoi dati"
+          luce="bg-pomodoro-tenue text-pomodoro"
+        />
+        <form action={esciDallApp}>
+          <button type="submit" className="flex min-h-16 w-full items-center gap-3.5 px-4 py-3 text-left font-bold active:bg-fondo">
+            <Bollo icona="esci" />
+            Esci
           </button>
         </form>
-
-        <CasaCondivisa casa={casa} errore={erroreCasa === '1'} />
-
-        {/* Il codice per far entrare qualcun altro. Sta qui e non su Railway
-            perche' e' una cosa che si passa a voce o in chat, e andare a
-            cercarlo in un pannello di deploy ogni volta non e' un modo di
-            invitare nessuno. */}
-        <section className="scheda mt-6 p-5">
-          <h2 className="font-marchio text-xl text-inchiostro">Invita qualcuno</h2>
-
-          {invito ? (
-            <>
-              <p className="mt-1 mb-3 text-sm text-fumo">
-                Con questo codice si crea il suo pannello: la sua dieta, i suoi giorni, il suo
-                peso. Non vede i tuoi.
-              </p>
-              <CodiceInvito codice={invito} />
-              <p className="mt-3 text-sm text-fumo">
-                È uno solo e vale per tutti. Se gira troppo lo cambi da Railway, e il vecchio
-                smette di funzionare subito.
-              </p>
-            </>
-          ) : (
-            <p className="mt-1 text-sm text-fumo">
-              Non c&rsquo;è nessun codice impostato, quindi le iscrizioni sono chiuse: nessuno può
-              crearsi un pannello. Si riapre mettendo <code className="cifre">CODICE_INVITO</code>{' '}
-              fra le variabili del servizio web.
-            </p>
-          )}
-        </section>
-
-        {/* Quello che stava nella testata e nella barra in basso non ci sta:
-            cinque voci sono quante ne prende il pollice. La lista la scrivi
-            una volta e l'uscita la usi quasi mai, e tutte e due sono roba
-            tua - qui sono a casa loro. */}
-        <div className="scheda mt-6 divide-y divide-bordo">
-          <Link
-            href="/storico"
-            className="flex items-center justify-between px-5 py-4 text-base font-semibold text-inchiostro"
-          >
-            Storico e peso
-            <span className="text-sm font-normal text-fumo">E i promemoria</span>
-          </Link>
-
-          <Link
-            href="/ingredienti"
-            className="flex items-center justify-between px-5 py-4 text-base font-semibold text-inchiostro"
-          >
-            I tuoi ingredienti
-            <span className="text-sm font-normal text-fumo">E la dieta in PDF</span>
-          </Link>
-
-          <Link
-            href="/ricette"
-            className="flex items-center justify-between px-5 py-4 text-base font-semibold text-inchiostro"
-          >
-            Cerca una ricetta
-            <span className="text-sm font-normal text-fumo">Tutto il catalogo</span>
-          </Link>
-
-          <Link
-            href="/offerte"
-            className="flex items-center justify-between px-5 py-4 text-base font-semibold text-inchiostro"
-          >
-            Offerte e volantini
-            <span className="text-sm font-normal text-fumo">Questa settimana</span>
-          </Link>
-
-          <Link
-            href="/ricomincia"
-            className="flex items-center justify-between px-5 py-4 text-base font-semibold text-inchiostro"
-          >
-            Ricomincia da zero
-            <span className="text-sm font-normal text-fumo">Cancella i tuoi dati</span>
-          </Link>
-
-          <form action={esciDallApp}>
-            <button type="submit" className="w-full px-5 py-4 text-left text-base font-semibold text-pomodoro">
-              Esci
-            </button>
-          </form>
-        </div>
-      </main>
-      <Navigazione attiva="profilo" />
-    </div>
+      </div>
+    </Pagina>
   )
 }

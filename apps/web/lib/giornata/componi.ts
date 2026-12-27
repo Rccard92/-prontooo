@@ -66,6 +66,52 @@ export async function preparaGiorni(utenteId: number, date: string[]): Promise<n
   return fatti
 }
 
+/**
+ * La settimana rifatta su quello che e' in offerta.
+ *
+ * Al contrario di `preparaGiorni` riscrive anche i giorni gia' pieni: l'hai
+ * chiesto apposta. Quello che hai gia' mangiato o tenuto fermo resta, ci pensa
+ * `generaGiornata`. I giorni da rifare si svuotano prima, senno' il piatto di
+ * giovedi' che sta per sparire impedirebbe a lunedi' di usarlo.
+ */
+export async function rifaiConLeOfferte(utenteId: number, date: string[]): Promise<number> {
+  const daFare = date.filter((d) => d >= oggi())
+
+  if (daFare.length === 0) return 0
+
+  const suoi = await db()
+    .select({ id: giornataPasti.id })
+    .from(giornataPasti)
+    .innerJoin(giornate, eq(giornate.id, giornataPasti.giornataId))
+    .where(
+      and(
+        eq(giornate.utenteId, utenteId),
+        inArray(giornate.data, daFare),
+        eq(giornataPasti.stato, 'previsto'),
+        eq(giornataPasti.bloccato, false),
+      ),
+    )
+
+  if (suoi.length > 0) {
+    await db()
+      .delete(giornataPasti)
+      .where(
+        inArray(
+          giornataPasti.id,
+          suoi.map((p) => p.id),
+        ),
+      )
+  }
+
+  let fatti = 0
+
+  for (const giorno of daFare) {
+    if (await generaGiornata(utenteId, giorno, undefined, true)) fatti += 1
+  }
+
+  return fatti
+}
+
 /** Le kcal di piu' pasti, con una lettura sola degli alimenti. */
 export async function kcalDeiPasti(
   pasti: { id: number; previsti: Componente[] }[],
@@ -484,6 +530,7 @@ export async function generaGiornata(
   utenteId: number,
   data = oggi(),
   tipoGiorno?: TipoGiorno,
+  conLeOfferte = false,
 ) {
   const connessione = db()
 
@@ -500,7 +547,7 @@ export async function generaGiornata(
   // giornata nasce dal mazzo, cioe' dai piatti che hai tenuto tu.
   const lista = await listaAttiva(utenteId)
   const dallaDieta = lista?.origine === 'pdf' ? await componiGiorno(utenteId, tipo) : null
-  const composto = dallaDieta ?? (await componiDalMazzo(utenteId, data, tipo))
+  const composto = dallaDieta ?? (await componiDalMazzo(utenteId, data, tipo, conLeOfferte))
 
   const [giornata] = await connessione
     .insert(giornate)

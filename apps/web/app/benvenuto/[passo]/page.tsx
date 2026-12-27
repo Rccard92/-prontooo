@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
-import { PASSI_TOTALI, SOTTOTITOLO, TITOLO, ePasso, numeroDi } from '@/lib/benvenuto/passi'
+import { PASSI, PASSI_TOTALI, type Passo, SOTTOTITOLO, TITOLO, ePasso, numeroDi } from '@/lib/benvenuto/passi'
 import { esclusioniSuggeriteDa } from '@/lib/nutrizione/condizioni'
 import {
   ATTIVITA,
@@ -14,10 +14,18 @@ import {
   fabbisognoDi,
 } from '@/lib/nutrizione/fabbisogno'
 import { conteggio } from '@/lib/mazzo/archivio'
-import { GIORNI, leggiProfilo } from '@/lib/profilo/leggi'
+import { leggiProfilo } from '@/lib/profilo/leggi'
 import { FASCE, NOME_FASCIA } from '@/lib/ricette/fasce'
 
+import { Contatore } from '../../componenti/contatore'
+import { Icona, type NomeIcona } from '../../componenti/icone'
+import { Invia } from '../../componenti/invia'
+import { Marchio } from '../../componenti/marchio'
+import { Misura, Sesso } from '../../componenti/misure'
 import { Condizioni, CosaTogliere } from '../../componenti/salute'
+import { GiorniFuori } from '../../componenti/settimana'
+import { SceltaSupermercati } from '../../componenti/supermercati'
+import { Avviso, Barra, Bollo, luceDi } from '../../componenti/ui'
 import {
   preparaPrimaSettimana,
   salvaCondizioni,
@@ -25,16 +33,20 @@ import {
   salvaEsclusioni,
   salvaMovimento,
   salvaPasti,
+  salvaSpesa,
 } from '../azioni'
 
 export const dynamic = 'force-dynamic'
 
-const campo =
-  'rounded-controllo w-full border border-bordo bg-fondo px-3 py-2.5 text-base text-inchiostro outline-none focus:border-basilico'
-
-const scelta = 'rounded-controllo flex cursor-pointer items-start gap-3 px-4 py-3'
-const normale = `${scelta} bg-fondo hover:bg-basilico-tenue`
-const proposto = `${scelta} bg-limone-tenue`
+const ASPETTO: Record<Passo, { icona: NomeIcona; luce: string }> = {
+  corpo: { icona: 'corpo', luce: 'luce-colazione' },
+  movimento: { icona: 'corsa', luce: 'luce-spuntino' },
+  salute: { icona: 'salute', luce: 'luce-merenda' },
+  togliere: { icona: 'vietato', luce: 'luce-pranzo' },
+  pasti: { icona: 'oggi', luce: 'luce-colazione' },
+  spesa: { icona: 'negozio', luce: 'luce-cena' },
+  ricette: { icona: 'ricette', luce: 'luce-pranzo' },
+}
 
 export default async function Benvenuto({
   params,
@@ -76,310 +88,277 @@ export default async function Benvenuto({
       ? await Promise.all([conteggio(utenteId, 'leggeri'), conteggio(utenteId, 'piatti')])
       : null
 
+  const indice = PASSI.indexOf(passo)
+  const prima = PASSI[indice - 1]
+
   return (
-    <div className="flex min-h-dvh flex-col bg-fondo">
-      <header className="border-b border-bordo bg-bianco/90 px-4 py-4 backdrop-blur sm:px-6">
-        <div className="mx-auto flex max-w-xl items-center justify-between gap-4">
-          <span className="font-marchio text-2xl leading-none text-inchiostro">èProntooo</span>
-          <span className="cifre text-sm text-fumo">
+    <div className="relative min-h-dvh">
+      <div
+        aria-hidden="true"
+        className="alba pointer-events-none absolute inset-x-0 top-0 h-96 [mask-image:linear-gradient(#000,transparent)]"
+      />
+
+      <header className="relative mx-auto max-w-xl px-5 pt-[calc(1.25rem+env(safe-area-inset-top))]">
+        <div className="flex h-11 items-center justify-between gap-4">
+          {prima ? (
+            <Link href={`/benvenuto/${prima}`} className="tondo" aria-label="Torna indietro">
+              <Icona nome="indietro" strokeWidth={2.4} />
+            </Link>
+          ) : (
+            <Marchio className="text-[1.625rem]" />
+          )}
+          <span className="cifre text-[0.9375rem] font-semibold text-fumo">
             {numeroDi(passo)} di {PASSI_TOTALI}
           </span>
         </div>
 
-        <div className="mx-auto mt-3 flex max-w-xl gap-1">
-          {Array.from({ length: PASSI_TOTALI }, (_, i) => (
+        <div className="mt-4 flex gap-1.5" aria-hidden="true">
+          {PASSI.map((p, i) => (
             <span
-              key={i}
-              className={`h-1 flex-1 rounded-full ${i < numeroDi(passo) ? 'bg-basilico' : 'bg-fondo'}`}
+              key={p}
+              className={`h-2 flex-1 rounded-full ${
+                i < indice ? 'bg-basilico' : i === indice ? 'bg-linear-to-r from-basilico to-lime' : 'bg-bosco/10'
+              }`}
             />
           ))}
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-xl flex-1 px-4 py-8 sm:px-6">
-        <h1 className="font-marchio text-3xl text-inchiostro">{TITOLO[passo]}</h1>
-        <p className="mt-2 text-base text-fumo">{SOTTOTITOLO[passo]}</p>
+      <main className="relative mx-auto max-w-xl px-5 pt-8 pb-10">
+        <span className={`foglia flex size-16 items-center justify-center shadow-appoggio ${ASPETTO[passo].luce}`}>
+          <Icona nome={ASPETTO[passo].icona} className="size-9" />
+        </span>
+        <h1 className="mt-5 font-marchio text-[2.25rem] leading-[1.03] font-extrabold tracking-[-0.04em]">
+          {TITOLO[passo]}
+        </h1>
+        <p className="mt-2.5 text-base text-fumo">{SOTTOTITOLO[passo]}</p>
 
         {errore ? (
-          <p className="rounded-controllo mt-5 bg-pomodoro-tenue px-4 py-3 text-sm text-pomodoro">
+          <Avviso tono="rosso" className="mt-5">
             {errore}
-          </p>
+          </Avviso>
         ) : null}
 
         {passo === 'corpo' ? (
-          <form action={salvaCorpo} className="mt-6 flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-4">
-              <label className="block">
-                <span className="block text-sm font-semibold text-inchiostro">Sesso</span>
-                <select name="sesso" defaultValue={corpo.sesso ?? 'uomo'} className={`${campo} mt-1.5`}>
-                  <option value="uomo">Uomo</option>
-                  <option value="donna">Donna</option>
-                </select>
-              </label>
-              <label className="block">
-                <span className="block text-sm font-semibold text-inchiostro">Età</span>
-                <input
-                  type="number"
-                  name="eta"
-                  min={14}
-                  max={100}
-                  required
-                  defaultValue={corpo.eta ?? ''}
-                  className={`${campo} cifre mt-1.5`}
-                />
-              </label>
+          <form action={salvaCorpo} className="mt-7 grid gap-5">
+            <Sesso scelto={corpo.sesso} />
+            <Misura nome="eta" etichetta="Quanti anni hai" unita="anni" min={14} max={100} valore={corpo.eta} />
+            <div className="grid grid-cols-2 gap-3">
+              <Misura nome="altezza" etichetta="Altezza" unita="cm" min={120} max={230} valore={corpo.altezza} />
+              <Misura nome="peso" etichetta="Peso" unita="kg" valore={corpo.pesoKg} />
             </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <label className="block">
-                <span className="block text-sm font-semibold text-inchiostro">Altezza in cm</span>
-                <input
-                  type="number"
-                  name="altezza"
-                  min={120}
-                  max={230}
-                  required
-                  defaultValue={corpo.altezza ?? ''}
-                  className={`${campo} cifre mt-1.5`}
-                />
-              </label>
-              <label className="block">
-                <span className="block text-sm font-semibold text-inchiostro">Peso in kg</span>
-                <input
-                  type="text"
-                  name="peso"
-                  inputMode="decimal"
-                  required
-                  defaultValue={corpo.pesoKg ?? ''}
-                  className={`${campo} cifre mt-1.5`}
-                />
-              </label>
-            </div>
-
-            <button type="submit" className="bottone mt-2 w-full hover:bg-basilico-scuro">
-              Avanti
-            </button>
+            <Avanti />
           </form>
         ) : null}
 
         {passo === 'movimento' ? (
-          <form action={salvaMovimento} className="mt-6 flex flex-col gap-5">
+          <form action={salvaMovimento} className="mt-7 grid gap-7">
             <fieldset>
-              <legend className="text-sm font-semibold text-inchiostro">In una settimana</legend>
-              <div className="mt-2 flex flex-col gap-2">
+              <legend className="nome-campo">In una settimana</legend>
+              <div className="grid gap-2">
                 {ATTIVITA.map((a) => (
-                  <label key={a} className={normale}>
+                  <label key={a} className="scelta">
+                    <span className="flex-1 font-semibold">{NOME_ATTIVITA[a]}</span>
                     <input
                       type="radio"
                       name="attivita"
                       value={a}
                       defaultChecked={(corpo.attivita ?? 'moderato') === a}
-                      className="mt-0.5 size-5 shrink-0 accent-basilico"
+                      className="spunta"
                     />
-                    <span className="text-base text-inchiostro">{NOME_ATTIVITA[a]}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
 
             <fieldset>
-              <legend className="text-sm font-semibold text-inchiostro">Cosa vuoi ottenere</legend>
-              <div className="mt-2 flex flex-col gap-2">
+              <legend className="nome-campo">Cosa vuoi ottenere</legend>
+              <div className="grid gap-2">
                 {OBIETTIVI.map((o) => (
-                  <label key={o} className={normale}>
+                  <label key={o} className="scelta">
+                    <span className="flex-1 font-semibold">{NOME_OBIETTIVO[o]}</span>
                     <input
                       type="radio"
                       name="obiettivo"
                       value={o}
                       defaultChecked={(corpo.obiettivo ?? 'mantenere') === o}
-                      className="mt-0.5 size-5 shrink-0 accent-basilico"
+                      className="spunta"
                     />
-                    <span className="text-base text-inchiostro">{NOME_OBIETTIVO[o]}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
+            <Avanti />
+          </form>
+        ) : null}
 
-            <button type="submit" className="bottone w-full hover:bg-basilico-scuro">
-              Avanti
-            </button>
+        {passo === 'salute' ? (
+          <form action={salvaCondizioni} className="mt-7 grid gap-4">
+            <Condizioni accese={p?.condizioni ?? []} regoleSpente={p?.regoleSpente ?? []} />
+            <p className="text-[0.9375rem] text-fumo">
+              Nessuna di queste toglie un alimento per sempre: spostano quanto spesso esce. Se stai bene
+              così, vai avanti.
+            </p>
+            <Avanti />
           </form>
         ) : null}
 
         {passo === 'togliere' ? (
-          <form action={salvaEsclusioni} className="mt-6 flex flex-col gap-4">
+          <form action={salvaEsclusioni} className="mt-7 grid gap-4">
             {conto ? (
-              <p className="rounded-controllo bg-basilico-tenue px-4 py-3 text-sm text-basilico-scuro">
-                Coi tuoi numeri vengono <strong className="cifre">{conto.giornaliero} kcal</strong> al
-                giorno, con {conto.proteine} g di proteine. Da qui escono i grammi dei pasti.
-              </p>
+              <div className="bosco flex items-center gap-4 rounded-[1.75rem] p-5">
+                <p className="cifre font-marchio text-[2.5rem] leading-none font-extrabold tracking-[-0.045em] text-lime">
+                  {conto.giornaliero}
+                </p>
+                <p className="text-[0.9375rem] leading-snug text-bianco/85">
+                  kcal al giorno, con {conto.proteine} g di proteine. Da qui escono i grammi dei pasti.
+                </p>
+              </div>
             ) : null}
-
             <CosaTogliere
               esclusioni={p?.esclusioni ?? []}
               attenuazioni={p?.attenuazioni ?? []}
               suggerite={suggerite}
             />
-
-            <p className="text-sm text-fumo">
+            <p className="text-[0.9375rem] text-fumo">
               {suggerite.length > 0
                 ? 'Quella in giallo te la propone una condizione che hai appena acceso: è un suggerimento, non l’ho spuntata io. Se non devi togliere niente, vai avanti così.'
                 : 'Se non devi togliere niente, vai avanti così.'}
             </p>
-
-            <button type="submit" className="bottone w-full hover:bg-basilico-scuro">
-              Avanti
-            </button>
-          </form>
-        ) : null}
-
-        {passo === 'salute' ? (
-          <form action={salvaCondizioni} className="mt-6 flex flex-col gap-4">
-            <Condizioni accese={p?.condizioni ?? []} regoleSpente={p?.regoleSpente ?? []} />
-
-            <p className="rounded-controllo bg-limone-tenue px-4 py-3 text-sm text-inchiostro">
-              Nessuna di queste toglie un alimento per sempre: spostano quanto spesso esce. E si
-              cambiano quando vuoi dal profilo.
-            </p>
-
-            <button type="submit" className="bottone w-full hover:bg-basilico-scuro">
-              Avanti
-            </button>
+            <Avanti />
           </form>
         ) : null}
 
         {passo === 'pasti' ? (
-          <form action={salvaPasti} className="mt-6 flex flex-col gap-6">
+          <form action={salvaPasti} className="mt-7 grid gap-7">
             <fieldset>
-              <legend className="text-sm font-semibold text-inchiostro">Quali pasti preparo</legend>
-              <div className="mt-2 flex flex-col gap-2">
+              <legend className="nome-campo">Quali pasti preparo</legend>
+              <div className="grid gap-2">
                 {FASCE.map((f) => (
-                  <label key={f} className={normale}>
+                  <label key={f} className="scelta">
+                    <Bollo icona={f} luce={luceDi(f)} className="size-10" />
+                    <span className="flex-1 font-bold">{NOME_FASCIA[f]}</span>
                     <input
                       type="checkbox"
                       name={`fascia-${f}`}
                       value="si"
                       defaultChecked={!p || p.fasceAttive.length === 0 || p.fasceAttive.includes(f)}
-                      className="mt-0.5 size-5 shrink-0 accent-basilico"
+                      className="spunta"
                     />
-                    <span className="text-base text-inchiostro">{NOME_FASCIA[f]}</span>
                   </label>
                 ))}
               </div>
             </fieldset>
 
-            <fieldset>
-              <legend className="text-sm font-semibold text-inchiostro">
-                Quando porti il pranzo con te
-              </legend>
-              <p className="mt-1 text-sm text-fumo">
-                In quei giorni pesco prima fra i piatti che segni per l&rsquo;ufficio.
-              </p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {GIORNI.map((g, i) => (
-                  <label key={g} className="cursor-pointer">
-                    <input
-                      type="checkbox"
-                      name={`fuori-${i}`}
-                      value="si"
-                      defaultChecked={p?.giorniFuoriPranzo.includes(i) ?? false}
-                      className="peer sr-only"
-                    />
-                    <span className="pillola bg-bianco text-fumo peer-checked:bg-basilico peer-checked:text-bianco peer-focus-visible:outline-2 peer-focus-visible:outline-basilico">
-                      {g.slice(0, 3)}
-                    </span>
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-
-            <label className="block">
-              <span className="block text-sm font-semibold text-inchiostro">
-                Per quante persone cucini
-              </span>
-              <span className="mt-1 block text-sm text-fumo">
-                Conta te e chi mangia le stesse cose. Le calorie restano le tue: si moltiplicano la
-                spesa e quello che va in pentola.
-              </span>
-              <input
-                type="number"
-                name="persone"
-                min={1}
-                max={8}
-                defaultValue={p?.persone ?? 1}
-                className={`${campo} cifre mt-2`}
-              />
-            </label>
-
-            <div className="grid grid-cols-2 gap-4">
-              {(['pranzo', 'cena'] as const).map((f) => (
-                <label key={f} className="block">
-                  <span className="block text-sm font-semibold text-inchiostro">
-                    Minuti per {f === 'pranzo' ? 'il pranzo' : 'la cena'}
-                  </span>
-                  <input
-                    type="number"
-                    name={`minuti-${f}`}
-                    min={5}
-                    max={240}
-                    step={5}
-                    defaultValue={p?.minutiMassimi[f] ?? (f === 'pranzo' ? 45 : 40)}
-                    className={`${campo} cifre mt-1.5`}
-                  />
-                </label>
-              ))}
+            <div className="scheda grid gap-1 px-4 py-2">
+              <RigaNumero nome="persone" etichetta="Per quante persone cucini" valore={p?.persone ?? 1} min={1} max={8} />
+              <RigaNumero nome="minuti-pranzo" etichetta="Tempo per il pranzo" unita="min" valore={p?.minutiMassimi.pranzo ?? 45} min={5} max={240} passo={5} />
+              <RigaNumero nome="minuti-cena" etichetta="Tempo per la cena" unita="min" valore={p?.minutiMassimi.cena ?? 40} min={5} max={240} passo={5} />
             </div>
 
-            <button type="submit" className="bottone w-full hover:bg-basilico-scuro">
-              Avanti
-            </button>
+            <fieldset>
+              <legend className="nome-campo">Quando porti il pranzo con te</legend>
+              <GiorniFuori scelti={p?.giorniFuoriPranzo ?? []} />
+              <p className="mt-2.5 text-[0.9375rem] text-fumo">
+                In quei giorni pesco prima fra i piatti che segni per l&rsquo;ufficio.
+              </p>
+            </fieldset>
+            <Avanti />
+          </form>
+        ) : null}
+
+        {passo === 'spesa' ? (
+          <form action={salvaSpesa} className="mt-7 grid gap-5">
+            <SceltaSupermercati scelti={p?.supermercati ?? []} />
+            <p className="text-[0.9375rem] text-fumo">
+              Non li vuoi scegliere adesso? Vai avanti: si fa anche dal profilo.
+            </p>
+            <Avanti />
           </form>
         ) : null}
 
         {mazzi ? (
-          <div className="mt-6 flex flex-col gap-4">
+          <div className="mt-7 grid gap-3">
             {(
               [
-                ['leggeri', 'Colazioni e merende', 6, mazzi[0]],
-                ['piatti', 'Pranzi e cene', 15, mazzi[1]],
+                ['leggeri', 'Colazioni e merende', 6, mazzi[0], 'colazione'],
+                ['piatti', 'Pranzi e cene', 15, mazzi[1], 'pranzo'],
               ] as const
-            ).map(([tipo, nome, bastano, conto]) => (
-              <section key={tipo} className="scheda p-5">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h2 className="font-marchio text-xl text-inchiostro">{nome}</h2>
-                  <p className="cifre text-sm text-fumo">
-                    {conto.volute} {conto.volute === 1 ? 'tenuta' : 'tenute'}
-                  </p>
-                </div>
-                <p className="mt-1 text-sm text-fumo">
-                  {conto.volute >= bastano
-                    ? 'Bastano per cominciare. Più ne tieni, meno si ripetono.'
-                    : `Con ${bastano} si comincia bene.`}
-                </p>
-                <Link
-                  href={`/mazzo/${tipo}?benvenuto=1`}
-                  className={`${conto.volute >= bastano ? 'bottone-chiaro' : 'bottone hover:bg-basilico-scuro'} mt-4 w-full`}
-                >
-                  {conto.viste === 0 ? 'Inizia a sfogliare' : 'Continua a sfogliare'}
-                </Link>
-              </section>
-            ))}
+            ).map(([tipo, nome, bastano, conto, icona]) => {
+              const fatto = conto.volute >= bastano
 
-            <form action={preparaPrimaSettimana} className="mt-2">
-              <button
-                type="submit"
-                className={`${mazzi[0].volute + mazzi[1].volute > 0 ? 'bottone hover:bg-basilico-scuro' : 'bottone-chiaro'} w-full`}
+              return (
+                <section key={tipo} className="scheda p-5">
+                  <div className="flex items-center gap-3.5">
+                    <Bollo icona={icona} luce={luceDi(icona)} className="size-12" />
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-marchio text-xl leading-tight font-bold tracking-[-0.02em]">{nome}</h2>
+                      <p className="cifre text-[0.9375rem] text-fumo">
+                        {conto.volute} {conto.volute === 1 ? 'tenuta' : 'tenute'}
+                        {fatto ? ', bastano per cominciare' : ` · con ${bastano} si comincia bene`}
+                      </p>
+                    </div>
+                  </div>
+                  <Barra quota={(conto.volute / bastano) * 100} className="mt-4 h-2.5" />
+                  <Link
+                    href={`/mazzo/${tipo}?benvenuto=1`}
+                    className={`mt-4 w-full ${fatto ? 'bottone-chiaro min-h-13' : 'bottone'}`}
+                  >
+                    {conto.viste === 0 ? 'Inizia a sfogliare' : 'Continua a sfogliare'}
+                  </Link>
+                </section>
+              )
+            })}
+
+            <form action={preparaPrimaSettimana} className="mt-3">
+              <Invia
+                attesa="Preparo i pasti…"
+                className={
+                  mazzi[0].volute + mazzi[1].volute > 0 ? 'bottone w-full' : 'bottone-chiaro min-h-13 w-full'
+                }
               >
                 Prepara i miei pasti
-              </button>
+              </Invia>
             </form>
-            <p className="text-sm text-fumo">
-              Puoi farlo anche subito: dove le tue ricette non bastano ci metto io una proposta, e
-              te lo scrivo sopra. Le altre le sfogli quando vuoi da Ricette.
+            <p className="text-[0.9375rem] text-fumo">
+              Puoi farlo anche subito: dove le tue ricette non bastano ci metto io una proposta, e te
+              lo scrivo sopra.
             </p>
           </div>
         ) : null}
       </main>
+    </div>
+  )
+}
+
+/** Il pulsante resta sempre sotto il dito, anche a meta' di un elenco lungo. */
+function Avanti() {
+  return (
+    <div className="sticky bottom-0 z-10 -mx-5 bg-linear-to-t from-fondo from-65% to-transparent px-5 pt-6 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+      <button type="submit" className="bottone w-full">
+        Avanti
+      </button>
+    </div>
+  )
+}
+
+function RigaNumero({
+  nome,
+  etichetta,
+  ...resto
+}: {
+  nome: string
+  etichetta: string
+  valore: number
+  min: number
+  max: number
+  passo?: number
+  unita?: string
+}) {
+  return (
+    <div className="flex min-h-15 items-center justify-between gap-3 border-b border-bordo last:border-0">
+      <span className="leading-snug font-bold">{etichetta}</span>
+      <Contatore nome={nome} etichetta={etichetta} {...resto} />
     </div>
   )
 }

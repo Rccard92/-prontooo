@@ -5,8 +5,9 @@ import { useEffect, useRef, useState, useTransition } from 'react'
 import { LUOGHI, type Luogo, NOME_LUOGO, type TipoScadenza, type Unita } from '@/lib/dispensa/modello'
 import { sposta } from '@/lib/giornata/settimana'
 
+import { Icona, type NomeIcona } from '../../componenti/icone'
+import { Avviso } from '../../componenti/ui'
 import { aggiungiScorta, leggiCodice } from '../azioni'
-
 import { Scatta } from '../foto/scatta'
 
 import { Scanner, puoScansionare } from './scanner'
@@ -44,9 +45,7 @@ const DATE_RAPIDE = [
   { nome: '6 mesi', giorni: 180 },
 ]
 
-const campo =
-  'rounded-controllo w-full border border-bordo bg-bianco px-3 py-2.5 text-base text-inchiostro outline-none focus:border-basilico'
-const etichetta = 'mb-1.5 block text-sm font-semibold text-inchiostro'
+const ICONA_LUOGO: Record<Luogo, NomeIcona> = { frigo: 'frigo', freezer: 'freezer', dispensa: 'scaffale' }
 
 /**
  * Una cosa dopo l'altra: si salva e il modulo si svuota restando qui. Chi
@@ -154,26 +153,25 @@ export function Aggiungi({ vocabolario, oggi }: { vocabolario: Voce[]; oggi: str
     <>
       <div aria-live="polite">
         {avviso ? (
-          <p
-            className={`rounded-controllo mt-4 px-4 py-3 text-base ${
-              avviso.brutto ? 'bg-pomodoro-tenue text-pomodoro' : 'bg-basilico-tenue text-basilico-scuro'
-            }`}
-          >
+          <Avviso tono={avviso.brutto ? 'rosso' : 'verde'} className="mt-5">
             {avviso.testo}
-          </p>
+          </Avviso>
         ) : null}
       </div>
 
       {scansiona ? (
         <Scanner trovato={cerca} chiudi={() => setScansiona(false)} />
       ) : (
-        <section className="scheda mt-5 p-5">
+        <section className="bosco mt-5 rounded-[2rem] p-5 shadow-sollevata">
+          <div className="flex items-center gap-3">
+            <Icona nome="codice" className="size-9 text-lime" />
+            <h2 className="font-marchio text-xl leading-tight font-bold tracking-[-0.02em]">
+              Il codice a barre sa già il nome
+            </h2>
+          </div>
+
           {puo ? (
-            <button
-              type="button"
-              onClick={() => setScansiona(true)}
-              className="bottone w-full hover:bg-basilico-scuro"
-            >
+            <button type="button" onClick={() => setScansiona(true)} className="bottone bottone-lime mt-4 w-full">
               Inquadra il codice a barre
             </button>
           ) : null}
@@ -183,7 +181,7 @@ export function Aggiungi({ vocabolario, oggi }: { vocabolario: Voce[]; oggi: str
               e.preventDefault()
               cerca(modulo.codice.trim())
             }}
-            className={`flex gap-2 ${puo ? 'mt-3' : ''}`}
+            className="mt-3 flex gap-2"
           >
             <input
               value={modulo.codice}
@@ -192,9 +190,9 @@ export function Aggiungi({ vocabolario, oggi }: { vocabolario: Voce[]; oggi: str
               autoComplete="off"
               placeholder={puo ? 'oppure scrivi il codice' : 'Scrivi il codice a barre'}
               aria-label="Codice a barre"
-              className={`cifre ${campo}`}
+              className="campo cifre min-w-0 flex-1"
             />
-            <button type="submit" disabled={inCorso || !modulo.codice} className="bottone-chiaro shrink-0">
+            <button type="submit" disabled={inCorso || !modulo.codice} className="bottone-chiaro min-h-13 shrink-0">
               Cerca
             </button>
           </form>
@@ -206,10 +204,10 @@ export function Aggiungi({ vocabolario, oggi }: { vocabolario: Voce[]; oggi: str
           e.preventDefault()
           salva()
         }}
-        className="scheda mt-5 flex flex-col gap-5 p-5"
+        className="scheda mt-4 flex flex-col gap-6 p-5"
       >
         <div>
-          <label htmlFor="nome" className={etichetta}>
+          <label htmlFor="nome" className="nome-campo">
             Che cos&rsquo;è
           </label>
           <input
@@ -219,7 +217,8 @@ export function Aggiungi({ vocabolario, oggi }: { vocabolario: Voce[]; oggi: str
             value={modulo.nome}
             onChange={(e) => scriviNome(e.target.value)}
             autoComplete="off"
-            className={campo}
+            placeholder="Mozzarella, pasta, uova…"
+            className="campo"
           />
           <datalist id="vocabolario">
             {vocabolario.map((v) => (
@@ -227,14 +226,14 @@ export function Aggiungi({ vocabolario, oggi }: { vocabolario: Voce[]; oggi: str
             ))}
           </datalist>
 
-          <label htmlFor="alimento" className="mt-3 block text-sm text-fumo">
+          <label htmlFor="alimento" className="mt-4 mb-2 block text-sm text-fumo">
             Per le ricette e la spesa vale come
           </label>
           <select
             id="alimento"
             value={modulo.alimentoId ?? ''}
             onChange={(e) => metti({ alimentoId: Number(e.target.value) || null })}
-            className={`mt-1.5 ${campo}`}
+            className="campo"
           >
             <option value="">Niente: tieni solo la scadenza</option>
             {vocabolario.map((v) => (
@@ -246,75 +245,63 @@ export function Aggiungi({ vocabolario, oggi }: { vocabolario: Voce[]; oggi: str
         </div>
 
         <fieldset>
-          <legend className={etichetta}>Dove la metti</legend>
-          <div className="flex gap-2">
+          <legend className="nome-campo">Dove la metti</legend>
+          <div className="grid grid-cols-3 gap-2">
             {LUOGHI.map((l) => (
               <button
                 key={l}
                 type="button"
                 aria-pressed={modulo.luogo === l}
                 onClick={() => metti({ luogo: l })}
-                className={`flex-1 rounded-full px-3 py-2.5 font-semibold ${
-                  modulo.luogo === l ? 'bg-basilico text-bianco' : 'bg-fondo text-fumo'
-                }`}
+                className="gettone min-h-20 flex-col rounded-[1.25rem] px-2"
               >
+                <Icona nome={ICONA_LUOGO[l]} className="size-6" />
                 {NOME_LUOGO[l]}
               </button>
             ))}
           </div>
         </fieldset>
 
-        <div className="flex gap-3">
-          <div className="min-w-0 flex-1">
-            <label htmlFor="quantita" className={etichetta}>
-              Quanta
-            </label>
-            <input
-              id="quantita"
-              value={modulo.quantita}
-              onChange={(e) => metti({ quantita: e.target.value })}
-              inputMode="decimal"
-              className={`cifre text-right ${campo}`}
-            />
+        <div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="quantita" className="nome-campo">
+                Quanta
+              </label>
+              <input
+                id="quantita"
+                value={modulo.quantita}
+                onChange={(e) => metti({ quantita: e.target.value })}
+                inputMode="decimal"
+                className="campo cifre"
+              />
+            </div>
+            <div>
+              <label htmlFor="unita" className="nome-campo">
+                Unità
+              </label>
+              <select
+                id="unita"
+                value={modulo.unita}
+                onChange={(e) => metti({ unita: e.target.value as Unita })}
+                className="campo"
+              >
+                <option value="g">g</option>
+                <option value="ml">ml</option>
+                <option value="pz">pezzi</option>
+              </select>
+            </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <label htmlFor="unita" className={etichetta}>
-              Unità
-            </label>
-            <select
-              id="unita"
-              value={modulo.unita}
-              onChange={(e) => metti({ unita: e.target.value as Unita })}
-              className={campo}
-            >
-              <option value="g">g</option>
-              <option value="ml">ml</option>
-              <option value="pz">pezzi</option>
-            </select>
-          </div>
-          <div className="min-w-0 flex-1">
-            <label htmlFor="prezzo" className={etichetta}>
-              Prezzo €
-            </label>
-            <input
-              id="prezzo"
-              value={modulo.prezzo}
-              onChange={(e) => metti({ prezzo: e.target.value })}
-              inputMode="decimal"
-              placeholder="se vuoi"
-              className={`cifre text-right ${campo}`}
-            />
-          </div>
+          {modulo.alimentoId !== null && modulo.unita === 'pz' ? (
+            <p className="mt-2 text-sm text-fumo">
+              Se scrivi i grammi, la spesa sa quanto ne hai. Coi pezzi no.
+            </p>
+          ) : null}
         </div>
-        {modulo.alimentoId !== null && modulo.unita === 'pz' ? (
-          <p className="-mt-3 text-sm text-fumo">
-            Se scrivi i grammi, la spesa sa quanto ne hai. Coi pezzi no.
-          </p>
-        ) : null}
 
         <fieldset>
-          <legend className={etichetta}>La data sulla confezione</legend>
-          <div className="flex gap-2">
+          <legend className="nome-campo">La data sulla confezione</legend>
+          <div className="grid grid-cols-[auto_1fr] gap-2">
             {(
               [
                 ['entro', 'Scade il'],
@@ -326,41 +313,42 @@ export function Aggiungi({ vocabolario, oggi }: { vocabolario: Voce[]; oggi: str
                 type="button"
                 aria-pressed={modulo.tipoScadenza === valore}
                 onClick={() => metti({ tipoScadenza: valore })}
-                className={`pillola ${
-                  modulo.tipoScadenza === valore ? 'bg-basilico text-bianco' : 'bg-fondo text-fumo'
-                }`}
+                className="gettone"
               >
                 {nome}
               </button>
             ))}
           </div>
-          <input
-            type="date"
-            value={modulo.scadenza}
-            onChange={(e) => metti({ scadenza: e.target.value })}
-            aria-label="Data"
-            className={`cifre mt-2 ${campo}`}
-          />
-          <Scatta
-            tipo="scadenza"
-            className="bottone-chiaro mt-2 w-full"
-            letta={(esito) => {
-              if (!esito.ok) setAvviso({ testo: esito.motivo, brutto: true })
-              else if (esito.tipo === 'scadenza') {
-                metti({ scadenza: esito.data, tipoScadenza: esito.tipoScadenza })
-                setAvviso({ testo: 'Data letta: ricontrollala prima di salvare.' })
-              }
-            }}
-          >
-            Fotografa la data
-          </Scatta>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-2.5 flex gap-2">
+            <input
+              type="date"
+              value={modulo.scadenza}
+              onChange={(e) => metti({ scadenza: e.target.value })}
+              aria-label="Data"
+              className="campo cifre min-w-0 flex-1"
+            />
+            <Scatta
+              tipo="scadenza"
+              className="bottone-chiaro min-h-13 shrink-0"
+              letta={(esito) => {
+                if (!esito.ok) setAvviso({ testo: esito.motivo, brutto: true })
+                else if (esito.tipo === 'scadenza') {
+                  metti({ scadenza: esito.data, tipoScadenza: esito.tipoScadenza })
+                  setAvviso({ testo: 'Data letta: ricontrollala prima di salvare.' })
+                }
+              }}
+            >
+              Fotografa
+            </Scatta>
+          </div>
+          <div className="fila mt-2.5">
             {DATE_RAPIDE.map((d) => (
               <button
                 key={d.giorni}
                 type="button"
+                aria-pressed={modulo.scadenza === sposta(oggi, d.giorni)}
                 onClick={() => metti({ scadenza: sposta(oggi, d.giorni) })}
-                className="cifre pillola bg-limone-tenue text-inchiostro"
+                className="gettone cifre"
               >
                 fra {d.nome}
               </button>
@@ -368,12 +356,22 @@ export function Aggiungi({ vocabolario, oggi }: { vocabolario: Voce[]; oggi: str
           </div>
         </fieldset>
 
-        <button
-          type="submit"
-          disabled={inCorso}
-          className="bottone w-full hover:bg-basilico-scuro disabled:opacity-60"
-        >
-          {inCorso ? 'Un attimo' : 'Metti via'}
+        <div>
+          <label htmlFor="prezzo" className="nome-campo">
+            Quanto l&rsquo;hai pagata, se vuoi
+          </label>
+          <input
+            id="prezzo"
+            value={modulo.prezzo}
+            onChange={(e) => metti({ prezzo: e.target.value })}
+            inputMode="decimal"
+            placeholder="€"
+            className="campo cifre"
+          />
+        </div>
+
+        <button type="submit" disabled={inCorso} className="bottone w-full">
+          {inCorso ? 'Un attimo…' : 'Metti via'}
         </button>
       </form>
     </>

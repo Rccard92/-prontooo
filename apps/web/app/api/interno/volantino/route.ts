@@ -1,14 +1,24 @@
 import { NextResponse } from 'next/server'
 
-import { importaVolantino } from '@/lib/offerte/archivio'
+import { importaPagine, importaVolantino } from '@/lib/offerte/archivio'
+import { type Pagina, leggePagine } from '@/lib/offerte/leggi-pagine'
 
 export const dynamic = 'force-dynamic'
 
 /** Un volantino grosso e' decine di pagine: il limite sta largo ma c'e'. */
 const MASSIMO = 40 * 1024 * 1024
 
+/** Le pagine viaggiano in base64 e la richiesta al modello si ferma a 32 MB. */
+const MASSIMO_PAGINE = 20 * 1024 * 1024
+
+const TIPI: Pagina['tipo'][] = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+
 /**
  * Riceve un volantino dal worker e lo mette in catalogo.
+ *
+ * Arriva in due modi. Con la chiave Anthropic arrivano le **pagine**, qualcuna
+ * per volta, e si leggono guardandole. Senza arriva il PDF intero, e se ne
+ * cava il testo che c'e'.
  *
  * Il worker scarica il PDF - lui ha la rete - e lo passa qui, perche' il
  * parser dei volantini vive nel web e deve restare uno solo. E' la stessa
@@ -34,6 +44,57 @@ export async function POST(richiesta: Request) {
     return NextResponse.json({ ok: false, motivo: 'corpo non leggibile' }, { status: 400 })
   }
 
+  const testo = (campo: string): string | null => {
+    const valore = modulo.get(campo)
+
+    return typeof valore === 'string' && valore.trim().length > 0 ? valore.trim() : null
+  }
+
+  const meta = {
+    insegna: testo('insegna') ?? 'Altro',
+    puntoVendita: testo('puntoVendita'),
+    validoDal: testo('validoDal'),
+    validoAl: testo('validoAl'),
+    nomeFile: testo('nomeFile'),
+    fonte: testo('fonte'),
+    chiave: testo('chiave'),
+  }
+
+  const pagine = modulo.getAll('pagina').filter((f): f is File => f instanceof File && f.size > 0)
+
+  if (pagine.length > 0) {
+    if (!leggePagine()) {
+      return NextResponse.json({ ok: false, motivo: 'manca la chiave' }, { status: 503 })
+    }
+
+    const buone = pagine.filter((f) => (TIPI as string[]).includes(f.type))
+
+    if (buone.length !== pagine.length || pagine.length > 6 || meta.chiave === null) {
+      return NextResponse.json({ ok: false, motivo: 'pagine non valide' }, { status: 400 })
+    }
+    if (buone.reduce((t, f) => t + f.size, 0) > MASSIMO_PAGINE) {
+      return NextResponse.json({ ok: false, motivo: 'pagine troppo pesanti' }, { status: 413 })
+    }
+
+    try {
+      const esito = await importaPagine(
+        await Promise.all(
+          buone.map(async (f) => ({
+            dati: Buffer.from(await f.arrayBuffer()).toString('base64'),
+            tipo: f.type as Pagina['tipo'],
+          })),
+        ),
+        { ...meta, chiave: meta.chiave },
+      )
+
+      return NextResponse.json({ ok: true, ...esito })
+    } catch (errore) {
+      console.error('lettura delle pagine fallita:', errore)
+
+      return NextResponse.json({ ok: false, motivo: 'lettura fallita' }, { status: 502 })
+    }
+  }
+
   const file = modulo.get('volantino')
 
   if (!(file instanceof File) || file.size === 0) {
@@ -44,19 +105,10 @@ export async function POST(richiesta: Request) {
     return NextResponse.json({ ok: false, motivo: 'PDF troppo grande' }, { status: 413 })
   }
 
-  const testo = (campo: string): string | null => {
-    const valore = modulo.get(campo)
-
-    return typeof valore === 'string' && valore.trim().length > 0 ? valore.trim() : null
-  }
-
   try {
     const esito = await importaVolantino(await file.arrayBuffer(), {
-      insegna: testo('insegna') ?? 'Altro',
-      puntoVendita: testo('puntoVendita'),
-      validoDal: testo('validoDal'),
-      validoAl: testo('validoAl'),
-      nomeFile: testo('nomeFile') ?? file.name,
+      ...meta,
+      nomeFile: meta.nomeFile ?? file.name,
     })
 
     // Zero offerte non e' un errore di trasporto: e' un volantino che il

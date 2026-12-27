@@ -1,14 +1,14 @@
-import { and, asc, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 
-import { alimenti, db, offerte, volantini } from '@prontooo/db'
+import { type Supermercato, alimenti, db, offerte, profilo, volantini } from '@prontooo/db'
 
 import { testoDelPdf } from '../lista/importa'
 
 import { SOGLIA_CERTA, agganciaOfferta, eCerta } from './aggancia'
+import { type Fonte, eTuo, fontiDa } from './insegne'
+import { type Pagina, leggiPagine } from './leggi-pagine'
+import { dataDiVolantino, daLettura } from './lettura'
 import { leggiVolantino } from './volantino'
-
-export const INSEGNE = ['Lidl', 'Eurospin', 'Conad', 'Coop', 'Carrefour', 'MD', 'Altro'] as const
-export type Insegna = (typeof INSEGNE)[number]
 
 export type DatiVolantino = {
   insegna: string
@@ -16,6 +16,122 @@ export type DatiVolantino = {
   validoDal: string | null
   validoAl: string | null
   nomeFile: string | null
+  fonte?: string | null
+  chiave?: string | null
+}
+
+/** Dove fai la spesa. Vuoto = non l'hai ancora detto. */
+export async function supermercatiDi(utenteId: number): Promise<Supermercato[]> {
+  const [riga] = await db()
+    .select({ supermercati: profilo.supermercati })
+    .from(profilo)
+    .where(eq(profilo.utenteId, utenteId))
+    .limit(1)
+
+  return riga?.supermercati ?? []
+}
+
+/** Le pagine da guardare per tutti: solo i negozi che qualcuno ha scelto. */
+export async function fontiDaGuardare(): Promise<Fonte[]> {
+  const righe = await db().select({ supermercati: profilo.supermercati }).from(profilo)
+
+  return fontiDa(righe.map((r) => r.supermercati))
+}
+
+/**
+ * Legge qualche pagina di un volantino e ne aggiunge le offerte.
+ *
+ * Il volantino arriva a pezzi, tre o quattro pagine per volta, e i pezzi si
+ * riconoscono da `fonte` e `chiave`: il primo crea la riga, gli altri ci
+ * scrivono dentro. La copertina porta le date, e le date valgono per tutti.
+ */
+export async function importaPagine(
+  pagine: Pagina[],
+  meta: DatiVolantino & { fonte: string | null; chiave: string },
+) {
+  const oggi = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
+  const vocabolario = await db()
+    .select({ id: alimenti.id, nome: alimenti.nome })
+    .from(alimenti)
+    .orderBy(asc(alimenti.nome))
+  const lette = await leggiPagine(
+    pagine,
+    vocabolario.map((a) => a.nome),
+    oggi,
+  )
+
+  const [gia] = await db()
+    .select()
+    .from(volantini)
+    .where(
+      and(
+        eq(volantini.chiave, meta.chiave),
+        meta.fonte === null ? isNull(volantini.fonte) : eq(volantini.fonte, meta.fonte),
+      ),
+    )
+    .limit(1)
+
+  const validoDal = gia?.validoDal ?? meta.validoDal ?? dataDiVolantino(lette.validoDal, oggi)
+  const validoAl = gia?.validoAl ?? meta.validoAl ?? dataDiVolantino(lette.validoAl, oggi)
+  let volantinoId = gia?.id
+
+  if (volantinoId === undefined) {
+    const [nuovo] = await db()
+      .insert(volantini)
+      .values({ ...meta, validoDal, validoAl })
+      .returning({ id: volantini.id })
+
+    volantinoId = nuovo!.id
+  } else {
+    await db()
+      .update(volantini)
+      .set({ validoDal, validoAl, caricatoIl: new Date() })
+      .where(eq(volantini.id, volantinoId))
+  }
+
+  // Lo stesso prodotto sta in copertina e poi di nuovo dentro: si tiene una
+  // volta sola, anche quando le due pagine arrivano in blocchi diversi.
+  const stessa = (nome: string, prezzo: number) => `${nome.toLowerCase()}|${prezzo.toFixed(2)}`
+  const viste = new Set(
+    gia
+      ? (
+          await db()
+            .select({ nome: offerte.nomeGrezzo, prezzo: offerte.prezzo })
+            .from(offerte)
+            .where(eq(offerte.volantinoId, gia.id))
+        ).map((o) => stessa(o.nome, Number(o.prezzo)))
+      : [],
+  )
+
+  const perNome = new Map(vocabolario.map((a) => [a.nome.toLowerCase(), a]))
+  const daSalvare = lette.offerte.flatMap((letta) => {
+    const o = daLettura(letta, perNome)
+    const nuova = o !== null && !viste.has(stessa(o.nomeGrezzo, o.prezzo))
+
+    if (nuova) viste.add(stessa(o.nomeGrezzo, o.prezzo))
+
+    return nuova
+      ? [
+          {
+            ...o,
+            volantinoId,
+            rigaGrezza: [letta.marca, letta.nome, letta.formato].filter(Boolean).join(' '),
+            prezzo: o.prezzo.toFixed(2),
+            prezzoPieno: o.prezzoPieno?.toFixed(2) ?? null,
+            prezzoUnitario: o.prezzoUnitario?.toFixed(2) ?? null,
+            confidenza: o.confidenza.toFixed(2),
+          },
+        ]
+      : []
+  })
+
+  if (daSalvare.length > 0) await db().insert(offerte).values(daSalvare)
+
+  return {
+    volantinoId,
+    quante: daSalvare.length,
+    certe: daSalvare.filter((o) => Number(o.confidenza) >= SOGLIA_CERTA).length,
+  }
 }
 
 /**
@@ -41,6 +157,8 @@ export async function importaVolantino(dati: ArrayBuffer, meta: DatiVolantino) {
         validoDal: meta.validoDal,
         validoAl: meta.validoAl,
         nomeFile: meta.nomeFile,
+        fonte: meta.fonte,
+        chiave: meta.chiave,
       })
       .returning({ id: volantini.id })
 
@@ -69,6 +187,8 @@ export async function importaVolantino(dati: ArrayBuffer, meta: DatiVolantino) {
       validoDal: meta.validoDal,
       validoAl: meta.validoAl,
       nomeFile: meta.nomeFile,
+      fonte: meta.fonte,
+      chiave: meta.chiave,
     })
     .returning({ id: volantini.id })
 
@@ -103,12 +223,42 @@ export async function importaVolantino(dati: ArrayBuffer, meta: DatiVolantino) {
   }
 }
 
-/** Un volantino e' valido finche' non scade. Senza data, vale un mese. */
+/**
+ * Un volantino e' valido finche' non scade.
+ *
+ * Senza data vale dieci giorni da quando l'abbiamo visto pubblicato l'ultima
+ * volta: uno nuovo esce ogni settimana, e un prezzo di un mese fa non e' un
+ * prezzo.
+ */
 function ancoraValido() {
-  const oggi = new Date().toISOString().slice(0, 10)
-  const unMeseFa = new Date(Date.now() - 31 * 24 * 3600 * 1000).toISOString().slice(0, 10)
+  return or(
+    sql`${volantini.validoAl} >= (now() at time zone 'Europe/Rome')::date`,
+    and(isNull(volantini.validoAl), sql`${volantini.caricatoIl} > now() - interval '10 days'`),
+  )
+}
 
-  return or(gte(volantini.validoAl, oggi), and(isNull(volantini.validoAl), gte(volantini.caricatoIl, sql`${unMeseFa}::date`)))
+/** Gli alimenti in offerta adesso, con certezza, dove fai la spesa tu. */
+export async function alimentiInOfferta(utenteId: number): Promise<Set<number>> {
+  const [scelti, righe] = await Promise.all([
+    supermercatiDi(utenteId),
+    db()
+      .selectDistinct({
+        alimentoId: offerte.alimentoId,
+        insegna: volantini.insegna,
+        fonte: volantini.fonte,
+      })
+      .from(offerte)
+      .innerJoin(volantini, eq(volantini.id, offerte.volantinoId))
+      .where(
+        and(
+          sql`${offerte.alimentoId} is not null`,
+          sql`(${offerte.confermato} or ${offerte.confidenza} >= ${SOGLIA_CERTA})`,
+          ancoraValido(),
+        ),
+      ),
+  ])
+
+  return new Set(righe.filter((r) => eTuo(r, scelti)).map((r) => r.alimentoId!))
 }
 
 export type OffertaPerAlimento = {
@@ -119,6 +269,7 @@ export type OffertaPerAlimento = {
   marca: string | null
   formato: string | null
   prezzo: number
+  prezzoPieno: number | null
   prezzoUnitario: number | null
   unitaPrezzo: string | null
   confidenza: number
@@ -134,11 +285,14 @@ export type OffertaPerAlimento = {
  * accetta che sia un confronto zoppo.
  */
 export async function offertePerAlimenti(
+  utenteId: number,
   ids: number[],
 ): Promise<Map<number, OffertaPerAlimento[]>> {
   const unici = [...new Set(ids)]
 
   if (unici.length === 0) return new Map()
+
+  const scelti = await supermercatiDi(utenteId)
 
   const righe = await db()
     .select({
@@ -148,12 +302,14 @@ export async function offertePerAlimenti(
       marca: offerte.marca,
       formato: offerte.formato,
       prezzo: offerte.prezzo,
+      prezzoPieno: offerte.prezzoPieno,
       prezzoUnitario: offerte.prezzoUnitario,
       unitaPrezzo: offerte.unitaPrezzo,
       confidenza: offerte.confidenza,
       confermato: offerte.confermato,
       insegna: volantini.insegna,
       puntoVendita: volantini.puntoVendita,
+      fonte: volantini.fonte,
       validoAl: volantini.validoAl,
     })
     .from(offerte)
@@ -163,7 +319,7 @@ export async function offertePerAlimenti(
   const per = new Map<number, OffertaPerAlimento[]>()
 
   for (const r of righe) {
-    if (r.alimentoId === null) continue
+    if (r.alimentoId === null || !eTuo(r, scelti)) continue
 
     const voce: OffertaPerAlimento = {
       id: r.id,
@@ -173,6 +329,7 @@ export async function offertePerAlimenti(
       marca: r.marca,
       formato: r.formato,
       prezzo: Number(r.prezzo),
+      prezzoPieno: r.prezzoPieno === null ? null : Number(r.prezzoPieno),
       prezzoUnitario: r.prezzoUnitario === null ? null : Number(r.prezzoUnitario),
       unitaPrezzo: r.unitaPrezzo,
       confidenza: Number(r.confidenza),
@@ -199,28 +356,36 @@ export async function offertePerAlimenti(
   return per
 }
 
-/** I volantini caricati, dal piu' recente. */
-export async function volantiniCaricati() {
-  return db()
-    .select({
-      id: volantini.id,
-      insegna: volantini.insegna,
-      puntoVendita: volantini.puntoVendita,
-      validoDal: volantini.validoDal,
-      validoAl: volantini.validoAl,
-      caricatoIl: volantini.caricatoIl,
-      quante: sql<number>`count(${offerte.id})::int`,
-      agganciate: sql<number>`count(${offerte.alimentoId})::int`,
-    })
-    .from(volantini)
-    .leftJoin(offerte, eq(offerte.volantinoId, volantini.id))
-    .groupBy(volantini.id)
-    .orderBy(desc(volantini.caricatoIl))
+/** I volantini dei tuoi supermercati, dal piu' recente. */
+export async function volantiniCaricati(utenteId: number) {
+  const [scelti, righe] = await Promise.all([
+    supermercatiDi(utenteId),
+    db()
+      .select({
+        id: volantini.id,
+        insegna: volantini.insegna,
+        puntoVendita: volantini.puntoVendita,
+        fonte: volantini.fonte,
+        validoDal: volantini.validoDal,
+        validoAl: volantini.validoAl,
+        caricatoIl: volantini.caricatoIl,
+        valido: sql<boolean>`${ancoraValido()}`,
+        quante: sql<number>`count(${offerte.id})::int`,
+        agganciate: sql<number>`count(${offerte.alimentoId})::int`,
+      })
+      .from(volantini)
+      .leftJoin(offerte, eq(offerte.volantinoId, volantini.id))
+      .groupBy(volantini.id)
+      .orderBy(desc(volantini.caricatoIl)),
+  ])
+
+  return righe.filter((r) => eTuo(r, scelti))
 }
 
 /** Le offerte da verificare: agganciate ma sotto soglia, o non agganciate. */
-export async function daVerificare(limite = 60) {
-  return db()
+export async function daVerificare(utenteId: number, limite = 40) {
+  const scelti = await supermercatiDi(utenteId)
+  const righe = await db()
     .select({
       id: offerte.id,
       nomeGrezzo: offerte.nomeGrezzo,
@@ -230,6 +395,7 @@ export async function daVerificare(limite = 60) {
       alimentoId: offerte.alimentoId,
       alimentoNome: alimenti.nome,
       insegna: volantini.insegna,
+      fonte: volantini.fonte,
     })
     .from(offerte)
     .innerJoin(volantini, eq(volantini.id, offerte.volantinoId))
@@ -242,6 +408,7 @@ export async function daVerificare(limite = 60) {
         ancoraValido(),
       ),
     )
-    .orderBy(desc(offerte.confidenza))
-    .limit(limite)
+    .orderBy(desc(offerte.confidenza), asc(offerte.id))
+
+  return righe.filter((r) => eTuo(r, scelti)).slice(0, limite)
 }

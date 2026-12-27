@@ -1,88 +1,91 @@
-"""Scarica i volantini da solo, una volta a settimana.
+"""Scarica da solo i volantini dei supermercati che qualcuno ha scelto.
 
-Niente upload a mano: il worker va sulla pagina dei volantini di ogni insegna,
-trova il PDF e lo passa al web, che e' l'unico posto dove vive il lettore dei
-volantini. E' la stessa divisione delle ricette: qui si decide **cosa**
-scaricare, di la' si sa **come** leggerlo.
+Quali guardare lo dice il web (`GET /api/interno/supermercati`): solo i negozi
+scelti nell'app. Se nessuno ha scelto niente non si scarica e non si spende.
 
-Un volantino dura una settimana, quindi il giro non si fa a ogni ciclo: prima
-si guarda in database se per quell'insegna ce n'e' gia' uno fresco. Il ciclo
-del worker gira ogni mezz'ora e questa funzione, nel caso normale, costa una
-query e basta.
+Dalla pagina dell'insegna si seguono i link che parlano di volantini, e dentro
+si cercano due cose:
 
-Gli indirizzi delle pagine dei volantini non si indovinano - il primo giro
-vero ha risposto 404 su tutti e tre i tentativi - quindi si scoprono: si parte
-dalla home dell'insegna, si tengono i link che parlano di volantini, e dentro
-quelli si cercano i PDF. E' lo stesso principio del robots.txt per le ricette:
-il sito dice dove stanno le sue cose, noi non lo immaginiamo.
+- un **PDF**
+- una **serie di immagini numerate**: e' come sono fatti i volantini che si
+  sfogliano e basta
 
-Alcune insegne il volantino lo fanno solo sfogliare, e un PDF non c'e'. Quando
-succede i log lo dicono con chiarezza invece di tacere, e per quell'insegna
-resta il caricamento a mano.
+Si cercano su tutto il testo, anche dentro i blob JSON, perche' molte pagine
+l'elenco se lo costruiscono in JavaScript.
+
+Poi le pagine vanno al web qualcuna per volta, e li' le guarda il modello.
+Leggere un volantino costa, quindi ogni freno sta qui:
+
+- un'insegna si riguarda una volta ogni `ORE_FRA_I_CONTROLLI`
+- un volantino gia' passato non si rilegge mai (`volantini.chiave`)
+- per ogni insegna non piu' di `VALIDI_INSIEME` volantini alla volta
+- di ognuno non piu' di `PAGINE_MASSIME` pagine
+
+Senza la chiave Anthropic si manda il PDF intero e il web ne cava il testo che
+c'e'. Dove un sito non si lascia leggere i log lo dicono, e resta il
+caricamento a mano.
 """
 
 from __future__ import annotations
 
+import io
+import ipaddress
+import json
 import os
 import re
-from dataclasses import dataclass
+import socket
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlparse
 
 import httpx
 import psycopg
+from pypdf import PdfReader, PdfWriter
 
 AGENTE = "Mozilla/5.0 (compatible; eProntoooBot/0.1; progetto personale)"
 
-# Ogni quanti giorni ha senso riprovare un'insegna. Un volantino dura una
-# settimana; si riprova prima per non perdere il cambio.
-GIORNI_FRESCHEZZA = int(os.environ.get("VOLANTINI_GIORNI", "5"))
+ORE_FRA_I_CONTROLLI = 20
+VALIDI_INSIEME = 2
+PAGINE_MASSIME = int(os.environ.get("VOLANTINI_PAGINE", "32"))
 
-# Dopo quante ore riprovare un volantino da cui non e' uscita nessuna offerta.
-# Sta in una variabile perche' quando aggiusto il lettore voglio poter dire
-# "riprova adesso" senza cancellare righe dal database a mano.
-ORE_RIPROVA_VUOTO = int(os.environ.get("VOLANTINI_RIPROVA_ORE", "24"))
+# Quante pagine web aprire per un'insegna: il volantino sta a due passi dalla
+# home, oltre si girerebbe per il sito di qualcun altro senza motivo.
+PAGINE_WEB = 10
 
-# Quanto puo' pesare un volantino. Sopra questa soglia non lo scarichiamo
-# nemmeno: e' un catalogo stagionale, non il volantino della settimana.
-MASSIMO_BYTE = 40 * 1024 * 1024
+# Sopra questa soglia non e' il volantino della settimana, e' un catalogo.
+MASSIMO_BYTE = 60 * 1024 * 1024
+
+# Quante pagine viaggiano insieme, e quanto possono pesare: il web ne accetta
+# venti mega per volta.
+PAGINE_INSIEME = 4
+MASSIMO_BLOCCO = 18 * 1024 * 1024
+
+# Sotto le quattro immagini in fila non e' un volantino, e' una galleria.
+PAGINE_MINIME = 4
 
 
 @dataclass(frozen=True)
-class FonteVolantino:
+class Fonte:
     insegna: str
-    # Da dove partire a cercare: la home, non una pagina indovinata.
     radice: str
-    # Il punto vendita, quando l'insegna ne ha uno solo che ci interessa.
     punto_vendita: str | None = None
 
 
-def fonti() -> list[FonteVolantino]:
-    """Le insegne da guardare.
+@dataclass(frozen=True)
+class Volantino:
+    # Lo riconosce la volta dopo: l'indirizzo del PDF, o la cartella delle pagine.
+    chiave: str
+    pdf: str | None = None
+    immagini: tuple[str, ...] = ()
 
-    Conad sta in una variabile e non nel codice per un motivo di dominio: e'
-    una cooperativa, il volantino cambia per cooperativa regionale e per
-    negozio, e l'indirizzo giusto e' quello del **tuo** punto vendita. Scriverne
-    uno qui dentro vorrebbe dire mostrare prezzi che non sono quelli che paghi.
-    """
-    elenco = [
-        FonteVolantino("Lidl", "https://www.lidl.it/"),
-        FonteVolantino("Eurospin", "https://www.eurospin.it/"),
-        FonteVolantino("MD", "https://www.mdspa.it/"),
-    ]
 
-    conad = os.environ.get("VOLANTINO_CONAD_URL", "").strip()
+@dataclass
+class Trovati:
+    volantini: list[Volantino] = field(default_factory=list)
+    viste: list[str] = field(default_factory=list)
 
-    if conad:
-        elenco.append(
-            FonteVolantino(
-                "Conad",
-                conad,
-                os.environ.get("CONAD_PUNTO_VENDITA", "").strip() or None,
-            )
-        )
 
-    return elenco
-
+# --- Cosa cercare in una pagina ---------------------------------------------
 
 # Un PDF che non e' il volantino: regolamenti, informative, moduli.
 NON_E_UN_VOLANTINO = re.compile(
@@ -91,299 +94,518 @@ NON_E_UN_VOLANTINO = re.compile(
     re.IGNORECASE,
 )
 
-# Un link che promette volantini.
-PARLA_DI_VOLANTINI = re.compile(r"volantin|flyer|offerte|promozion|catalog", re.IGNORECASE)
+PARLA_DI_VOLANTINI = re.compile(r"volantin|flyer|leaflet|offerte|promozion|catalog", re.IGNORECASE)
+
+UN_INDIRIZZO = r"""(?:https?:)?/?/?[^"'()\s<>\\,]+?"""
+UN_PDF = re.compile(rf"""["'(=]({UN_INDIRIZZO}\.pdf(?:\?[^"'()\s<>\\]*)?)["')]""", re.IGNORECASE)
+UN_IMMAGINE = re.compile(
+    rf"""["'(=,\s]({UN_INDIRIZZO}\.(?:jpe?g|png|webp)(?:\?[^"'()\s<>\\,]*)?)""", re.IGNORECASE
+)
+
+# Lidl serve i volantini da qui, col nome che sta nell'indirizzo della pagina.
+VOLANTINO_LIDL = re.compile(r"/l/it/volantini/([a-z0-9-]+)", re.IGNORECASE)
 
 
-def link_ai_volantini(cliente: httpx.Client, pagina: str) -> list[str]:
-    """Da una pagina, gli indirizzi che promettono volantini.
+def in_chiaro(testo: str) -> str:
+    """Toglie gli escape del JSON e dell'HTML dagli indirizzi."""
+    return testo.replace("\\/", "/").replace("\\u002F", "/").replace("&amp;", "&").replace("&quot;", '"')
 
-    Si guardano gli `href` e il testo intorno: un menu scrive spesso
-    `href="/c/s10005610"` con dentro la parola "Volantini", e l'indirizzo da
-    solo non direbbe niente.
+
+def pdf_in(testo: str, base: str) -> list[str]:
+    visti: list[str] = []
+
+    for grezzo in UN_PDF.findall(testo):
+        intero = urljoin(base, grezzo)
+
+        if not NON_E_UN_VOLANTINO.search(intero) and intero not in visti:
+            visti.append(intero)
+
+    # Chi ha "volantino" nell'indirizzo passa davanti: e' quasi sempre lui.
+    visti.sort(key=lambda u: 0 if PARLA_DI_VOLANTINI.search(u) else 1)
+
+    return visti
+
+
+def sfogliabili_in(testo: str, base: str) -> list[Volantino]:
+    """Le serie di immagini numerate: stessa cartella, stesso nome, numero diverso.
+
+    Il numero di pagina puo' stare all'inizio del nome o alla fine, e lo stesso
+    volantino puo' avere le miniature accanto. Quindi si raggruppa per "nome
+    senza il numero" e per ogni cartella si tiene la serie piu' lunga; a parita'
+    vince quella che non si dichiara piccola.
     """
-    risposta = cliente.get(pagina, timeout=30)
-    risposta.raise_for_status()
+    serie: dict[tuple[str, str], dict[int, str]] = {}
 
-    testo = risposta.text
-    candidati: list[str] = []
+    for grezzo in UN_IMMAGINE.findall(testo):
+        intero = urljoin(base, grezzo)
+        pezzi = urlparse(intero)
+        cartella, _, nome = pezzi.path.rpartition("/")
 
-    # href="..." insieme a quello che c'e' scritto fino alla chiusura del tag.
+        for modello in (r"^(\d{1,3})(?=[-_.])", r"(?<=[-_])(\d{1,3})(?=\.[a-z]+$)", r"(\d{1,3})(?=\.[a-z]+$)"):
+            numero = re.search(modello, nome, re.IGNORECASE)
+
+            if numero is None:
+                continue
+
+            stampo = nome[: numero.start()] + "#" + nome[numero.end() :]
+            serie.setdefault((f"{pezzi.scheme}://{pezzi.netloc}{cartella}", stampo), {}).setdefault(
+                int(numero.group(1)), intero
+            )
+
+    migliori: dict[str, tuple[int, int, dict[int, str]]] = {}
+
+    for (cartella, stampo), pagine in serie.items():
+        if len(pagine) < PAGINE_MINIME:
+            continue
+
+        piccola = 0 if re.search(r"thumb|small|mini|preview", cartella + stampo, re.IGNORECASE) else 1
+        voto = (len(pagine), piccola)
+
+        if cartella not in migliori or voto > migliori[cartella][:2]:
+            migliori[cartella] = (*voto, pagine)
+
+    return [
+        Volantino(chiave=cartella, immagini=tuple(p[n] for n in sorted(p)))
+        for cartella, (_, _, p) in migliori.items()
+    ]
+
+
+def dentro_un_volantino(dati: str) -> list[Volantino]:
+    """La risposta di Schwarz per un volantino solo: un PDF, o l'elenco pagine.
+
+    La forma esatta non e' documentata, quindi si cerca per nome del campo
+    dovunque stia, e se non c'e' si torna a guardare il testo.
+    """
+    try:
+        radice = json.loads(dati)
+    except ValueError:
+        return []
+
+    def cammina(nodo: object) -> Iterator[tuple[str, object]]:
+        if isinstance(nodo, dict):
+            for nome, valore in nodo.items():
+                yield nome, valore
+                yield from cammina(valore)
+        elif isinstance(nodo, list):
+            for valore in nodo:
+                yield from cammina(valore)
+
+    campi = list(cammina(radice))
+
+    for voluto in ("hiResPdfUrl", "pdfUrl"):
+        for nome, valore in campi:
+            if nome == voluto and isinstance(valore, str) and valore.startswith("https://"):
+                return [Volantino(chiave=valore.split("?")[0], pdf=valore)]
+
+    for nome, valore in campi:
+        if nome != "pages" or not isinstance(valore, list):
+            continue
+
+        immagini = [
+            next(
+                (p[c] for c in ("zoom", "image") if isinstance(p.get(c), str) and p[c].startswith("https://")),
+                None,
+            )
+            for p in valore
+            if isinstance(p, dict)
+        ]
+        buone = tuple(i for i in immagini if i)
+
+        if len(buone) >= PAGINE_MINIME:
+            return [Volantino(chiave=buone[0].split("?")[0], immagini=buone)]
+
+    return []
+
+
+def sito_di(indirizzo: str) -> str:
+    """ "flyer.eurospin.com" e "www.eurospin.it" sono la stessa casa: "eurospin"."""
+    pezzi = (urlparse(indirizzo).hostname or "").split(".")
+
+    return pezzi[-2] if len(pezzi) >= 2 else ""
+
+
+def link_in(testo: str, base: str) -> list[str]:
+    """I link che promettono volantini, restando in casa dell'insegna.
+
+    Si guarda anche il testo del link: un menu scrive spesso
+    `href="/c/s10005610"` con dentro la parola "Volantini".
+    """
+    trovati: list[str] = []
+
     for collegamento, etichetta in re.findall(
         r"""href=["']([^"'#]+)["'][^>]*>([^<]{0,80})""", testo, re.IGNORECASE
     ):
         if not PARLA_DI_VOLANTINI.search(collegamento) and not PARLA_DI_VOLANTINI.search(etichetta):
             continue
 
-        intero = urljoin(str(risposta.url), collegamento.replace("&amp;", "&"))
+        intero = urljoin(base, collegamento.strip())
 
-        # Solo dentro casa loro: un link a Facebook non ci serve.
-        if urlparse(intero).netloc != urlparse(str(risposta.url)).netloc:
+        if sito_di(intero) != sito_di(base) or NON_E_UN_VOLANTINO.search(intero):
             continue
 
-        if NON_E_UN_VOLANTINO.search(intero):
-            continue
+        lidl = VOLANTINO_LIDL.search(intero)
 
-        if intero not in candidati:
-            candidati.append(intero)
+        if lidl:
+            intero = (
+                "https://endpoints.leaflets.schwarz/v4/flyer"
+                f"?flyer_identifier={lidl.group(1)}&region_id=0&region_code=0"
+            )
 
-    # Chi dice "volantino" per primo: e' quasi sempre lui.
-    candidati.sort(key=lambda u: 0 if re.search(r"volantin", u, re.I) else 1)
+        if intero not in trovati:
+            trovati.append(intero)
 
-    return candidati
-
-
-# Quante pagine aprire in tutto per un'insegna. Il volantino sta a uno o due
-# passi dalla home; oltre si girerebbe per il sito di qualcun altro senza motivo.
-PAGINE_PER_INSEGNA = 8
-
-
-def cerca_il_pdf(cliente: httpx.Client, radice: str) -> tuple[list[str], list[str]]:
-    """Scende dalla home finche' non trova dei PDF. Torna (pdf, pagine viste).
-
-    Due passi, non di piu': la home porta alla pagina dei volantini, e quella
-    porta al volantino della settimana. Lidl fa esattamente cosi' -
-    `/c/volantino-lidl/...` elenca, e dentro ci sono i volantini veri.
-    """
-    da_vedere = [radice]
-    viste: list[str] = []
-    pdf: list[str] = []
-
-    while da_vedere and len(viste) < PAGINE_PER_INSEGNA:
-        pagina = da_vedere.pop(0)
-
-        if pagina in viste:
-            continue
-
-        viste.append(pagina)
-
-        try:
-            for indirizzo in pdf_nella_pagina(cliente, pagina):
-                if indirizzo not in pdf:
-                    pdf.append(indirizzo)
-        except httpx.HTTPError:
-            continue
-
-        # Tre PDF bastano per capire se c'e' quello giusto.
-        if len(pdf) >= 3:
-            break
-
-        try:
-            for figlio in link_ai_volantini(cliente, pagina):
-                if figlio not in viste and figlio not in da_vedere:
-                    da_vedere.append(figlio)
-        except httpx.HTTPError:
-            continue
-
-    return pdf, viste
-
-
-def pdf_nella_pagina(cliente: httpx.Client, pagina: str) -> list[str]:
-    """Tutti i link a PDF di una pagina, dal piu' promettente.
-
-    Non si guarda solo negli `href`: molte pagine costruiscono l'elenco in
-    JavaScript e l'indirizzo del PDF finisce dentro un blob JSON. Cercare il
-    pattern su tutto il testo li prende entrambi.
-    """
-    risposta = cliente.get(pagina, timeout=30)
-    risposta.raise_for_status()
-
-    grezzi = re.findall(r"""["'(]([^"'()\s]+?\.pdf[^"'()\s]*)["')]""", risposta.text, re.IGNORECASE)
-
-    visti: list[str] = []
-
-    for grezzo in grezzi:
-        intero = urljoin(str(risposta.url), grezzo.replace("&amp;", "&"))
-
-        if NON_E_UN_VOLANTINO.search(intero):
-            continue
-
-        if intero not in visti:
-            visti.append(intero)
-
-    # Chi ha "volantino" nell'indirizzo passa davanti: e' quasi sempre lui.
-    visti.sort(key=lambda u: 0 if re.search(r"volantin|flyer|offert", u, re.I) else 1)
-
-    return visti
-
-
-# Indirizzi che possono servire un volantino sfogliabile.
-SEMBRA_DATI = re.compile(r"(\.json|/api/|/graphql|leaflet|flyer|volantin|issuu|publitas)", re.I)
-
-
-def indizi(cliente: httpx.Client, pagina: str, quanti: int = 8) -> list[str]:
-    """Gli indirizzi che una pagina di volantino sfogliabile usa per i suoi dati.
-
-    Non serve all'app: serve a me, per capire dove va a prendere le offerte una
-    pagina che non offre il PDF. Costa una richiesta e si stampa solo quando il
-    PDF non c'e'.
-    """
-    risposta = cliente.get(pagina, timeout=30)
-    risposta.raise_for_status()
-
-    trovati: list[str] = []
-
-    for grezzo in re.findall(r"""["'(](https?://[^"'()\s]{10,200})["')]""", risposta.text):
-        if not SEMBRA_DATI.search(grezzo):
-            continue
-
-        pulito = grezzo.replace("&amp;", "&")
-
-        if pulito not in trovati:
-            trovati.append(pulito)
-
-        if len(trovati) >= quanti:
-            break
+    # Prima quello che e' gia' un volantino, poi chi dice "volantino".
+    trovati.sort(
+        key=lambda u: 0 if "leaflets.schwarz" in u or "flyer." in u else 1 if re.search("volantin", u, re.I) else 2
+    )
 
     return trovati
 
 
-def segna_tentativo(url_db: str, insegna: str) -> None:
-    """Scrive che ci abbiamo provato e non c'era niente da prendere.
+# --- La rete -----------------------------------------------------------------
 
-    Senza questa riga un'insegna che il PDF non ce l'ha verrebbe ribattuta a
-    ogni giro, per sempre: sette o otto pagine ogni mezz'ora a casa di
-    qualcuno che non ci ha fatto niente di male, e traffico pagato per nulla.
-    Il tentativo vale come un volantino vuoto, quindi si riprova domani.
+
+def solo_pubblici(richiesta: httpx.Request) -> None:
+    """Ferma le richieste che non vanno su internet, anche dopo un redirect.
+
+    Gli indirizzi escono da pagine di altri: uno che puntasse alla rete privata
+    di Railway farebbe leggere al worker cose che non deve leggere.
     """
-    with psycopg.connect(url_db, connect_timeout=15) as connessione:
-        with connessione.cursor() as cursore:
-            cursore.execute(
-                "insert into volantini (insegna, nome_file) values (%s, %s)",
-                (insegna, None),
+    sito = richiesta.url.host
+
+    if richiesta.url.scheme != "https":
+        raise httpx.UnsupportedProtocol(f"solo https: {richiesta.url}", request=richiesta)
+
+    try:
+        indirizzi = {i[4][0] for i in socket.getaddrinfo(sito, 443, type=socket.SOCK_STREAM)}
+    except OSError as errore:
+        raise httpx.ConnectError(f"{sito} non si trova", request=richiesta) from errore
+
+    if not all(ipaddress.ip_address(i).is_global for i in indirizzi):
+        raise httpx.ConnectError(f"{sito} non e' un indirizzo pubblico", request=richiesta)
+
+
+def scarica(cliente: httpx.Client, indirizzo: str, massimo: int = MASSIMO_BYTE) -> tuple[bytes, str, str]:
+    """Il contenuto, il tipo e l'indirizzo finale. Si ferma se pesa troppo."""
+    with cliente.stream("GET", indirizzo) as risposta:
+        risposta.raise_for_status()
+        pezzi = bytearray()
+
+        for pezzo in risposta.iter_bytes():
+            pezzi += pezzo
+
+            if len(pezzi) > massimo:
+                raise httpx.ReadError(f"{indirizzo} pesa piu' di {massimo // 1024 // 1024} MB")
+
+        tipo = risposta.headers.get("content-type", "").split(";")[0].strip().lower()
+
+        return bytes(pezzi), tipo, str(risposta.url)
+
+
+def cerca(cliente: httpx.Client, radice: str) -> Trovati:
+    """Parte dalla pagina dell'insegna e scende finche' trova volantini."""
+    esito = Trovati()
+    da_vedere = [radice]
+    chiavi: set[str] = set()
+
+    while da_vedere and len(esito.viste) < PAGINE_WEB and len(esito.volantini) < VALIDI_INSIEME * 2:
+        pagina = da_vedere.pop(0)
+        esito.viste.append(pagina)
+
+        try:
+            contenuto, tipo, finale = scarica(cliente, pagina)
+        except httpx.HTTPError as errore:
+            # La prima pagina e' quella che conta: se non si apre lo si dice.
+            if pagina == radice:
+                raise
+            print(f"volantini | {pagina} non aperta ({errore})", flush=True)
+            continue
+
+        if contenuto.startswith(b"%PDF"):
+            nuovi = [Volantino(chiave=finale.split("?")[0], pdf=finale)]
+        else:
+            testo = contenuto.decode("utf-8", "replace")
+            chiaro = in_chiaro(testo)
+            nuovi = (
+                (dentro_un_volantino(testo) if "json" in tipo else [])
+                or [Volantino(chiave=u.split("?")[0], pdf=u) for u in pdf_in(chiaro, finale)]
+                # Sulla home le immagini in fila sono prodotti, non pagine.
+                or (sfogliabili_in(chiaro, finale) if PARLA_DI_VOLANTINI.search(finale) else [])
             )
 
+            for figlio in link_in(chiaro, finale):
+                if figlio not in esito.viste and figlio not in da_vedere:
+                    da_vedere.append(figlio)
 
-def gia_fresco(connessione: psycopg.Connection, insegna: str) -> bool:
-    """Per quest'insegna c'e' gia' un volantino buono?
+        for volantino in nuovi:
+            if volantino.chiave not in chiavi:
+                chiavi.add(volantino.chiave)
+                esito.volantini.append(volantino)
 
-    Due tempi diversi apposta. Un volantino da cui abbiamo cavato offerte vale
-    per giorni: non si tocca. Uno arrivato vuoto - PDF tutto immagini, o il
-    lettore che non ce l'ha fatta - si riprova il giorno dopo: il problema
-    potrebbe essere nostro, e quando lo sistemo deve ripartire da solo senza
-    che nessuno vada a cancellare righe a mano.
+    return esito
 
-    Quello che non si fa mai e' riprovarlo ogni giro: sono decine di MB.
+
+# --- Le pagine ---------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Pagina:
+    nome: str
+    dati: bytes
+    tipo: str
+
+
+def a_pezzi(pdf: bytes) -> list[Pagina]:
+    """Un PDF spezzato in PDF piccoli, di `PAGINE_INSIEME` pagine l'uno."""
+    lettore = PdfReader(io.BytesIO(pdf))
+    quante = min(len(lettore.pages), PAGINE_MASSIME)
+    pezzi: list[Pagina] = []
+
+    def ritaglia(da: int, a: int) -> None:
+        scrittore = PdfWriter()
+        scrittore.append(lettore, pages=(da, a), import_outline=False)
+        uscita = io.BytesIO()
+        scrittore.write(uscita)
+        dati = uscita.getvalue()
+
+        if len(dati) <= MASSIMO_BLOCCO:
+            pezzi.append(Pagina(f"{da + 1}-{a}.pdf", dati, "application/pdf"))
+        elif a - da > 1:
+            meta = (da + a) // 2
+            ritaglia(da, meta)
+            ritaglia(meta, a)
+
+    for inizio in range(0, quante, PAGINE_INSIEME):
+        ritaglia(inizio, min(inizio + PAGINE_INSIEME, quante))
+
+    return pezzi
+
+
+def tipo_immagine(dati: bytes) -> str | None:
+    if dati.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if dati.startswith(b"\x89PNG"):
+        return "image/png"
+    if dati[:4] == b"RIFF" and dati[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+def blocchi(cliente: httpx.Client, volantino: Volantino) -> Iterator[list[Pagina]]:
+    """Le pagine a gruppi pronti da mandare."""
+    if volantino.pdf:
+        dati, _, _ = scarica(cliente, volantino.pdf)
+
+        if not dati.startswith(b"%PDF"):
+            raise ValueError("non e' un PDF")
+
+        for pezzo in a_pezzi(dati):
+            yield [pezzo]
+
+        return
+
+    gruppo: list[Pagina] = []
+
+    for indirizzo in volantino.immagini[:PAGINE_MASSIME]:
+        # Il modello non guarda immagini oltre i cinque mega.
+        dati, _, _ = scarica(cliente, indirizzo, 5 * 1024 * 1024)
+        tipo = tipo_immagine(dati)
+
+        if tipo is None:
+            continue
+
+        gruppo.append(Pagina(indirizzo.split("?")[0].rsplit("/", 1)[-1], dati, tipo))
+
+        if len(gruppo) == PAGINE_INSIEME:
+            yield gruppo
+            gruppo = []
+
+    if gruppo:
+        yield gruppo
+
+
+# --- Il database -------------------------------------------------------------
+
+
+def guardata_da_poco(connessione: psycopg.Connection, radice: str) -> bool:
+    riga = connessione.execute(
+        "select 1 from volantini where fonte = %s"
+        " and caricato_il > now() - make_interval(hours => %s) limit 1",
+        (radice, ORE_FRA_I_CONTROLLI),
+    ).fetchone()
+
+    return riga is not None
+
+
+def ancora_validi(connessione: psycopg.Connection, radice: str) -> int:
+    """Quanti volantini letti di quest'insegna valgono ancora."""
+    riga = connessione.execute(
+        "select count(*) from volantini v where v.fonte = %s"
+        " and coalesce(v.valido_al, (v.caricato_il + interval '10 days')::date)"
+        "     >= (now() at time zone 'Europe/Rome')::date"
+        " and exists (select 1 from offerte o where o.volantino_id = v.id)",
+        (radice,),
+    ).fetchone()
+
+    return int(riga[0]) if riga else 0
+
+
+def gia_visti(connessione: psycopg.Connection, radice: str) -> set[str]:
+    righe = connessione.execute(
+        "select chiave from volantini where fonte = %s and chiave is not null", (radice,)
+    ).fetchall()
+
+    return {r[0] for r in righe}
+
+
+def segna(connessione: psycopg.Connection, fonte: Fonte, ancora_online: list[str]) -> None:
+    """Scrive che ci siamo passati, cosi' si torna domani e non fra mezz'ora.
+
+    Il volantino ancora online si aggiorna; se non ce n'e' nessuno resta una
+    riga vuota, sempre la stessa: e' lei a dire all'app "ci ho provato".
     """
-    with connessione.cursor() as cursore:
-        cursore.execute(
-            "select 1 from volantini v"
-            " where v.insegna = %s"
-            "   and v.caricato_il > now() - make_interval("
-            "         days => case when exists (select 1 from offerte o where o.volantino_id = v.id)"
-            "                      then %s else 0 end,"
-            "         hours => case when exists (select 1 from offerte o where o.volantino_id = v.id)"
-            "                      then 0 else %s end)"
-            " limit 1",
-            (insegna, GIORNI_FRESCHEZZA, ORE_RIPROVA_VUOTO),
-        )
-        return cursore.fetchone() is not None
+    toccati = 0
 
-
-def manda_al_web(
-    cliente: httpx.Client, base: str, segreto: str, fonte: FonteVolantino, nome: str, pdf: bytes
-) -> str:
-    """Passa il PDF al web, che sa leggerlo. Torna una riga da mettere nei log."""
-    risposta = cliente.post(
-        f"{base.rstrip('/')}/api/interno/volantino",
-        headers={"x-segreto-interno": segreto},
-        files={"volantino": (nome, pdf, "application/pdf")},
-        data={
-            "insegna": fonte.insegna,
-            "puntoVendita": fonte.punto_vendita or "",
-            "nomeFile": nome,
-        },
-        timeout=180,
-    )
-
-    if risposta.status_code == 200:
-        esito = risposta.json()
-        return (
-            f"{fonte.insegna}: {esito.get('quante', 0)} offerte,"
-            f" {esito.get('certe', 0)} agganciate con certezza"
+    if ancora_online:
+        toccati = connessione.execute(
+            "update volantini set caricato_il = now() where fonte = %s and chiave = any(%s)",
+            (fonte.radice, ancora_online),
+        ).rowcount
+    if toccati == 0:
+        toccati = connessione.execute(
+            "update volantini set caricato_il = now() where fonte = %s and chiave is null",
+            (fonte.radice,),
+        ).rowcount
+    if toccati == 0:
+        connessione.execute(
+            "insert into volantini (insegna, punto_vendita, fonte) values (%s, %s, %s)",
+            (fonte.insegna, fonte.punto_vendita, fonte.radice),
         )
 
-    if risposta.status_code == 422:
-        return f"{fonte.insegna}: PDF scaricato ma nessuna offerta leggibile dentro"
 
-    return f"{fonte.insegna}: il web ha risposto {risposta.status_code}"
+# --- Il web ------------------------------------------------------------------
+
+
+class Web:
+    """Le due rotte interne: quali volantini servono, e "ecco le pagine"."""
+
+    def __init__(self, base: str, segreto: str) -> None:
+        self.base = base.rstrip("/")
+        self.cliente = httpx.Client(headers={"x-segreto-interno": segreto}, timeout=60)
+
+    def cosa_serve(self) -> tuple[bool, list[Fonte]]:
+        risposta = self.cliente.get(f"{self.base}/api/interno/supermercati")
+        risposta.raise_for_status()
+        dati = risposta.json()
+
+        return bool(dati["lettura"]), [
+            Fonte(f["insegna"], f["radice"], f.get("puntoVendita")) for f in dati["fonti"]
+        ]
+
+    def manda(self, fonte: Fonte, volantino: Volantino, campo: str, pagine: list[Pagina]) -> int:
+        """Torna quante offerte ne sono uscite. Leggerle dura minuti."""
+        risposta = self.cliente.post(
+            f"{self.base}/api/interno/volantino",
+            files=[(campo, (p.nome, p.dati, p.tipo)) for p in pagine],
+            data={
+                "insegna": fonte.insegna,
+                "puntoVendita": fonte.punto_vendita or "",
+                "nomeFile": volantino.chiave.rsplit("/", 1)[-1][:120],
+                "fonte": fonte.radice,
+                "chiave": volantino.chiave,
+            },
+            timeout=25 * 60,
+        )
+
+        # 422: arrivato, ma dentro non c'era niente di leggibile.
+        if risposta.status_code != 422:
+            risposta.raise_for_status()
+
+        return int(risposta.json().get("quante", 0))
+
+
+def leggi(cliente: httpx.Client, web: Web, fonte: Fonte, volantino: Volantino, lettura: bool) -> str:
+    """Un volantino intero. Torna la riga per i log."""
+    if not lettura:
+        if volantino.pdf is None:
+            return "sono immagini, e senza la chiave non le leggo"
+
+        dati, _, _ = scarica(cliente, volantino.pdf, 38 * 1024 * 1024)
+
+        if not dati.startswith(b"%PDF"):
+            return f"{volantino.pdf} non e' un PDF"
+
+        quante = web.manda(fonte, volantino, "volantino", [Pagina("volantino.pdf", dati, "application/pdf")])
+
+        return f"{quante} offerte dal testo del PDF"
+
+    offerte = mandati = falliti = 0
+
+    for gruppo in blocchi(cliente, volantino):
+        try:
+            offerte += web.manda(fonte, volantino, "pagina", gruppo)
+            mandati += 1
+        except httpx.HTTPError as errore:
+            falliti += 1
+            print(f"volantini | {fonte.insegna}: {gruppo[0].nome} non letta ({errore})", flush=True)
+
+            # Due di fila dall'inizio: il problema non e' la pagina.
+            if falliti >= 2 and falliti > mandati:
+                break
+
+    return f"{offerte} offerte da {mandati} blocchi di pagine" + (f", {falliti} non letti" if falliti else "")
 
 
 def raccogli_volantini(url_db: str) -> list[str]:
-    """Un giro su tutte le insegne. Torna le righe da stampare nei log."""
+    """Un giro sulle insegne scelte. Torna le righe da stampare nei log."""
     base = os.environ.get("URL_WEB_INTERNO")
     segreto = os.environ.get("SEGRETO_INTERNO")
 
     if not base or not segreto:
-        return ["volantini saltati: manca la configurazione"]
+        return ["saltati: manca la configurazione"]
 
-    da_guardare: list[FonteVolantino] = []
-
-    with psycopg.connect(url_db, connect_timeout=15) as connessione:
-        for fonte in fonti():
-            if not gia_fresco(connessione, fonte.insegna):
-                da_guardare.append(fonte)
-
-    if not da_guardare:
-        return []
-
+    web = Web(base, segreto)
+    lettura, fonti = web.cosa_serve()
     righe: list[str] = []
 
-    with httpx.Client(headers={"user-agent": AGENTE}, follow_redirects=True) as cliente:
-        for fonte in da_guardare:
+    with (
+        httpx.Client(
+            headers={"user-agent": AGENTE, "accept-language": "it-IT,it;q=0.9"},
+            follow_redirects=True,
+            timeout=60,
+            event_hooks={"request": [solo_pubblici]},
+        ) as cliente,
+        # Ogni riga si scrive subito: leggere un volantino dura, e una
+        # transazione aperta per dieci minuti non serve a nessuno.
+        psycopg.connect(url_db, connect_timeout=15, autocommit=True) as connessione,
+    ):
+        for fonte in fonti:
+            if guardata_da_poco(connessione, fonte.radice):
+                continue
+
+            online: list[str] = []
+
             try:
-                indirizzi, viste = cerca_il_pdf(cliente, fonte.radice)
-            except httpx.HTTPError as errore:
-                righe.append(f"{fonte.insegna}: {fonte.radice} non raggiunta ({errore})")
-                continue
+                trovati = cerca(cliente, fonte.radice)
+                online = [v.chiave for v in trovati.volantini]
+                visti = gia_visti(connessione, fonte.radice)
+                posti = VALIDI_INSIEME - ancora_validi(connessione, fonte.radice)
+                nuovi = [v for v in trovati.volantini if v.chiave not in visti][: max(0, posti)]
 
-            righe.append(f"{fonte.insegna}: aperte {len(viste)} pagine, trovati {len(indirizzi)} PDF")
+                righe.append(
+                    f"{fonte.insegna}: aperte {len(trovati.viste)} pagine,"
+                    f" {len(trovati.volantini)} volantini, {len(nuovi)} da leggere"
+                )
 
-            if not indirizzi:
-                righe.append(f"{fonte.insegna}: nessun PDF, il volantino si sfoglia e basta.")
-                segna_tentativo(url_db, fonte.insegna)
+                if not trovati.volantini:
+                    righe.extend(f"{fonte.insegna}: vista {v}" for v in trovati.viste)
 
-                # Se il PDF non c'e', il volantino sfogliabile i dati li prende
-                # da qualche parte. Qui si stampa da dove: e' l'unico modo che
-                # ho per capire come arrivarci, visto che quei siti da dove
-                # lavoro io non si aprono.
-                for pagina in viste[:2]:
-                    try:
-                        righe.extend(f"{fonte.insegna}: indizio {u}" for u in indizi(cliente, pagina))
-                    except httpx.HTTPError:
-                        pass
+                for volantino in nuovi:
+                    righe.append(f"{fonte.insegna}: {volantino.chiave}")
+                    righe.append(f"{fonte.insegna}: {leggi(cliente, web, fonte, volantino, lettura)}")
+            except Exception as errore:  # un'insegna rotta non ferma le altre
+                righe.append(f"{fonte.insegna}: {type(errore).__name__}: {errore}")
 
-                continue
-
-            preso = False
-
-            for indirizzo in indirizzi[:3]:
-                try:
-                    scaricato = cliente.get(indirizzo, timeout=120)
-                    scaricato.raise_for_status()
-                except httpx.HTTPError as errore:
-                    righe.append(f"{fonte.insegna}: {indirizzo} non scaricato ({errore})")
-                    continue
-
-                contenuto = scaricato.content
-
-                if not contenuto.startswith(b"%PDF"):
-                    righe.append(f"{fonte.insegna}: {indirizzo} non e' un PDF")
-                    continue
-
-                if len(contenuto) > MASSIMO_BYTE:
-                    righe.append(
-                        f"{fonte.insegna}: {indirizzo} pesa {len(contenuto) // 1024 // 1024} MB, troppo"
-                    )
-                    continue
-
-                nome = os.path.basename(urlparse(indirizzo).path) or "volantino.pdf"
-                righe.append(manda_al_web(cliente, base, segreto, fonte, nome, contenuto))
-                preso = True
-                break
-
-            if not preso:
-                righe.append(f"{fonte.insegna}: nessuno dei PDF trovati era buono")
-                segna_tentativo(url_db, fonte.insegna)
+            segna(connessione, fonte, online)
 
     return righe

@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import type { EsitoFoto } from '@/lib/foto/leggi'
 import type { TipoFoto } from '@/lib/foto/modello'
 
+import { Icona, type NomeIcona } from '../../componenti/icone'
 import { leggiUnaFoto } from '../azioni'
 
 /** Il lato lungo oltre cui i dettagli non servono piu' a leggere. */
@@ -33,12 +34,14 @@ async function rimpicciolisci(file: File): Promise<Blob> {
 
 export function Scatta({
   tipo,
+  icona = 'foto',
   children,
   className,
   letta,
 }: {
   tipo: TipoFoto
-  children: React.ReactNode
+  icona?: NomeIcona
+  children: string
   className: string
   letta: (esito: EsitoFoto) => void
 }) {
@@ -74,16 +77,22 @@ export function Scatta({
         // in galleria, quindi li' si lascia scegliere.
         {...(tipo === 'scadenza' ? { capture: 'environment' as const } : {})}
         className="sr-only"
-        aria-label={typeof children === 'string' ? children : tipo}
+        aria-label={children}
         onChange={(e) => void scelta(e.target.files?.[0])}
       />
       <button
         type="button"
         disabled={leggo}
         onClick={() => campo.current?.click()}
-        className={`${className} disabled:opacity-60`}
+        aria-busy={leggo}
+        className={className}
       >
-        {leggo ? 'Leggo la foto…' : children}
+        {leggo ? (
+          <span className="foglia size-5 animate-spin bg-current" aria-hidden="true" />
+        ) : (
+          <Icona nome={icona} className={tipo === 'scadenza' ? 'size-5' : 'size-9'} />
+        )}
+        {leggo ? 'Leggo…' : children}
       </button>
     </>
   )

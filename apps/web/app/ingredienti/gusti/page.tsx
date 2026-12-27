@@ -6,13 +6,14 @@ import { alimenti as tabellaAlimenti, db } from '@prontooo/db'
 import { diStagione, meseCorrente } from '@prontooo/db/alimenti'
 
 import { utenteConProfilo } from '@/lib/accesso/sessione'
-import { PASSI_TOTALI } from '@/lib/benvenuto/passi'
 import { CATEGORIE } from '@/lib/lista/gusti'
 import { ammessi } from '@/lib/nutrizione/esclusioni'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 import { NOME_FASCIA, eFascia } from '@/lib/ricette/fasce'
 
-import { Navigazione } from '../../componenti/navigazione'
+import { iconaDi } from '../../componenti/icone'
+import { Invia } from '../../componenti/invia'
+import { Avviso, Cassetto, Pagina, Testata } from '../../componenti/ui'
 import { salvaGusti } from '../azioni'
 
 export const dynamic = 'force-dynamic'
@@ -86,135 +87,95 @@ export default async function Gusti({
 
   const gia = new Set(profilo?.alimentiScelti ?? [])
   const mese = meseCorrente()
-  const nomeMese = new Intl.DateTimeFormat('it-IT', { month: 'long' }).format(
-    new Date(2026, mese - 1, 1),
-  )
 
   return (
-    <div className="min-h-dvh bg-fondo">
-      {benvenuto ? (
-        <header className="border-b border-bordo bg-bianco/90 px-4 py-4 backdrop-blur sm:px-6">
-          <div className="mx-auto flex max-w-3xl items-center justify-between gap-4">
-            <span className="font-marchio text-2xl leading-none text-inchiostro">èProntooo</span>
-            <span className="cifre text-sm text-fumo">
-              {PASSI_TOTALI} di {PASSI_TOTALI}
-            </span>
-          </div>
-          <div className="mx-auto mt-3 flex max-w-3xl gap-1">
-            {Array.from({ length: PASSI_TOTALI }, (_, i) => (
-              <span key={i} className="h-1 flex-1 rounded-full bg-basilico" />
-            ))}
-          </div>
-        </header>
-      ) : null}
-
-      <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
-        {benvenuto ? null : (
-          <Link href="/ingredienti" className="text-sm font-semibold text-fumo hover:text-basilico">
-            Torna agli ingredienti
-          </Link>
-        )}
-
-        <h1 className="font-marchio mt-3 text-3xl text-inchiostro sm:text-4xl">
-          Cosa ti piace mangiare
-        </h1>
-        <p className="mt-2 max-w-2xl text-base text-fumo">
-          Spunta quello che mangi volentieri, categoria per categoria. Da qui costruisco i pasti e
-          cerco le ricette: quello che non spunti non compare, mai. Sotto ogni alimento c&rsquo;è
-          scritto in quali pasti può finire — la fettina non arriverà a colazione.
-        </p>
-        <p className="mt-2 max-w-2xl text-sm text-fumo">
-          Spunta pure tutto quello che ti piace, anche quello che adesso non si trova: la frutta e
-          la verdura seguono l&rsquo;anno, e ognuna torna nel suo mese. Quello che a{' '}
-          {nomeMese} è fuori stagione è segnato qui sotto, e in questo periodo non finisce nei
-          pasti.
-        </p>
-
+    <Pagina attiva="profilo">
+      <Testata
+        titolo="Cosa ti piace mangiare"
+        torna={{ href: '/ingredienti', nome: 'La tua lista' }}
+        sotto="Tocca quello che mangi volentieri: con questi costruisco i pasti, e quello che non tocchi non compare."
+      />
+      <Avviso tono="chiaro" icona="calendario" className="mt-5 bg-bianco shadow-appoggio">
+        Scegli anche quello che adesso non si trova: frutta e verdura seguono l&rsquo;anno, e ognuna
+        torna nel suo mese.
         {nascosti > 0 ? (
-          <p className="rounded-controllo mt-4 bg-fondo px-4 py-3 text-sm text-fumo">
-            {nascosti} alimenti non compaiono perché li hai tolti nel profilo.{' '}
-            <Link href="/profilo" className="font-semibold text-basilico-scuro underline underline-offset-4">
-              Cambia cosa togliere
+          <>
+            {' '}
+            {nascosti} alimenti non li vedi perché li hai tolti:{' '}
+            <Link
+              href="/profilo?apri=togliere#togliere"
+              className="font-bold text-basilico-scuro underline underline-offset-4"
+            >
+              cambia cosa togliere
             </Link>
             .
-          </p>
+          </>
         ) : null}
+      </Avviso>
 
-        {errore ? (
-          <p className="rounded-controllo mt-5 bg-pomodoro-tenue px-4 py-3 text-sm text-pomodoro">
-            {errore}
-          </p>
-        ) : null}
+      {errore ? (
+        <Avviso tono="rosso" className="mt-4">
+          {errore}
+        </Avviso>
+      ) : null}
 
-        <form action={salvaGusti}>
-          {benvenuto ? <input type="hidden" name="poi" value="oggi" /> : null}
+      <form action={salvaGusti}>
+        {benvenuto ? <input type="hidden" name="poi" value="oggi" /> : null}
 
-          <div className="mt-6 flex flex-col gap-5">
-            {CATEGORIE.map((categoria) => {
-              const suoi = vocabolario.filter((a) => a.gruppo === categoria.gruppo)
+        {CATEGORIE.map((categoria) => {
+          const suoi = vocabolario.filter((a) => a.gruppo === categoria.gruppo)
 
-              if (suoi.length === 0) return null
+          if (suoi.length === 0) return null
 
-              const spuntati = suoi.filter((a) => gia.has(a.id)).length
+          const spuntati = suoi.filter((a) => gia.has(a.id)).length
 
-              return (
-                <section key={categoria.gruppo} className="scheda p-5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h2 className="font-marchio text-xl text-inchiostro">{categoria.nome}</h2>
-                    <span className="cifre text-sm text-fumo">
-                      {spuntati > 0 ? `${spuntati} su ${suoi.length}` : `${suoi.length} da spuntare`}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-fumo">{categoria.spiega}</p>
+          return (
+            <Cassetto
+              key={categoria.gruppo}
+              titolo={categoria.nome}
+              icona={iconaDi(categoria.gruppo)}
+              sotto={spuntati > 0 ? `${spuntati} scelti su ${suoi.length}` : categoria.spiega}
+            >
+              <div className="grid gap-2 sm:grid-cols-2">
+                {suoi.map((a) => {
+                  const fuori = a.mesiStagione.length > 0 && !diStagione(a.mesiStagione, mese)
 
-                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                    {suoi.map((a) => (
-                      <label
-                        key={a.id}
-                        className="rounded-controllo flex cursor-pointer items-start gap-3 bg-fondo px-3 py-2 hover:bg-basilico-tenue"
-                      >
-                        <input
-                          type="checkbox"
-                          name="alimento"
-                          value={a.id}
-                          defaultChecked={gia.has(a.id)}
-                          className="mt-1 size-4 shrink-0 accent-basilico"
-                        />
-                        <span className="min-w-0">
-                          <span className="block text-sm text-inchiostro">{a.nome}</span>
-                          <span className="cifre block text-xs text-fumo">
-                            {a.quantita} {a.unita} · {doveFinisce(a.fasce)}
-                          </span>
-                          {a.occasionale ? (
-                            <span className="mt-1 block text-xs font-semibold text-fumo">
-                              ogni tanto · lo registri sempre, nel piano esce di rado
-                            </span>
-                          ) : null}
-                          {a.mesiStagione.length > 0 && !diStagione(a.mesiStagione, mese) ? (
-                            <span className="mt-1 block text-xs font-semibold text-pomodoro">
-                              fuori stagione a {nomeMese} · torna a {primoMese(a.mesiStagione)}
-                            </span>
-                          ) : null}
+                  return (
+                    <label key={a.id} className="scelta">
+                      <span className="min-w-0 flex-1">
+                        <span className="block leading-snug font-bold">{a.nome}</span>
+                        <span className="cifre mt-0.5 block text-sm leading-snug text-fumo">
+                          {a.quantita} {a.unita} · {doveFinisce(a.fasce)}
+                          {a.occasionale ? ' · ogni tanto' : ''}
                         </span>
-                      </label>
-                    ))}
-                  </div>
-                </section>
-              )
-            })}
-          </div>
+                        {fuori ? (
+                          <span className="pillola mt-1.5 bg-limone-tenue">Torna a {primoMese(a.mesiStagione)}</span>
+                        ) : null}
+                      </span>
+                      <input
+                        type="checkbox"
+                        name="alimento"
+                        value={a.id}
+                        defaultChecked={gia.has(a.id)}
+                        className="spunta"
+                      />
+                    </label>
+                  )
+                })}
+              </div>
+            </Cassetto>
+          )
+        })}
 
-          <div className="sticky bottom-0 mt-6 border-t border-bordo bg-fondo/95 py-4 backdrop-blur">
-            <button type="submit" className="bottone w-full hover:bg-basilico-scuro">
-              {benvenuto ? 'Fatto, costruisci la mia giornata' : 'Salva e costruisci i pasti'}
-            </button>
-            <p className="mt-2 text-center text-xs text-fumo">
-              Sostituisce la lista attiva. Le quantità sono le porzioni tipiche e le correggi dopo.
-            </p>
-          </div>
-        </form>
-      </main>
-      <Navigazione />
-    </div>
+        <div className="sticky bottom-[calc(6.25rem+env(safe-area-inset-bottom))] z-10 mt-5">
+          <Invia attesa="Costruisco i pasti…" className="bottone w-full shadow-sollevata">
+            Salva e costruisci i pasti
+          </Invia>
+        </div>
+        <p className="mt-4 text-center text-sm text-fumo">
+          Sostituisce la lista che usi adesso. I grammi li correggi dopo.
+        </p>
+      </form>
+    </Pagina>
   )
 }

@@ -306,6 +306,8 @@ export type NuovoRicettaIngrediente = typeof ricettaIngredienti.$inferInsert
  * un utente ha un profilo e un profilo ha un utente, e tenere due numeri
  * diversi per la stessa cosa e' solo un modo per farli divergere.
  */
+export type Supermercato = { insegna: string; negozio: string | null; url: string | null }
+
 export const profilo = pgTable('profilo', {
   id: integer('id').primaryKey(),
   utenteId: integer('utente_id').references(() => utenti.id, { onDelete: 'cascade' }),
@@ -355,6 +357,10 @@ export const profilo = pgTable('profilo', {
   persone: integer('persone').notNull().default(1),
   // Quanto vuoi spendere a settimana. Nullo = nessun tetto.
   tettoSpesa: numeric('tetto_spesa', { precision: 8, scale: 2 }),
+  // Dove fai la spesa. `url` e' la pagina del volantino del **tuo** negozio, e
+  // serve solo per le insegne che cambiano prezzi da un negozio all'altro.
+  // Vuoto = non hai scelto, e allora valgono tutti i volantini che ci sono.
+  supermercati: jsonb('supermercati').$type<Supermercato[]>().notNull().default([]),
   aggiornatoIl: timestamp('aggiornato_il', { withTimezone: true }).notNull().defaultNow(),
 })
 
@@ -642,9 +648,19 @@ export const volantini = pgTable(
     validoDal: date('valido_dal'),
     validoAl: date('valido_al'),
     nomeFile: text('nome_file'),
+    // Da quale pagina arriva: due Conad diversi sono due volantini diversi.
+    // Nullo per quelli caricati a mano.
+    fonte: text('fonte'),
+    // Che volantino e': l'indirizzo del PDF o della prima pagina. Serve a non
+    // pagare due volte la lettura dello stesso.
+    chiave: text('chiave'),
+    // L'ultima volta che l'abbiamo visto pubblicato.
     caricatoIl: timestamp('caricato_il', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('volantini_validita_idx').on(t.validoAl)],
+  (t) => [
+    index('volantini_validita_idx').on(t.validoAl),
+    index('volantini_fonte_idx').on(t.fonte, t.chiave),
+  ],
 )
 
 export type Volantino = typeof volantini.$inferSelect
@@ -669,6 +685,8 @@ export const offerte = pgTable(
     // "500 g", "1 l", "conf. 2 x 125 g": come sta scritto sul volantino.
     formato: text('formato'),
     prezzo: numeric('prezzo', { precision: 8, scale: 2 }).notNull(),
+    // Quanto costava prima, se il volantino lo scrive.
+    prezzoPieno: numeric('prezzo_pieno', { precision: 8, scale: 2 }),
     // Al kg o al litro, che e' l'unico modo per confrontare due offerte.
     prezzoUnitario: numeric('prezzo_unitario', { precision: 8, scale: 2 }),
     unitaPrezzo: text('unita_prezzo'),

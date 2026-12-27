@@ -41,7 +41,10 @@ export async function prezziPer(
 ): Promise<Map<number, PrezzoAlChilo>> {
   if (ids.length === 0) return new Map()
 
-  const [offerte, pagati] = await Promise.all([offertePerAlimenti(ids), prezziPagati(utenteId)])
+  const [offerte, pagati] = await Promise.all([
+    offertePerAlimenti(utenteId, ids),
+    prezziPagati(utenteId),
+  ])
   const per = new Map<number, PrezzoAlChilo>()
 
   for (const id of ids) {

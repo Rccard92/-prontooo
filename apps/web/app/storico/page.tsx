@@ -9,7 +9,20 @@ import { NOME_FASCIA, eFascia } from '@/lib/ricette/fasce'
 import { NOME_TIPO_GIORNO, type TipoGiorno } from '@/lib/giornata/modello'
 
 import { Promemoria } from '../componenti/promemoria'
-import { Navigazione } from '../componenti/navigazione'
+import { Icona } from '../componenti/icone'
+import {
+  Avviso,
+  Barra,
+  Bollo,
+  Nervature,
+  Pagina,
+  Riquadro,
+  Testata,
+  Titolino,
+  Voce,
+  Vuoto,
+  luceDi,
+} from '../componenti/ui'
 
 import { segnaPeso, togliPeso } from './azioni'
 
@@ -29,10 +42,10 @@ function etichetta(data: string): string {
 }
 
 const stileStato: Record<string, string> = {
-  mangiato: 'bg-basilico-tenue text-basilico-scuro',
-  saltato: 'bg-pomodoro-tenue text-pomodoro',
-  fuori_piano: 'bg-limone-tenue text-inchiostro',
-  previsto: 'bg-fondo text-fumo',
+  mangiato: 'bg-basilico text-bianco',
+  saltato: 'bg-pomodoro text-bianco',
+  fuori_piano: 'bg-limone text-inchiostro',
+  previsto: 'bg-bordo text-fumo',
 }
 
 const nomeStato: Record<string, string> = {
@@ -66,179 +79,237 @@ export default async function Storico() {
   const scarto = ultimo && precedente ? Number(ultimo.kg) - Number(precedente.kg) : null
 
   return (
-    <div className="min-h-dvh bg-fondo">
-      <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-10">
-        <h1 className="font-marchio text-3xl text-inchiostro sm:text-4xl">Storico</h1>
-        <p className="mt-1 max-w-xl text-fumo">
-          Cosa hai fatto davvero negli ultimi trenta giorni, non cosa avevi in programma.
-        </p>
+    <Pagina attiva="profilo">
+      <Testata
+        titolo="Storico"
+        torna={{ href: '/profilo', nome: 'Profilo' }}
+        sotto="Cosa hai mangiato davvero negli ultimi trenta giorni."
+      />
 
-        <Promemoria chiavePubblica={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ''} />
-
-        <Link href="/resoconto" className="bottone-chiaro mt-4 inline-block hover:bg-basilico hover:text-bianco">
-          Il resoconto per la visita
-        </Link>
-
-        {!dati || dati.giorniSeguiti === 0 ? (
-          <div className="scheda mt-6 px-6 py-12 text-center">
-            <h2 className="font-marchio text-2xl text-inchiostro">Ancora niente da mostrare</h2>
-            <p className="mx-auto mt-2 max-w-md text-fumo">
-              Lo storico si riempie da solo man mano che spunti i pasti. Bastano pochi giorni
-              perché cominci a dire qualcosa.
-            </p>
-          </div>
-        ) : (
-          <>
-            <section className="scheda mt-6 p-5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="font-marchio text-xl text-inchiostro">Come è andata</h2>
-                <span className="cifre text-sm text-fumo">
-                  {dati.giorniSeguiti} giorni registrati
+      {!dati || dati.giorniSeguiti === 0 ? (
+        <Vuoto
+          icona="grafico"
+          titolo="Ancora niente da mostrare"
+          testo="Si riempie da solo quando segni i pasti. Bastano pochi giorni perché dica qualcosa."
+          className="mt-5"
+        >
+          <Link href="/" className="bottone bottone-lime">
+            Segna i pasti di oggi
+          </Link>
+        </Vuoto>
+      ) : (
+        <>
+          <section className="bosco relative mt-5 overflow-hidden rounded-[2rem] p-5 shadow-sollevata">
+            <Nervature className="-top-14 -right-20 size-60 text-bianco/8" />
+            <div className="relative flex items-end justify-between gap-4">
+              <p>
+                <span className="cifre font-marchio text-[3.25rem] leading-none font-extrabold tracking-[-0.05em] text-lime">
+                  {dati.aderenza}%
                 </span>
-              </div>
+                <span className="mt-1 block font-semibold text-bianco/85">dei pasti seguiti</span>
+              </p>
+              <p className="text-right">
+                <span className="cifre block font-marchio text-2xl leading-tight font-bold tracking-[-0.03em]">
+                  {dati.mediaKcal}
+                </span>
+                <span className="block text-sm text-bianco/80">kcal al giorno</span>
+              </p>
+            </div>
+            <Barra quota={dati.aderenza} className="relative mt-4 h-3 bg-bianco/18" />
+            <p className="cifre relative mt-3 text-sm text-bianco/75">
+              Su {dati.giorniSeguiti} {dati.giorniSeguiti === 1 ? 'giorno registrato' : 'giorni registrati'}
+            </p>
+          </section>
 
-              <div className="mt-4 grid grid-cols-2 gap-3">
-                <div className="rounded-controllo bg-fondo px-4 py-3">
-                  <p className="cifre text-2xl font-bold text-inchiostro">{dati.aderenza}%</p>
-                  <p className="text-sm text-fumo">pasti seguiti</p>
-                </div>
-                <div className="rounded-controllo bg-fondo px-4 py-3">
-                  <p className="cifre text-2xl font-bold text-inchiostro">{dati.mediaKcal}</p>
-                  <p className="text-sm text-fumo">kcal al giorno, in media</p>
-                </div>
-              </div>
+          <Riquadro titolo="Pasto per pasto" icona="oggi" className="mt-4">
+            <ul className="grid gap-4">
+              {dati.perFascia.map((r) => (
+                <li key={r.fascia} className="flex items-center gap-3.5">
+                  <Bollo icona={eFascia(r.fascia) ? r.fascia : 'oggi'} luce={luceDi(r.fascia)} />
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-baseline justify-between gap-2">
+                      <span className="font-bold">{eFascia(r.fascia) ? NOME_FASCIA[r.fascia] : r.fascia}</span>
+                      <span className="cifre font-bold">{r.aderenza}%</span>
+                    </p>
+                    <Barra quota={r.aderenza} className="mt-1.5 h-2" />
+                    {r.saltati + r.fuori > 0 ? (
+                      <p className="cifre mt-1 text-sm text-fumo">
+                        {[
+                          r.saltati > 0 ? `${r.saltati} ${r.saltati === 1 ? 'saltato' : 'saltati'}` : null,
+                          r.fuori > 0 ? `${r.fuori} fuori dal piano` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(', ')}
+                      </p>
+                    ) : null}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {dati.puntoDebole ? (
+              <Avviso className="mt-5">
+                Dove caschi più spesso:{' '}
+                <strong>{eFascia(dati.puntoDebole) ? NOME_FASCIA[dati.puntoDebole] : dati.puntoDebole}</strong>.
+                Se succede sempre, lì è sbagliato il piano, non tu.
+              </Avviso>
+            ) : null}
+          </Riquadro>
+        </>
+      )}
 
-              <ul className="mt-4 flex flex-col gap-1.5">
-                {dati.perFascia.map((r) => (
-                  <li
-                    key={r.fascia}
-                    className="rounded-controllo flex flex-wrap items-center gap-3 bg-fondo px-3 py-2"
-                  >
-                    <span className="min-w-24 text-inchiostro">
-                      {eFascia(r.fascia) ? NOME_FASCIA[r.fascia] : r.fascia}
-                    </span>
-                    <span className="h-2 flex-1 overflow-hidden rounded-full bg-bianco">
-                      <span
-                        className="block h-full rounded-full bg-basilico"
-                        style={{ width: `${r.aderenza}%` }}
-                      />
-                    </span>
-                    <span className="cifre shrink-0 text-sm text-fumo">
-                      {r.aderenza}% · {r.saltati} saltati · {r.fuori} fuori
-                    </span>
-                  </li>
-                ))}
-              </ul>
+      <Riquadro titolo="Il peso" icona="peso" className="mt-4">
+        {ultimo ? (
+          <p className="cifre mb-4 flex items-baseline gap-2.5">
+            <span className="font-marchio text-[2.25rem] leading-none font-extrabold tracking-[-0.04em]">
+              {kg(ultimo.kg)}
+            </span>
+            {scarto !== null && Math.abs(scarto) >= 0.1 ? (
+              <span className="pillola bg-basilico-tenue text-basilico-scuro">
+                {scarto > 0 ? '+' : ''}
+                {scarto.toFixed(1).replace('.', ',')} dall&rsquo;ultima volta
+              </span>
+            ) : null}
+          </p>
+        ) : null}
 
-              {dati.puntoDebole ? (
-                <p className="rounded-controllo mt-4 bg-limone-tenue px-4 py-3 text-sm text-inchiostro">
-                  Dove caschi più spesso:{' '}
-                  <span className="font-semibold">
-                    {eFascia(dati.puntoDebole) ? NOME_FASCIA[dati.puntoDebole] : dati.puntoDebole}
-                  </span>
-                  . Non è una colpa, è un&rsquo;informazione: se succede sempre, il piano lì è
-                  sbagliato.
-                </p>
-              ) : null}
-            </section>
+        {misure.length > 1 ? <Andamento misure={misure} /> : null}
 
-            <section className="scheda mt-5 p-5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="font-marchio text-xl text-inchiostro">Il peso</h2>
-                {ultimo ? (
-                  <span className="cifre text-sm text-fumo">
-                    {Number(ultimo.kg).toFixed(1)} kg
-                    {scarto !== null && Math.abs(scarto) >= 0.1
-                      ? ` · ${scarto > 0 ? '+' : ''}${scarto.toFixed(1)} dal precedente`
-                      : ''}
-                  </span>
-                ) : null}
-              </div>
+        <form action={segnaPeso} className="grid grid-cols-2 gap-3">
+          <label>
+            <span className="nome-campo">Quanto pesi, in kg</span>
+            <input type="text" name="kg" inputMode="decimal" placeholder="78,4" required className="campo cifre" />
+          </label>
+          <label>
+            <span className="nome-campo">Quando</span>
+            <input type="date" name="data" defaultValue={oggi} className="campo cifre" />
+          </label>
+          <button type="submit" className="bottone col-span-2">
+            Segna il peso
+          </button>
+        </form>
 
-              <form action={segnaPeso} className="mt-3 flex flex-wrap items-end gap-2">
-                <label className="flex flex-col gap-1">
-                  <span className="text-sm font-semibold text-inchiostro">Quanto pesi</span>
-                  <input
-                    type="text"
-                    name="kg"
-                    inputMode="decimal"
-                    placeholder="78,4"
-                    required
-                    className="cifre w-28 rounded-controllo border border-bordo bg-bianco px-3 py-2 text-inchiostro outline-none focus:border-basilico"
-                  />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-sm font-semibold text-inchiostro">Quando</span>
-                  <input
-                    type="date"
-                    name="data"
-                    defaultValue={oggi}
-                    className="cifre rounded-controllo border border-bordo bg-bianco px-3 py-2 text-inchiostro outline-none focus:border-basilico"
-                  />
-                </label>
-                <button type="submit" className="bottone hover:bg-basilico-scuro">
-                  Segna
-                </button>
-              </form>
-
-              {misure.length > 0 ? (
-                <ul className="mt-4 flex flex-wrap gap-2">
-                  {misure.map((m) => (
-                    <li key={m.id}>
-                      <form action={togliPeso}>
-                        <input type="hidden" name="peso" value={m.id} />
-                        <button
-                          type="submit"
-                          className="pillola cifre bg-fondo text-fumo hover:bg-pomodoro-tenue hover:text-pomodoro"
-                          title="Togli"
-                        >
-                          {etichetta(m.data)} · {Number(m.kg).toFixed(1)} kg
-                        </button>
-                      </form>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-3 text-sm text-fumo">
-                  Il peso serve solo se lo vuoi: senza, il resto dello storico funziona uguale.
-                </p>
-              )}
-            </section>
-
-            <section className="mt-8">
-              <h2 className="font-marchio text-2xl text-inchiostro">Giorno per giorno</h2>
-
-              <ul className="mt-4 flex flex-col gap-2">
-                {dati.giorni.map((g) => (
-                  <li key={g.data} className="scheda p-4">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="font-semibold text-inchiostro first-letter:uppercase">
-                        {etichetta(g.data)}
-                      </span>
-                      <span className="cifre text-sm text-fumo">
-                        {NOME_TIPO_GIORNO[g.tipoGiorno as TipoGiorno] ?? g.tipoGiorno}
-                        {g.consumato.kcal > 0
-                          ? ` · ${Math.round(g.consumato.kcal)}${g.obiettivo ? ` / ${Math.round(g.obiettivo.kcal)}` : ''} kcal`
-                          : ''}
-                      </span>
-                    </div>
-
-                    <ul className="mt-2 flex flex-wrap gap-1.5">
-                      {g.pasti.map((p, i) => (
-                        <li key={i} className={`pillola ${stileStato[p.stato] ?? 'bg-fondo text-fumo'}`}>
-                          {eFascia(p.fascia) ? NOME_FASCIA[p.fascia] : p.fascia}
-                          <span className="opacity-70"> · {nomeStato[p.stato] ?? p.stato}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          </>
+        {misure.length > 0 ? (
+          <details className="mt-3">
+            <summary className="flex min-h-11 items-center justify-center font-bold text-basilico-scuro">
+              Le misure segnate
+            </summary>
+            <ul className="divide-y divide-bordo">
+              {misure.map((m) => (
+                <li key={m.id} className="flex items-center gap-3">
+                  <span className="cifre min-w-0 flex-1 text-fumo first-letter:uppercase">{etichetta(m.data)}</span>
+                  <span className="cifre font-bold">{kg(m.kg)}</span>
+                  <form action={togliPeso}>
+                    <input type="hidden" name="peso" value={m.id} />
+                    <button
+                      type="submit"
+                      aria-label={`Togli la misura di ${etichetta(m.data)}`}
+                      className="-mr-2 flex size-11 items-center justify-center rounded-full text-fumo active:bg-pomodoro-tenue active:text-pomodoro"
+                    >
+                      <Icona nome="cestino" className="size-4.5" />
+                    </button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : (
+          <p className="mt-3 text-sm text-fumo">Serve solo se lo vuoi: senza, il resto funziona uguale.</p>
         )}
-      </main>
-      <Navigazione attiva="profilo" />
-    </div>
+      </Riquadro>
+
+      <div className="scheda mt-4 overflow-hidden">
+        <Voce
+          href="/resoconto"
+          icona="documento"
+          nome="Il resoconto per la visita"
+          sotto="Da stampare o salvare in PDF"
+        />
+      </div>
+      <div className="mt-4">
+        <Promemoria chiavePubblica={process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? ''} />
+      </div>
+
+      {dati && dati.giorni.length > 0 ? (
+        <>
+          <Titolino>Giorno per giorno</Titolino>
+          <ul className="scheda divide-y divide-bordo px-4">
+            {dati.giorni.map((g) => (
+              <li key={g.data} className="py-3.5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-bold first-letter:uppercase">{etichetta(g.data)}</span>
+                  <span className="cifre text-sm text-fumo">
+                    {g.consumato.kcal > 0
+                      ? `${Math.round(g.consumato.kcal)}${g.obiettivo ? ` di ${Math.round(g.obiettivo.kcal)}` : ''} kcal`
+                      : (NOME_TIPO_GIORNO[g.tipoGiorno as TipoGiorno] ?? '')}
+                  </span>
+                </div>
+                <ul className="mt-2 flex gap-2">
+                  {g.pasti.map((p, i) => {
+                    const nome = eFascia(p.fascia) ? NOME_FASCIA[p.fascia] : p.fascia
+
+                    return (
+                      <li
+                        key={i}
+                        title={`${nome}: ${nomeStato[p.stato] ?? p.stato}`}
+                        className={`foglia flex size-9 items-center justify-center ${stileStato[p.stato] ?? stileStato.previsto}`}
+                      >
+                        <span className="sr-only">
+                          {nome}: {nomeStato[p.stato] ?? p.stato}
+                        </span>
+                        <Icona nome={eFascia(p.fascia) ? p.fascia : 'oggi'} className="size-4.5" />
+                      </li>
+                    )
+                  })}
+                </ul>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-1 text-sm text-fumo">
+            {Object.entries(nomeStato).map(([stato, nome]) => (
+              <span key={stato} className="flex items-center gap-1.5">
+                <span className={`foglia size-3.5 ${stileStato[stato]}`} />
+                {nome}
+              </span>
+            ))}
+          </p>
+        </>
+      ) : null}
+    </Pagina>
+  )
+}
+
+function kg(valore: string): string {
+  return `${Number(valore).toFixed(1).replace('.', ',')} kg`
+}
+
+/** La linea del peso: i giorni contano per quanto sono lontani fra loro. */
+function Andamento({ misure }: { misure: { data: string; kg: string }[] }) {
+  const punti = [...misure].reverse().map((m) => ({ t: Date.parse(m.data), kg: Number(m.kg) }))
+  const t0 = punti[0]!.t
+  const largo = Math.max(1, punti[punti.length - 1]!.t - t0)
+  const min = Math.min(...punti.map((p) => p.kg))
+  const alto = Math.max(0.5, Math.max(...punti.map((p) => p.kg)) - min)
+  const xy = punti.map((p) => [8 + ((p.t - t0) / largo) * 304, 80 - ((p.kg - min) / alto) * 64] as const)
+  const linea = xy.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join('')
+  const [ux, uy] = xy[xy.length - 1]!
+
+  return (
+    <figure className="mb-5">
+      <svg viewBox="0 0 320 96" className="w-full" role="img" aria-label={`Il peso, da ${punti[0]!.kg} a ${punti[punti.length - 1]!.kg} kg`}>
+        <defs>
+          <linearGradient id="sotto-il-peso" x1="0" y1="0" x2="0" y2="1">
+            <stop stopColor="#5fdc8f" stopOpacity="0.45" />
+            <stop offset="1" stopColor="#5fdc8f" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={`${linea}L${ux.toFixed(1)} 96L8 96Z`} fill="url(#sotto-il-peso)" />
+        <path d={linea} fill="none" stroke="#0a7d48" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx={ux} cy={uy} r="6" fill="#c8f25c" stroke="#0a7d48" strokeWidth="3" />
+      </svg>
+      <figcaption className="cifre mt-1 flex justify-between text-sm text-fumo">
+        <span>{etichetta(misure[misure.length - 1]!.data)}</span>
+        <span>{etichetta(misure[0]!.data)}</span>
+      </figcaption>
+    </figure>
   )
 }

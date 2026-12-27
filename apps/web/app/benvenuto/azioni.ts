@@ -10,6 +10,7 @@ import { type Passo, prossimo } from '@/lib/benvenuto/passi'
 import { oggi, preparaGiorni } from '@/lib/giornata/componi'
 import { settimanaDi, sposta } from '@/lib/giornata/settimana'
 import { leggiCosaTogliere } from '@/lib/nutrizione/attenuazioni'
+import { erroreLink, leggiSupermercati } from '@/lib/offerte/insegne'
 import { FASCE } from '@/lib/ricette/fasce'
 import { CONDIZIONI, chiaveRegola } from '@/lib/nutrizione/condizioni'
 import { ATTIVITA, OBIETTIVI, SESSI } from '@/lib/nutrizione/fabbisogno'
@@ -33,7 +34,7 @@ function fraQuelli<T extends string>(valore: string, ammessi: readonly T[]): T |
  * leggere quello che hai appena scelto - che e' il motivo per cui chi toglie
  * il pesce non se lo ritrova fra gli ingredienti da spuntare.
  */
-async function scrivi(valori: Record<string, unknown>, passo: Passo) {
+async function scrivi(valori: Record<string, unknown>, passo: Passo, errore?: string) {
   const utenteId = await utenteObbligatorio()
 
   await db()
@@ -46,6 +47,10 @@ async function scrivi(valori: Record<string, unknown>, passo: Passo) {
 
   revalidatePath('/benvenuto', 'layout')
   revalidatePath('/profilo')
+
+  // Con un errore si resta qui, ma quello che andava bene e' gia' salvato: il
+  // modulo non si svuota per colpa di un campo.
+  if (errore) redirect(`/benvenuto/${passo}?errore=${encodeURIComponent(errore)}`)
 
   const dopo = prossimo(passo)
 
@@ -128,6 +133,20 @@ export async function salvaPasti(dati: FormData) {
       minutiMassimi: { pranzo: fra('minuti-pranzo', 5, 240, 45), cena: fra('minuti-cena', 5, 240, 40) },
     },
     'pasti',
+  )
+}
+
+export async function salvaSpesa(dati: FormData) {
+  const { scelti, linkSbagliati } = leggiSupermercati((campo) => {
+    const valore = dati.get(campo)
+
+    return typeof valore === 'string' ? valore : null
+  })
+
+  await scrivi(
+    { supermercati: scelti },
+    'spesa',
+    linkSbagliati.length > 0 ? erroreLink(linkSbagliati) : undefined,
   )
 }
 

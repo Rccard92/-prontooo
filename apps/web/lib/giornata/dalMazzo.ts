@@ -22,6 +22,7 @@ import { propostaStagioni } from '../mazzo/stagioni'
 import { attive, senzaLeEscluse } from '../nutrizione/attenuazioni'
 import { type DatiCorpo, datiCompleti, fabbisognoDi, kcalPerFascia } from '../nutrizione/fabbisogno'
 import { pesiDiScelta } from '../nutrizione/preferenze'
+import { alimentiInOfferta } from '../offerte/archivio'
 import { leggiProfilo } from '../profilo/leggi'
 import { FASCE } from '../ricette/fasce'
 import { porzioniVere } from '../ricette/porzioni'
@@ -45,6 +46,9 @@ const PREFISSO_CATALOGO = 'catalogo-'
 
 /** Quante ricette del catalogo leggere quando il mazzo non basta. */
 const CAMPIONE = 90
+
+/** Con le offerte se ne leggono di piu': quelle scontate vanno trovate. */
+const CAMPIONE_OFFERTE = 350
 
 type Mondo = {
   vocabolario: Map<string, Alimento>
@@ -177,7 +181,11 @@ function combinazioni(
 }
 
 /** Tutto quello che serve a scegliere, letto una volta per giornata. */
-async function leggiMondo(utenteId: number, data: string): Promise<Mondo> {
+async function leggiMondo(
+  utenteId: number,
+  data: string,
+  conLeOfferte = false,
+): Promise<Mondo> {
   const p = await leggiProfilo(utenteId)
   const settimane = p?.settimaneAntiRipetizione ?? 3
   const { da, a } = finestra(data, settimane)
@@ -186,7 +194,7 @@ async function leggiMondo(utenteId: number, data: string): Promise<Mondo> {
   const cambiaIlLattosio =
     attive(attenuazioni, 'sostituisci').includes('lattosio') || esclusioni.includes('lattosio')
 
-  const [tutti, decise, giorni, scorte, pesi, casa] = await Promise.all([
+  const [tutti, decise, giorni, scorte, pesi, casa, offerte] = await Promise.all([
     db().select().from(alimenti),
     db().select().from(sceltePiatti).where(eq(sceltePiatti.utenteId, utenteId)),
     db()
@@ -205,6 +213,7 @@ async function leggiMondo(utenteId: number, data: string): Promise<Mondo> {
     inCasa(utenteId),
     pesiDiScelta(utenteId),
     conviventi(utenteId),
+    conLeOfferte ? alimentiInOfferta(utenteId) : undefined,
   ])
 
   const perId = new Map(tutti.map((x) => [x.id, x]))
@@ -259,7 +268,12 @@ async function leggiMondo(utenteId: number, data: string): Promise<Mondo> {
     tenute.length === 0
       ? Promise.resolve([])
       : db().select(CAMPI_RICETTA).from(ricette).where(and(buona, inArray(ricette.id, tenute))),
-    db().select(CAMPI_RICETTA).from(ricette).where(proposte).orderBy(sql`random()`).limit(CAMPIONE),
+    db()
+      .select(CAMPI_RICETTA)
+      .from(ricette)
+      .where(proposte)
+      .orderBy(sql`random()`)
+      .limit(conLeOfferte ? CAMPIONE_OFFERTE : CAMPIONE),
   ])
 
   // Quello che hai gia' impegnato in altri giorni non e' piu' "da salvare":
@@ -324,6 +338,7 @@ async function leggiMondo(utenteId: number, data: string): Promise<Mondo> {
       usi,
       inCasa: casaPer,
       pesi,
+      offerte,
       settimaneSenzaRipetere: settimane,
       minuti: {
         ...Object.fromEntries(Object.entries(LIMITI).map(([f, l]) => [f, l.minuti])),
@@ -342,8 +357,16 @@ export type PastoComposto = { fascia: string; componenti: Componente[]; ricetta:
  * e poi pranzo e cena si dividono quello che resta. Al contrario, una
  * colazione abbondante sfonderebbe la giornata senza che nessuno la riprenda.
  */
-export async function componiDalMazzo(utenteId: number, data: string, tipoGiorno: TipoGiorno) {
-  const [p, mondo] = await Promise.all([leggiProfilo(utenteId), leggiMondo(utenteId, data)])
+export async function componiDalMazzo(
+  utenteId: number,
+  data: string,
+  tipoGiorno: TipoGiorno,
+  conLeOfferte = false,
+) {
+  const [p, mondo] = await Promise.all([
+    leggiProfilo(utenteId),
+    leggiMondo(utenteId, data, conLeOfferte),
+  ])
   const { contesto, piatti, gruppoDi, perId, vocabolario } = mondo
 
   const attiveOra = p && p.fasceAttive.length > 0 ? p.fasceAttive : [...FASCE]

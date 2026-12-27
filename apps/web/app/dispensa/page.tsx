@@ -13,14 +13,17 @@ import {
 } from '@/lib/dispensa/modello'
 import { oggi } from '@/lib/giornata/componi'
 
-import { Navigazione } from '../componenti/navigazione'
+import { gruppiDi } from '@/lib/cibo'
+
+import { Icona, type NomeIcona, eIcona } from '../componenti/icone'
+import { Avviso, Bollo, Pagina, Riquadro, Testata, Titolino, Vuoto } from '../componenti/ui'
 
 import { butta, finisci, modificaScorta, rimettiInCasa, togliScorta } from './azioni'
 
 export const dynamic = 'force-dynamic'
 
 const stileUrgenza: Record<Urgenza, string> = {
-  scaduto: 'bg-pomodoro-tenue text-pomodoro',
+  scaduto: 'bg-pomodoro text-bianco',
   controlla: 'bg-limone-tenue text-inchiostro',
   presto: 'bg-limone text-inchiostro',
   settimana: 'bg-limone-tenue text-inchiostro',
@@ -28,8 +31,14 @@ const stileUrgenza: Record<Urgenza, string> = {
   senza_data: 'bg-fondo text-fumo',
 }
 
-const campo =
-  'rounded-controllo border border-bordo bg-bianco px-3 py-2 text-base text-inchiostro outline-none focus:border-basilico'
+const ICONA_LUOGO: Record<Luogo, NomeIcona> = { frigo: 'frigo', freezer: 'freezer', dispensa: 'scaffale' }
+
+/** L'alimento a cui e' collegata, se lo e'; altrimenti il posto dove sta. */
+function iconaDella(scorta: Scorta): NomeIcona {
+  const gruppo = gruppiDi([scorta.alimento ?? scorta.nome])[0]
+
+  return gruppo && eIcona(gruppo) ? gruppo : ICONA_LUOGO[scorta.luogo as Luogo]
+}
 
 function Riga({ scorta, giorno }: { scorta: Scorta; giorno: string }) {
   const urgenza = urgenzaDi(scorta.scadenza, scorta.tipoScadenza, giorno)
@@ -37,43 +46,47 @@ function Riga({ scorta, giorno }: { scorta: Scorta; giorno: string }) {
   return (
     <li>
       <details className="group">
-        <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-18 items-center gap-3.5 px-4 py-3 active:bg-fondo">
           {scorta.immagineUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- foto di Open Food Facts
             <img
               src={scorta.immagineUrl}
               alt=""
               loading="lazy"
-              className="rounded-controllo size-12 shrink-0 bg-fondo object-contain"
+              className="foglia size-12 shrink-0 bg-fondo object-contain"
             />
-          ) : null}
+          ) : (
+            <Bollo icona={iconaDella(scorta)} className="size-12" />
+          )}
 
           <span className="min-w-0 flex-1">
-            <span className="block leading-snug font-semibold text-inchiostro">{scorta.nome}</span>
-            <span className="cifre mt-0.5 block text-sm text-fumo">
-              {[scorta.marca, `${scorta.quantita} ${scorta.unita}`].filter(Boolean).join(' · ')}
+            <span className="block leading-snug font-bold">{scorta.nome}</span>
+            <span className="cifre mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-fumo">
+              <span className={`pillola ${stileUrgenza[urgenza]}`}>
+                {testoScadenza(scorta.scadenza, scorta.tipoScadenza, giorno)}
+              </span>
+              {[`${scorta.quantita} ${scorta.unita}`, scorta.marca].filter(Boolean).join(' · ')}
             </span>
           </span>
-
-          <span className={`cifre pillola shrink-0 ${stileUrgenza[urgenza]}`}>
-            {testoScadenza(scorta.scadenza, scorta.tipoScadenza, giorno)}
-          </span>
+          <Icona nome="giu" className="size-4.5 text-fumo transition-transform group-open:rotate-180" />
         </summary>
 
-        <div className="px-4 pb-4">
-          <div className="flex gap-2">
-            <form action={finisci} className="flex-1">
+        <div className="px-4 pt-1 pb-5">
+          <div className="grid grid-cols-2 gap-2.5">
+            <form action={finisci}>
               <input type="hidden" name="id" value={scorta.id} />
-              <button type="submit" className="bottone-chiaro w-full">
+              <button type="submit" className="bottone-chiaro w-full px-3 whitespace-nowrap">
+                <Icona nome="spunta" className="size-4.5" strokeWidth={2.6} />
                 L&rsquo;ho finito
               </button>
             </form>
-            <form action={butta} className="flex-1">
+            <form action={butta}>
               <input type="hidden" name="id" value={scorta.id} />
               <button
                 type="submit"
-                className="w-full rounded-full bg-pomodoro-tenue px-4 py-2 font-semibold text-pomodoro"
+                className="bottone-chiaro w-full bg-pomodoro-tenue px-3 whitespace-nowrap text-pomodoro hover:bg-pomodoro-tenue"
               >
+                <Icona nome="cestino" className="size-4.5" />
                 L&rsquo;ho buttato
               </button>
             </form>
@@ -84,66 +97,72 @@ function Riga({ scorta, giorno }: { scorta: Scorta; giorno: string }) {
             // La chiave rifa' il form quando la riga cambia: senza, i campi
             // terrebbero i valori di prima anche dopo il salvataggio.
             key={`${scorta.luogo}-${scorta.quantita}-${scorta.unita}-${scorta.scadenza}-${scorta.tipoScadenza}`}
-            className="rounded-controllo mt-3 flex flex-col gap-3 bg-fondo p-3"
+            className="mt-3 grid grid-cols-2 gap-3 rounded-[1.4rem] bg-fondo p-4"
           >
             <input type="hidden" name="id" value={scorta.id} />
             <input type="hidden" name="luogoPrima" value={scorta.luogo} />
             <input type="hidden" name="scadenzaPrima" value={scorta.scadenza ?? ''} />
 
-            <div className="flex gap-2">
+            <label>
+              <span className="nome-campo">Quanta</span>
               <input
                 name="quantita"
                 inputMode="decimal"
                 defaultValue={scorta.quantita}
                 aria-label="Quantità"
-                className={`cifre min-w-0 flex-1 text-right ${campo}`}
+                className="campo cifre"
               />
-              <select name="unita" defaultValue={scorta.unita} aria-label="Unità" className={campo}>
+            </label>
+            <label>
+              <span className="nome-campo">Unità</span>
+              <select name="unita" defaultValue={scorta.unita} aria-label="Unità" className="campo">
                 <option value="g">g</option>
                 <option value="ml">ml</option>
                 <option value="pz">pezzi</option>
               </select>
-              <select name="luogo" defaultValue={scorta.luogo} aria-label="Dove sta" className={campo}>
+            </label>
+            <label className="col-span-2">
+              <span className="nome-campo">Dove sta</span>
+              <select name="luogo" defaultValue={scorta.luogo} aria-label="Dove sta" className="campo">
                 {LUOGHI.map((l) => (
                   <option key={l} value={l}>
                     {NOME_LUOGO[l]}
                   </option>
                 ))}
               </select>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
+              {scorta.luogo !== 'freezer' ? (
+                <span className="mt-1.5 block text-sm text-fumo">
+                  Se la sposti in freezer, la data diventa «meglio entro tre mesi».
+                </span>
+              ) : null}
+            </label>
+            <label className="col-span-2">
+              <span className="nome-campo">La data</span>
               <select
                 name="tipoScadenza"
                 defaultValue={scorta.tipoScadenza}
                 aria-label="Che data è"
-                className={`min-w-0 flex-1 ${campo}`}
+                className="campo"
               >
                 <option value="entro">Scade il</option>
                 <option value="preferibile">Preferibilmente entro</option>
               </select>
-              <input
-                type="date"
-                name="scadenza"
-                defaultValue={scorta.scadenza ?? ''}
-                aria-label="Data"
-                className={`cifre min-w-0 flex-1 ${campo}`}
-              />
-            </div>
-
-            <button type="submit" className="bottone-chiaro">
+            </label>
+            <input
+              type="date"
+              name="scadenza"
+              defaultValue={scorta.scadenza ?? ''}
+              aria-label="Data"
+              className="campo cifre col-span-2"
+            />
+            <button type="submit" className="bottone col-span-2">
               Salva le modifiche
             </button>
-            {scorta.luogo !== 'freezer' ? (
-              <p className="text-xs text-fumo">
-                Se la sposti in freezer, la data diventa «meglio entro tre mesi».
-              </p>
-            ) : null}
           </form>
 
-          <form action={togliScorta} className="mt-3 text-center">
+          <form action={togliScorta} className="mt-1 text-center">
             <input type="hidden" name="id" value={scorta.id} />
-            <button type="submit" className="text-sm font-semibold text-fumo underline underline-offset-4">
+            <button type="submit" className="bottone-testo text-fumo">
               Era un errore, toglila
             </button>
           </form>
@@ -157,9 +176,9 @@ function Elenco({ titolo, scorte, giorno }: { titolo: string; scorte: Scorta[]; 
   if (scorte.length === 0) return null
 
   return (
-    <section className="mt-6">
-      <h2 className="font-marchio text-xl text-inchiostro">{titolo}</h2>
-      <ul className="scheda mt-3 divide-y divide-bordo overflow-hidden">
+    <section>
+      <Titolino accanto={String(scorte.length)}>{titolo}</Titolino>
+      <ul className="scheda divide-y divide-bordo overflow-hidden">
         {scorte.map((s) => (
           <Riga key={s.id} scorta={s} giorno={giorno} />
         ))}
@@ -192,117 +211,141 @@ export default async function Dispensa({
   const daCucinare = con('controlla', 'presto').length
 
   return (
-    <div className="min-h-dvh bg-fondo">
-      <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-10">
-        <h1 className="font-marchio text-3xl text-inchiostro sm:text-4xl">La dispensa</h1>
-        <p className="cifre mt-1 text-sm text-fumo">
-          {tutte.length === 1 ? 'Una cosa in casa' : `${tutte.length} cose in casa`}
-        </p>
+    <Pagina attiva="dispensa">
+      <Testata
+        titolo="La dispensa"
+        sotto={
+          tutte.length === 0
+            ? null
+            : `${tutte.length === 1 ? 'Una cosa' : `${tutte.length} cose`} in casa`
+        }
+      />
 
-        <div className="mt-5 flex gap-2">
-          <Link href="/dispensa/aggiungi" className="bottone flex-1 px-3 whitespace-nowrap hover:bg-basilico-scuro">
+      {tutte.length === 0 ? (
+        <Vuoto
+          className="mt-6"
+          icona="frigo"
+          titolo="Apri il frigo e comincia"
+          testo="Inquadra il codice a barre, scrivi la data e passa alla cosa dopo. Da lì ti dico cosa cucinare prima che scada, e la spesa salta quello che hai già."
+        >
+          <Link href="/dispensa/aggiungi" className="bottone bottone-lime w-full max-w-xs">
+            <Icona nome="piu" strokeWidth={2.6} />
             Aggiungi
           </Link>
-          <Link href="/dispensa/foto" className="bottone-chiaro flex flex-1 items-center justify-center px-3 whitespace-nowrap">
-            Fotografa
+          <Link href="/dispensa/foto" className="bottone-testo text-bianco">
+            <Icona nome="foto" />
+            Fotografa scontrino o frigo
           </Link>
-          {tutte.length > 0 ? (
-            <Link href="/dispensa/cucina" className="bottone-chiaro flex flex-1 items-center justify-center px-3 whitespace-nowrap">
-              Cosa cucino
+        </Vuoto>
+      ) : (
+        <>
+          <div className="mt-5 grid grid-cols-3 gap-2.5">
+            {(
+              [
+                ['/dispensa/aggiungi', 'piu', 'Aggiungi', 'bg-linear-135 from-[#0b8a4f] to-[#075c38] text-bianco'],
+                ['/dispensa/foto', 'foto', 'Fotografa', 'luce-spuntino'],
+                ['/dispensa/cucina', 'pentola', 'Cosa cucino', 'luce-colazione'],
+              ] as const
+            ).map(([href, icona, nome, luce]) => (
+              <Link
+                key={href}
+                href={href}
+                className={`flex min-h-24 flex-col items-center justify-center gap-2 rounded-[1.5rem] text-[0.9375rem] font-bold shadow-appoggio transition-transform active:scale-95 ${luce}`}
+              >
+                <Icona nome={icona} className="size-7" strokeWidth={icona === 'piu' ? 2.6 : 1.8} />
+                {nome}
+              </Link>
+            ))}
+          </div>
+
+          <nav aria-label="Dove" className="fila mt-5 py-1">
+            {[null, ...LUOGHI].map((l) => (
+              <Link
+                key={l ?? 'tutto'}
+                href={l === null ? '/dispensa' : `/dispensa?luogo=${l}`}
+                aria-current={filtro === l ? 'page' : undefined}
+                className="gettone"
+              >
+                {l === null ? null : <Icona nome={ICONA_LUOGO[l]} className="size-4.5" />}
+                {l === null ? 'Tutto' : NOME_LUOGO[l]}
+              </Link>
+            ))}
+          </nav>
+
+          {viste.length === 0 && filtro !== null ? (
+            <Avviso tono="chiaro" className="mt-5 bg-bianco!">
+              Qui non c&rsquo;è niente.
+            </Avviso>
+          ) : null}
+
+          <Elenco titolo="Prima questi" scorte={prima} giorno={giorno} />
+          {daCucinare > 0 ? (
+            <Link href="/dispensa/cucina" className="bottone-chiaro mt-3 w-full">
+              <Icona nome="pentola" className="size-4.5" />
+              Trova una ricetta che li usa
             </Link>
           ) : null}
-        </div>
+          <Elenco titolo="Questa settimana" scorte={con('settimana')} giorno={giorno} />
+          <Elenco titolo="Senza fretta" scorte={con('tranquillo')} giorno={giorno} />
+          <Elenco titolo="Senza data" scorte={con('senza_data')} giorno={giorno} />
+        </>
+      )}
 
-        {tutte.length === 0 ? (
-          <div className="scheda mt-6 px-6 py-12 text-center">
-            <h2 className="font-marchio text-2xl text-inchiostro">Apri il frigo e comincia</h2>
-            <p className="mx-auto mt-2 max-w-md text-base text-fumo">
-              Inquadra il codice a barre, scrivi la data e passa alla cosa dopo. Da lì ti dico cosa
-              cucinare prima che scada, e la spesa salta quello che hai già.
-            </p>
+      {conto.finite + conto.buttate > 0 ? (
+        <Riquadro className="mt-9" icona="grafico" titolo="Gli ultimi trenta giorni">
+          <div className="flex h-3 gap-1 overflow-hidden rounded-full">
+            {conto.finite > 0 ? (
+              <div
+                className="rounded-full bg-linear-to-r from-[#a9e635] to-basilico"
+                style={{ flexGrow: conto.finite }}
+              />
+            ) : null}
+            {conto.buttate > 0 ? (
+              <div className="rounded-full bg-pomodoro" style={{ flexGrow: conto.buttate }} />
+            ) : null}
           </div>
-        ) : (
-          <>
-            <nav aria-label="Dove" className="mt-5 flex flex-wrap gap-2">
-              {[null, ...LUOGHI].map((l) => (
-                <Link
-                  key={l ?? 'tutto'}
-                  href={l === null ? '/dispensa' : `/dispensa?luogo=${l}`}
-                  aria-current={filtro === l ? 'page' : undefined}
-                  className={`pillola ${filtro === l ? 'bg-basilico text-bianco' : 'bg-bianco text-fumo'}`}
-                >
-                  {l === null ? 'Tutto' : NOME_LUOGO[l]}
-                </Link>
-              ))}
-            </nav>
-
-            {viste.length === 0 && filtro !== null ? (
-              <p className="scheda mt-6 px-6 py-8 text-center text-base text-fumo">
-                Qui non c&rsquo;è niente.
-              </p>
-            ) : null}
-
-            <Elenco titolo="Prima questi" scorte={prima} giorno={giorno} />
-            {daCucinare > 0 ? (
-              <Link
-                href="/dispensa/cucina"
-                className="mt-3 block text-sm font-semibold text-basilico-scuro underline underline-offset-4"
-              >
-                Trova una ricetta che li usa
-              </Link>
-            ) : null}
-            <Elenco titolo="Questa settimana" scorte={con('settimana')} giorno={giorno} />
-            <Elenco titolo="Senza fretta" scorte={con('tranquillo')} giorno={giorno} />
-            <Elenco titolo="Senza data" scorte={con('senza_data')} giorno={giorno} />
-          </>
-        )}
-
-        {conto.finite + conto.buttate > 0 ? (
-          <section className="scheda mt-8 p-5">
-            <h2 className="font-marchio text-xl text-inchiostro">Gli ultimi trenta giorni</h2>
-            <p className="cifre mt-2 text-base text-inchiostro">
-              {conto.finite} finite, {conto.buttate} buttate
-              {conto.buttate > 0 ? ` · ${conto.quotaButtata}% sprecato` : ''}
+          <p className="cifre mt-3 flex justify-between gap-3 font-bold">
+            <span className="text-basilico-scuro">{conto.finite} finite</span>
+            <span className={conto.buttate > 0 ? 'text-pomodoro' : 'text-fumo'}>
+              {conto.buttate} buttate{conto.buttate > 0 ? ` · ${conto.quotaButtata}%` : ''}
+            </span>
+          </p>
+          {conto.euroButtati > 0 ? (
+            <p className="cifre mt-2 text-[0.9375rem] text-fumo">
+              Almeno {conto.euroButtati.toFixed(2).replace('.', ',')} € nel bidone, contando solo le
+              cose di cui sai il prezzo.
             </p>
-            {conto.euroButtati > 0 ? (
-              <p className="cifre mt-1 text-sm text-fumo">
-                Almeno {conto.euroButtati.toFixed(2).replace('.', ',')} € nel bidone, contando solo le
-                cose di cui sai il prezzo.
-              </p>
-            ) : null}
-            <div className="mt-3 h-2 overflow-hidden rounded-full bg-basilico">
-              <div className="ml-auto h-full bg-pomodoro" style={{ width: `${conto.quotaButtata}%` }} />
-            </div>
-          </section>
-        ) : null}
+          ) : null}
+        </Riquadro>
+      ) : null}
 
-        {chiuse.length > 0 ? (
-          <details className="scheda mt-5 p-5">
-            <summary className="cursor-pointer text-base font-semibold text-inchiostro">
-              Finite o buttate da poco
-            </summary>
-            <ul className="mt-3 divide-y divide-bordo">
-              {chiuse.map((s) => (
-                <li key={s.id} className="flex items-center justify-between gap-3 py-2">
-                  <span className="min-w-0 flex-1 text-sm text-inchiostro">
-                    {s.nome}{' '}
-                    <span className={s.stato === 'buttato' ? 'text-pomodoro' : 'text-fumo'}>
-                      {s.stato === 'buttato' ? 'buttato' : 'finito'}
-                    </span>
+      {chiuse.length > 0 ? (
+        <details className="scheda group mt-4">
+          <summary className="flex min-h-14 items-center justify-between gap-3 px-5 py-3 font-bold">
+            Finite o buttate da poco
+            <Icona nome="giu" className="size-4.5 text-fumo transition-transform group-open:rotate-180" />
+          </summary>
+          <ul className="divide-y divide-bordo px-5 pb-3">
+            {chiuse.map((s) => (
+              <li key={s.id} className="flex items-center justify-between gap-3 py-2.5">
+                <span className="min-w-0 flex-1">
+                  <span className="block leading-snug">{s.nome}</span>
+                  <span className={`text-sm ${s.stato === 'buttato' ? 'text-pomodoro' : 'text-fumo'}`}>
+                    {s.stato === 'buttato' ? 'buttato' : 'finito'}
                   </span>
-                  <form action={rimettiInCasa}>
-                    <input type="hidden" name="id" value={s.id} />
-                    <button type="submit" className="pillola bg-fondo text-fumo">
-                      Rimetti in casa
-                    </button>
-                  </form>
-                </li>
-              ))}
-            </ul>
-          </details>
-        ) : null}
-      </main>
-      <Navigazione attiva="dispensa" />
-    </div>
+                </span>
+                <form action={rimettiInCasa}>
+                  <input type="hidden" name="id" value={s.id} />
+                  <button type="submit" className="bottone-chiaro text-sm">
+                    <Icona nome="annulla" className="size-4" />
+                    Rimetti in casa
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </Pagina>
   )
 }

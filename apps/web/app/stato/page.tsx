@@ -2,7 +2,8 @@ import { count, desc } from 'drizzle-orm'
 
 import { allergeni, battiti, db } from '@prontooo/db'
 
-import { Navigazione } from '../componenti/navigazione'
+import type { NomeIcona } from '../componenti/icone'
+import { Bollo, Pagina, Testata } from '../componenti/ui'
 
 export const dynamic = 'force-dynamic'
 
@@ -59,20 +60,20 @@ async function leggiStato(): Promise<Voce[]> {
   }
 }
 
-const segno = {
-  ok: 'bg-basilico',
-  attesa: 'bg-limone',
-  rotto: 'bg-pomodoro',
-} as const
+const segno: Record<Voce['esito'], { icona: NomeIcona; luce: string }> = {
+  ok: { icona: 'spunta', luce: 'bg-basilico text-bianco' },
+  attesa: { icona: 'orologio', luce: 'bg-limone text-inchiostro' },
+  rotto: { icona: 'croce', luce: 'bg-pomodoro text-bianco' },
+}
 
 function Riga({ voce }: { voce: Voce }) {
   return (
-    <div className="flex flex-col gap-1 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-8">
-      <dt className="flex items-center gap-3 text-base font-semibold text-inchiostro">
-        <span className={`inline-block size-2.5 rounded-full ${segno[voce.esito]}`} aria-hidden />
-        {voce.nome}
-      </dt>
-      <dd className="cifre pl-[1.375rem] text-sm text-fumo sm:pl-0 sm:text-right">{voce.valore}</dd>
+    <div className="flex min-h-18 items-center gap-3.5 px-4 py-3">
+      <Bollo icona={segno[voce.esito].icona} luce={segno[voce.esito].luce} />
+      <div className="min-w-0">
+        <dt className="font-bold">{voce.nome}</dt>
+        <dd className="cifre text-[0.9375rem] text-fumo">{voce.valore}</dd>
+      </div>
     </div>
   )
 }
@@ -81,22 +82,17 @@ export default async function Stato() {
   const stato = await leggiStato()
 
   return (
-    <div className="min-h-dvh bg-fondo">
-      <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
-        <h1 className="font-marchio text-3xl text-inchiostro sm:text-4xl">Stato dell&rsquo;impianto</h1>
-
-        <dl className="scheda mt-6 divide-y divide-bordo overflow-hidden">
-          <Riga voce={{ nome: 'Applicazione web', valore: 'in linea', esito: 'ok' }} />
-          {stato.map((voce) => (
-            <Riga key={voce.nome} voce={voce} />
-          ))}
-        </dl>
-
-        <p className="mt-4 px-1 text-sm text-fumo">
-          Questa pagina non è l&rsquo;app: è la prova che l&rsquo;impianto sotto regge.
-        </p>
-      </main>
-      <Navigazione />
-    </div>
+    <Pagina>
+      <Testata
+        titolo="Stato dell’impianto"
+        sotto="Non è l’app: è la prova che quello che sta sotto regge."
+      />
+      <dl className="scheda mt-5 divide-y divide-bordo overflow-hidden">
+        <Riga voce={{ nome: 'Applicazione web', valore: 'in linea', esito: 'ok' }} />
+        {stato.map((voce) => (
+          <Riga key={voce.nome} voce={voce} />
+        ))}
+      </dl>
+    </Pagina>
   )
 }

@@ -2,6 +2,8 @@
 
 import { useState } from 'react'
 
+import { Icona } from '../componenti/icone'
+
 /**
  * Il codice invito, con un tasto per copiarlo.
  *
@@ -27,16 +29,17 @@ export function CodiceInvito({ codice }: { codice: string }) {
   }
 
   return (
-    <div className="flex items-center gap-2">
-      <code className="rounded-controllo cifre flex-1 bg-fondo px-3 py-2 text-base font-semibold tracking-wide text-inchiostro">
+    <div className="flex items-center gap-2 rounded-[1.25rem] bg-lime-tenue p-2 pl-4">
+      <code className="cifre min-w-0 flex-1 font-testo text-xl font-extrabold tracking-[0.12em] break-all">
         {codice}
       </code>
-
       <button
         type="button"
         onClick={copia}
-        className="bottone-chiaro shrink-0 hover:bg-basilico hover:text-bianco"
+        aria-label={copiato ? 'Copiato' : 'Copia il codice'}
+        className="bottone min-h-12 shrink-0 px-4"
       >
+        <Icona nome={copiato ? 'spunta' : 'copia'} />
         {copiato ? 'Copiato' : 'Copia'}
       </button>
     </div>

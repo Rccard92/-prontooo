@@ -2,6 +2,8 @@ import { CONDIZIONI, chiaveRegola } from '@/lib/nutrizione/condizioni'
 import { ATTENUAZIONI } from '@/lib/nutrizione/attenuazioni'
 import { ESCLUSIONI } from '@/lib/nutrizione/impostazioni'
 
+import { Avviso } from './ui'
+
 /**
  * Le due schermate che parlano di salute, scritte una volta sola.
  *
@@ -20,8 +22,8 @@ import { ESCLUSIONI } from '@/lib/nutrizione/impostazioni'
  * vuol dire "questa a me non convince", che e' una cosa diversa dal non aver
  * ancora scelto.
  *
- * Si apre senza una riga di JavaScript: la casella vera fa da `peer` e il
- * pannello e' un suo fratello. Questa pagina e' un componente server, e per
+ * Si apre senza una riga di JavaScript: la scheda guarda se dentro c'e' la sua
+ * casella accesa (`:has`) e mostra il pannello. Questa pagina e' un componente server, e per
  * aprire un accordion non vale la pena di renderla altro.
  */
 export function Condizioni({
@@ -32,61 +34,50 @@ export function Condizioni({
   regoleSpente: string[]
 }) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2.5">
       {CONDIZIONI.map((c) => (
-        <div
-          key={c.id}
-          className="rounded-controllo flex flex-wrap items-start gap-x-3 gap-y-0 bg-fondo p-4"
-        >
-          <input
-            type="checkbox"
-            id={`condizione-${c.id}`}
-            name={`condizione-${c.id}`}
-            value="si"
-            defaultChecked={accese.includes(c.id)}
-            className="peer mt-1 size-5 shrink-0 accent-basilico"
-          />
-          <label
-            htmlFor={`condizione-${c.id}`}
-            className="min-w-0 flex-1 cursor-pointer select-none"
-          >
-            <span className="block text-base font-semibold text-inchiostro">{c.nome}</span>
-            <span className="block text-sm text-fumo">{c.spiega}</span>
+        <div key={c.id} className="scelta group flex-wrap gap-y-0">
+          <label htmlFor={`condizione-${c.id}`} className="flex w-full items-center gap-3.5 select-none">
+            <span className="min-w-0 flex-1">
+              <span className="block leading-snug font-bold">{c.nome}</span>
+              <span className="mt-0.5 block text-sm leading-snug text-fumo">{c.spiega}</span>
+            </span>
+            <input
+              type="checkbox"
+              id={`condizione-${c.id}`}
+              name={`condizione-${c.id}`}
+              value="si"
+              defaultChecked={accese.includes(c.id)}
+              data-condizione
+              className="spunta"
+            />
           </label>
 
-          <div className="mt-3 hidden w-full border-t border-bordo pt-3 peer-checked:block">
-            <p className="mb-2 text-xs font-semibold tracking-wide text-fumo uppercase">
-              Cosa cambia nel piano
-            </p>
+          <div className="hidden w-full pt-4 pb-1 group-has-[[data-condizione]:checked]:block">
+            <p className="nome-campo text-sm">Cosa cambia nel piano</p>
 
             <div className="flex flex-col gap-2">
               {c.regole.map((r) => (
-                <label
-                  key={r.id}
-                  className="rounded-controllo flex cursor-pointer items-start gap-3 bg-bianco px-3 py-2"
-                >
+                <label key={r.id} className="flex items-start gap-3 rounded-[1rem] bg-bianco p-3">
                   <input
                     type="checkbox"
                     name={`regola-${chiaveRegola(c.id, r.id)}`}
                     value="si"
                     defaultChecked={!regoleSpente.includes(chiaveRegola(c.id, r.id))}
-                    className="mt-0.5 size-4 shrink-0 accent-basilico"
+                    className="spunta size-6"
                   />
-                  <span>
-                    <span className="block text-sm font-semibold text-inchiostro">{r.cosaFa}</span>
-                    <span className="block text-xs text-fumo">{r.quantoSiSa}</span>
+                  <span className="min-w-0">
+                    <span className="block text-[0.9375rem] leading-snug font-bold">{r.cosaFa}</span>
+                    <span className="mt-0.5 block text-sm leading-snug text-fumo">{r.quantoSiSa}</span>
                   </span>
                 </label>
               ))}
             </div>
 
             {(c.esclusioniSuggerite ?? []).map((e) => (
-              <p
-                key={e.etichetta}
-                className="rounded-controllo mt-2 bg-limone-tenue px-3 py-2 text-xs text-inchiostro"
-              >
+              <Avviso key={e.etichetta} className="mt-2.5 text-sm">
                 {e.perche}
-              </p>
+              </Avviso>
             ))}
           </div>
         </div>
@@ -118,38 +109,34 @@ export function CosaTogliere({
   suggerite?: { etichetta: string; perche: string; condizione: string }[]
 }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2.5">
       {ESCLUSIONI.map((e) => {
         const proposta = suggerite.find((s) => s.etichetta === e.id)
         const viaDiMezzo = ATTENUAZIONI.find((a) => a.etichetta === e.id)
-        const sfondo = proposta ? 'bg-limone-tenue' : 'bg-fondo'
 
         const intestazione = (
-          <>
-            <span className="block text-base font-semibold text-inchiostro">{e.nome}</span>
-            <span className="block text-sm text-fumo">{e.spiega}</span>
+          <span className="min-w-0 flex-1">
+            <span className="block leading-snug font-bold">{e.nome}</span>
+            <span className="mt-0.5 block text-sm leading-snug text-fumo">{e.spiega}</span>
             {proposta ? (
-              <span className="mt-1 block text-sm text-inchiostro">
+              <span className="mt-2 block rounded-[0.875rem] bg-limone-tenue px-3 py-2 text-sm leading-snug">
                 <strong>{proposta.condizione}:</strong> {proposta.perche}
               </span>
             ) : null}
-          </>
+          </span>
         )
 
         if (!viaDiMezzo) {
           return (
-            <label
-              key={e.id}
-              className={`rounded-controllo flex cursor-pointer items-start gap-3 px-4 py-3 ${sfondo}`}
-            >
+            <label key={e.id} className="scelta">
+              {intestazione}
               <input
                 type="checkbox"
                 name={`esclusione-${e.id}`}
                 value="si"
                 defaultChecked={esclusioni.includes(e.id)}
-                className="mt-0.5 size-5 shrink-0 accent-basilico"
+                className="spunta"
               />
-              <span>{intestazione}</span>
             </label>
           )
         }
@@ -170,32 +157,30 @@ export function CosaTogliere({
         ]
 
         return (
-          <div key={e.id} className={`rounded-controllo px-4 py-3 ${sfondo}`}>
-            {intestazione}
+          <fieldset key={e.id} className="rounded-controllo bg-fondo p-4">
+            <legend className="sr-only">{e.nome}</legend>
+            <div className="flex">{intestazione}</div>
 
             <div className="mt-3 flex flex-col gap-2">
               {opzioni.map((o) => (
-                <label
-                  key={o.id}
-                  className="rounded-controllo flex cursor-pointer items-start gap-3 bg-bianco px-3 py-2"
-                >
+                <label key={o.id} className="scelta px-3.5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[0.9375rem] leading-snug font-bold">{o.nome}</span>
+                    <span className="block text-sm leading-snug text-fumo">{o.spiega}</span>
+                  </span>
                   <input
                     type="radio"
                     name={`modo-${e.id}`}
                     value={o.id}
                     defaultChecked={scelto === o.id}
-                    className="mt-0.5 size-4 shrink-0 accent-basilico"
+                    className="spunta"
                   />
-                  <span>
-                    <span className="block text-sm font-semibold text-inchiostro">{o.nome}</span>
-                    <span className="block text-xs text-fumo">{o.spiega}</span>
-                  </span>
                 </label>
               ))}
             </div>
 
-            <p className="mt-2 text-xs text-fumo">{viaDiMezzo.quantoSiSa}</p>
-          </div>
+            <p className="mt-3 text-sm leading-snug text-fumo">{viaDiMezzo.quantoSiSa}</p>
+          </fieldset>
         )
       })}
     </div>

@@ -15,23 +15,16 @@ import {
 } from '@/lib/mazzo/etichette'
 import { NOME_STAGIONE, STAGIONI_ANNO, type Stagione } from '@/lib/mazzo/stagioni'
 
+
+import { Icona, type NomeIcona } from '../../componenti/icone'
+import { FotoPiatto } from '../../componenti/piatto'
+import { Avviso, Vuoto } from '../../componenti/ui'
 import { altreCarte, annullaCarta, salvaCarta } from '../azioni'
 
 /** Quanto bisogna trascinare perche' valga come decisione. */
 const SOGLIA = 110
 /** Sotto questo numero di carte in mano se ne chiedono altre. */
 const RISERVA = 5
-
-/** Ogni fascia ha il suo colore fisso in tutta l'app. */
-const COLORE_FASCIA: Record<FasciaMazzo, string> = {
-  colazione: 'bg-limone text-inchiostro border-limone',
-  spuntino: 'bg-limone text-inchiostro border-limone',
-  merenda: 'bg-limone text-inchiostro border-limone',
-  pranzo: 'bg-basilico text-bianco border-basilico',
-  cena: 'bg-pomodoro text-bianco border-pomodoro',
-}
-
-const SPENTA = 'bg-bianco text-fumo border-bordo'
 
 type Fatta = { carta: Carta; etichette: Etichettatura; voluta: boolean }
 
@@ -235,163 +228,160 @@ export function Sfoglia({
   return (
     // La carta che esce di lato non deve allargare la pagina: sul telefono
     // farebbe rimpicciolire tutto e spostare la barra dei tasti.
-    <div className="min-h-dvh overflow-x-clip bg-fondo pb-36">
-      <header className="mx-auto flex max-w-md items-center justify-between px-4 pt-5">
-        <Link href={ritorno} className="text-sm font-semibold text-basilico-scuro">
-          {benvenuto ? 'Basta così' : 'Le tue ricette'}
+    <div className="relative min-h-dvh overflow-x-clip pb-40">
+      <div aria-hidden="true" className="alba pointer-events-none absolute inset-x-0 top-0 h-80 [mask-image:linear-gradient(#000,transparent)]" />
+
+      <header className="relative mx-auto flex max-w-md items-center gap-3 px-5 pt-[calc(1.25rem+env(safe-area-inset-top))]">
+        <Link href={ritorno} className="tondo" aria-label={benvenuto ? 'Basta così' : 'Le tue ricette'}>
+          <Icona nome={benvenuto ? 'spunta' : 'indietro'} strokeWidth={2.4} />
         </Link>
-        <p className="cifre text-sm text-fumo">
-          {conto.si} tenute · {conto.no} scartate
+        <h1 className="min-w-0 flex-1 truncate font-marchio text-xl font-bold tracking-[-0.025em]">{mazzo.titolo}</h1>
+        <p className="cifre flex shrink-0 gap-1.5 text-sm font-bold" aria-label={`${conto.si} tenute, ${conto.no} scartate`}>
+          <span className="pillola bg-basilico-tenue text-basilico-scuro">
+            <Icona nome="cuore" className="size-3.5" />
+            {conto.si}
+          </span>
+          <span className="pillola bg-bianco text-fumo">
+            <Icona nome="croce" className="size-3.5" />
+            {conto.no}
+          </span>
         </p>
       </header>
 
-      <main className="mx-auto max-w-md px-4 pt-3">
-        <h1 className="font-marchio text-2xl text-inchiostro">{mazzo.titolo}</h1>
-
+      <main className="relative mx-auto max-w-md px-5 pt-5">
         {corrente && etichette ? (
-          <article
-            onPointerDown={giu}
-            onPointerMove={muovi}
-            onPointerUp={su}
-            onPointerCancel={su}
-            className="scheda relative mt-4 touch-pan-y overflow-hidden select-none"
-            style={{
-              transform: `translateX(${spostamento}px) rotate(${spostamento / 25}deg)`,
-              transition: trascino ? 'none' : 'transform 200ms ease',
-            }}
-          >
-            <Timbro testo="Tienila" lato="sinistra" visibile={dx / SOGLIA} colore="basilico" />
-            <Timbro testo="Scarta" lato="destra" visibile={-dx / SOGLIA} colore="pomodoro" />
+          <div className="relative">
+            {/* Le carte sotto: si vede che il mazzo continua. */}
+            {coda.length > 2 ? (
+              <span aria-hidden="true" className="absolute inset-x-7 -top-3 h-24 rounded-[1.75rem] bg-basilico/14" />
+            ) : null}
+            {coda.length > 1 ? (
+              <span aria-hidden="true" className="absolute inset-x-3.5 -top-1.5 h-24 rounded-[1.75rem] bg-[#cfe9d2]" />
+            ) : null}
 
-            {corrente.immagineUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element -- le foto arrivano da domini arbitrari
-              <img
+            <article
+              onPointerDown={giu}
+              onPointerMove={muovi}
+              onPointerUp={su}
+              onPointerCancel={su}
+              className="relative touch-pan-y overflow-hidden rounded-[1.75rem] bg-bianco shadow-sollevata select-none"
+              style={{
+                transform: `translateX(${spostamento}px) rotate(${spostamento / 25}deg)`,
+                transition: trascino ? 'none' : 'transform 200ms ease',
+              }}
+            >
+              <Timbro testo="Tienila" lato="sinistra" visibile={dx / SOGLIA} />
+              <Timbro testo="Scarta" lato="destra" visibile={-dx / SOGLIA} />
+
+              <FotoPiatto
                 src={corrente.immagineUrl}
-                alt=""
-                draggable={false}
-                className="aspect-4/3 w-full object-cover"
+                gruppi={corrente.gruppi}
+                fascia={etichette.fasce[0] ?? 'pranzo'}
+                className={corrente.immagineUrl ? 'aspect-4/3' : 'aspect-[2/1]'}
+                subito
               />
-            ) : combinazione ? (
-              <div className="flex aspect-[5/2] w-full items-end bg-limone-tenue p-5">
-                <p className="font-marchio text-xl leading-tight text-inchiostro">
-                  {corrente.ingredienti.join(' · ')}
-                </p>
-              </div>
-            ) : (
-              <div className="flex aspect-[5/2] w-full items-center justify-center bg-basilico-tenue">
-                <span className="font-marchio text-xl text-basilico-scuro">senza foto</span>
-              </div>
-            )}
 
-            <div className="p-5">
-              <h2 className="text-xl leading-snug font-bold text-inchiostro">{corrente.titolo}</h2>
-              <p className="cifre mt-1 text-sm text-fumo">{corrente.dettagli.join(' · ')}</p>
+              <div className="p-5">
+                <h2 className="font-marchio text-[1.625rem] leading-[1.1] font-extrabold tracking-[-0.03em]">
+                  {corrente.titolo}
+                </h2>
+                <p className="cifre mt-1.5 text-[0.9375rem] text-fumo">{corrente.dettagli.join(' · ')}</p>
 
-              {combinazione ? null : <Ingredienti righe={corrente.ingredienti} />}
+                {combinazione ? null : <Ingredienti righe={corrente.ingredienti} />}
 
-              <Riga titolo="Quando">
-                {mazzo.fasce.map((f) => (
-                  <Scelta
-                    key={f}
-                    accesa={etichette.fasce.includes(f)}
-                    colore={COLORE_FASCIA[f]}
-                    onClick={() => cambiaFascia(f)}
-                  >
-                    {NOME_FASCIA[f]}
-                  </Scelta>
-                ))}
-              </Riga>
-
-              {mazzo.portate.length > 0 ? (
-                <Riga titolo="Cos'è">
-                  {mazzo.portate.map((p) => (
+                <Riga titolo="Quando la mangi">
+                  {mazzo.fasce.map((f) => (
+                    <Scelta key={f} icona={f} accesa={etichette.fasce.includes(f)} onClick={() => cambiaFascia(f)}>
+                      {NOME_FASCIA[f]}
+                    </Scelta>
+                  ))}
+                  {mazzo.lavoro ? (
                     <Scelta
-                      key={p}
-                      accesa={etichette.portata === p}
-                      colore="bg-inchiostro text-bianco border-inchiostro"
-                      onClick={() => cambiaPortata(p)}
+                      icona="borsa"
+                      accesa={etichette.lavoro}
+                      onClick={() => setEtichette((e) => (e ? { ...e, lavoro: !e.lavoro } : e))}
                     >
-                      {NOME_PORTATA[p]}
+                      In ufficio
+                    </Scelta>
+                  ) : null}
+                </Riga>
+
+                {avviso ? (
+                  <Avviso tono="rosso" className="mt-3">
+                    {avviso}
+                  </Avviso>
+                ) : null}
+
+                {mazzo.portate.length > 0 ? (
+                  <Riga titolo="Cos’è">
+                    {mazzo.portate.map((p) => (
+                      <Scelta key={p} accesa={etichette.portata === p} onClick={() => cambiaPortata(p)}>
+                        {NOME_PORTATA[p]}
+                      </Scelta>
+                    ))}
+                  </Riga>
+                ) : null}
+
+                <Riga titolo="In che stagione">
+                  <Scelta
+                    accesa={etichette.stagioni.length === STAGIONI_ANNO.length}
+                    onClick={() => setEtichette((e) => (e ? { ...e, stagioni: [...STAGIONI_ANNO] } : e))}
+                  >
+                    Tutto l&apos;anno
+                  </Scelta>
+                  {STAGIONI_ANNO.map((st) => (
+                    <Scelta
+                      key={st}
+                      icona={st as NomeIcona}
+                      accesa={
+                        etichette.stagioni.includes(st) &&
+                        etichette.stagioni.length < STAGIONI_ANNO.length
+                      }
+                      onClick={() =>
+                        // Da "tutto l'anno" un tocco su una stagione vuol dire
+                        // "solo questa", non "tutte tranne questa".
+                        etichette.stagioni.length === STAGIONI_ANNO.length
+                          ? setEtichette((e) => (e ? { ...e, stagioni: [st] } : e))
+                          : cambiaStagione(st)
+                      }
+                    >
+                      {NOME_STAGIONE[st]}
                     </Scelta>
                   ))}
                 </Riga>
-              ) : null}
-
-              <Riga titolo="Stagione">
-                <Scelta
-                  accesa={etichette.stagioni.length === STAGIONI_ANNO.length}
-                  colore="bg-inchiostro text-bianco border-inchiostro"
-                  onClick={() => setEtichette((e) => (e ? { ...e, stagioni: [...STAGIONI_ANNO] } : e))}
-                >
-                  Tutto l&apos;anno
-                </Scelta>
-                {STAGIONI_ANNO.map((st) => (
-                  <Scelta
-                    key={st}
-                    accesa={
-                      etichette.stagioni.includes(st) &&
-                      etichette.stagioni.length < STAGIONI_ANNO.length
-                    }
-                    colore="bg-inchiostro text-bianco border-inchiostro"
-                    onClick={() =>
-                      // Da "tutto l'anno" un tocco su una stagione vuol dire
-                      // "solo questa", non "tutte tranne questa".
-                      etichette.stagioni.length === STAGIONI_ANNO.length
-                        ? setEtichette((e) => (e ? { ...e, stagioni: [st] } : e))
-                        : cambiaStagione(st)
-                    }
-                  >
-                    {NOME_STAGIONE[st]}
-                  </Scelta>
-                ))}
-              </Riga>
-
-              {mazzo.lavoro ? (
-                <Riga titolo="Al lavoro">
-                  <Scelta
-                    accesa={etichette.lavoro}
-                    colore="bg-basilico text-bianco border-basilico"
-                    onClick={() => setEtichette((e) => (e ? { ...e, lavoro: !e.lavoro } : e))}
-                  >
-                    Si porta in ufficio
-                  </Scelta>
-                </Riga>
-              ) : null}
-
-              {avviso ? (
-                <p role="alert" className="mt-4 text-sm font-semibold text-pomodoro">
-                  {avviso}
-                </p>
-              ) : null}
-            </div>
-          </article>
+              </div>
+            </article>
+          </div>
         ) : finite ? (
-          <div className="scheda mt-4 px-6 py-12 text-center">
-            <h2 className="font-marchio text-2xl text-inchiostro">Mazzo finito</h2>
-            <p className="mx-auto mt-3 max-w-xs text-fumo">
-              Hai visto tutte le carte. Le tue scelte le trovi nelle tue ricette, e da lì puoi
-              toglierne una quando vuoi.
-            </p>
-            <Link href={ritorno} className="bottone mt-8 hover:bg-basilico-scuro">
+          <Vuoto
+            icona="ricette"
+            titolo="Mazzo finito"
+            testo="Hai visto tutte le carte. Le tue scelte le trovi nelle tue ricette, e da lì puoi toglierne una quando vuoi."
+          >
+            <Link href={ritorno} className="bottone bottone-lime">
               {benvenuto ? 'Avanti' : 'Vedi le tue ricette'}
             </Link>
-          </div>
+          </Vuoto>
         ) : (
-          <div className="scheda mt-4 px-6 py-12 text-center text-fumo">Prendo le carte…</div>
+          <div className="scheda flex flex-col items-center gap-4 px-6 py-16 text-center text-fumo">
+            <span className="foglia size-10 animate-spin bg-linear-135 from-lime to-basilico" aria-hidden="true" />
+            Prendo le carte…
+          </div>
         )}
       </main>
 
       {corrente ? (
         <nav
           aria-label="Decidi"
-          className="fixed inset-x-0 bottom-0 z-20 border-t border-bordo bg-bianco/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+          className="fixed inset-x-0 bottom-0 z-20 bg-linear-to-t from-fondo from-60% to-transparent px-5 pt-8 pb-[calc(1rem+env(safe-area-inset-bottom))]"
         >
-          <div className="mx-auto flex max-w-md items-center gap-3 px-4 py-3">
+          <div className="mx-auto flex max-w-md items-center gap-3">
             <button
               type="button"
               onClick={() => decidi(false)}
-              className="flex-1 rounded-full border-2 border-pomodoro py-3 font-semibold text-pomodoro"
+              className="bottone min-h-15 flex-1 bg-none bg-bianco text-pomodoro shadow-sollevata"
             >
+              <Icona nome="croce" strokeWidth={2.6} />
               Scarta
             </button>
             <button
@@ -400,27 +390,12 @@ export function Sfoglia({
               disabled={!ultima}
               aria-label="Riporta l'ultima carta"
               title="Riporta l'ultima carta"
-              className="flex size-12 shrink-0 items-center justify-center rounded-full bg-fondo text-fumo disabled:opacity-30"
+              className="tondo disabled:opacity-40"
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="size-6"
-                aria-hidden="true"
-              >
-                <path d="M9 14 4 9l5-5" />
-                <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
-              </svg>
+              <Icona nome="annulla" />
             </button>
-            <button
-              type="button"
-              onClick={() => decidi(true)}
-              className="bottone flex-1 py-3 hover:bg-basilico-scuro"
-            >
+            <button type="button" onClick={() => decidi(true)} className="bottone min-h-15 flex-1">
+              <Icona nome="cuore" />
               Tienila
             </button>
           </div>
@@ -437,22 +412,19 @@ function Ingredienti({ righe }: { righe: string[] }) {
   if (righe.length === 0) return null
 
   return (
-    <div className="mt-4">
-      <ul className="space-y-1 text-[15px] text-inchiostro">
+    <div className="mt-4 rounded-[1.25rem] bg-fondo px-4 py-3.5">
+      <ul className="space-y-1.5 text-[0.9375rem]">
         {mostrate.map((r, i) => (
-          <li key={i} className="flex gap-2">
-            <span aria-hidden="true" className="mt-2 size-1.5 shrink-0 rounded-full bg-basilico" />
+          <li key={i} className="flex gap-2.5">
+            <span aria-hidden="true" className="foglia mt-[0.45em] size-2 shrink-0 bg-basilico" />
             <span>{r}</span>
           </li>
         ))}
       </ul>
       {righe.length > 7 && !tutti ? (
-        <button
-          type="button"
-          onClick={() => setTutti(true)}
-          className="mt-2 text-sm font-semibold text-basilico-scuro"
-        >
+        <button type="button" onClick={() => setTutti(true)} className="bottone-testo -mb-2 text-[0.9375rem]">
           Altri {righe.length - 7} ingredienti
+          <Icona nome="giu" className="size-4" />
         </button>
       ) : null}
     </div>
@@ -461,33 +433,27 @@ function Ingredienti({ righe }: { righe: string[] }) {
 
 function Riga({ titolo, children }: { titolo: string; children: React.ReactNode }) {
   return (
-    <div className="mt-5">
-      <p className="text-xs font-semibold tracking-wide text-fumo uppercase">{titolo}</p>
-      <div className="mt-2 flex flex-wrap gap-2">{children}</div>
+    <div className="mt-5" role="group" aria-label={titolo}>
+      <p className="nome-campo">{titolo}</p>
+      <div className="flex flex-wrap gap-2">{children}</div>
     </div>
   )
 }
 
 function Scelta({
   accesa,
-  colore,
+  icona,
   onClick,
   children,
 }: {
   accesa: boolean
-  colore: string
+  icona?: NomeIcona
   onClick: () => void
   children: React.ReactNode
 }) {
   return (
-    <button
-      type="button"
-      aria-pressed={accesa}
-      onClick={onClick}
-      className={`rounded-full border px-3.5 py-2 text-sm font-semibold transition-colors ${
-        accesa ? colore : SPENTA
-      }`}
-    >
+    <button type="button" aria-pressed={accesa} onClick={onClick} className="gettone px-3.5">
+      {icona ? <Icona nome={icona} className="size-4.5" /> : null}
       {children}
     </button>
   )
@@ -497,12 +463,10 @@ function Timbro({
   testo,
   lato,
   visibile,
-  colore,
 }: {
   testo: string
   lato: 'sinistra' | 'destra'
   visibile: number
-  colore: 'basilico' | 'pomodoro'
 }) {
   const opacita = Math.max(0, Math.min(1, visibile))
 
@@ -511,11 +475,12 @@ function Timbro({
   return (
     <span
       aria-hidden="true"
-      className={`absolute top-5 z-10 rounded-xl border-4 bg-bianco/80 px-3 py-1 font-marchio text-2xl ${
-        lato === 'sinistra' ? 'left-5 -rotate-12' : 'right-5 rotate-12'
-      } ${colore === 'basilico' ? 'border-basilico text-basilico' : 'border-pomodoro text-pomodoro'}`}
+      className={`foglia absolute top-6 z-10 flex items-center gap-2 px-6 py-3 font-marchio text-2xl font-extrabold shadow-sollevata ${
+        lato === 'sinistra' ? 'left-5 -rotate-12 bg-lime text-bosco' : 'right-5 rotate-12 bg-pomodoro text-bianco'
+      }`}
       style={{ opacity: opacita }}
     >
+      <Icona nome={lato === 'sinistra' ? 'cuore' : 'croce'} className="size-6" strokeWidth={2.4} />
       {testo}
     </span>
   )

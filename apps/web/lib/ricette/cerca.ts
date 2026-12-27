@@ -93,6 +93,8 @@ export async function cercaRicette(utenteId: number, f: Filtri) {
         ruolo: ricette.ruolo,
         fonteNome: ricette.fonteNome,
         kcal: ricette.kcal,
+        // Per disegnare il piatto quando la foto non c'e'.
+        gruppi: sql<string[]>`array(select distinct a.gruppo::text from ricetta_ingredienti ri join alimenti a on a.id = ri.alimento_id where ri.ricetta_id = ${ricette}.id limit 4)`,
         usabile: sql<boolean>`jsonb_array_length(${ricette.posti}) > 0`,
         letta: sql<boolean>`${ricette.normalizzataIl} is not null`,
       })

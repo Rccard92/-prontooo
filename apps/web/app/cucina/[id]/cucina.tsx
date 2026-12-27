@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react'
 
+import { Icona } from '../../componenti/icone'
+
 /**
  * Gli aiuti che servono davvero mentre cucini: lo schermo acceso e un timer.
  *
@@ -17,6 +19,7 @@ import { useEffect, useRef, useState } from 'react'
  */
 export function AiutiCucina() {
   const [timer, setTimer] = useState<number | null>(null)
+  const [durata, setDurata] = useState(1)
   const chiusura = useRef<(() => void) | null>(null)
 
   // Lo schermo resta acceso finche' si sta su questa pagina. Non tutti i
@@ -75,34 +78,50 @@ export function AiutiCucina() {
   const minuti = Math.floor((timer ?? 0) / 60)
   const secondi = (timer ?? 0) % 60
 
+  const quota = timer === null ? 0 : timer / durata
+
   return (
-    <section className="scheda p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-semibold text-fumo">Metti un timer</p>
-
-        {timer !== null ? (
-          <button
-            type="button"
-            onClick={() => setTimer(null)}
-            className="pillola cifre bg-limone-tenue text-inchiostro"
-          >
-            {minuti}:{String(secondi).padStart(2, '0')} · ferma
+    <section className={`rounded-scheda p-5 shadow-appoggio ${timer === null ? 'bg-bianco' : 'bosco'}`}>
+      <div className="flex items-center gap-3">
+        <span className="foglia flex size-11 items-center justify-center bg-basilico-tenue text-basilico-scuro">
+          <Icona nome="timer" className="size-6" />
+        </span>
+        <h2 className="flex-1 font-marchio text-xl font-bold tracking-[-0.02em]">
+          {timer === null ? 'Metti un timer' : 'Sta andando'}
+        </h2>
+        {timer === null ? null : (
+          <button type="button" onClick={() => setTimer(null)} className="gettone">
+            Ferma
           </button>
-        ) : null}
+        )}
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        {[3, 5, 8, 10, 15, 20, 30].map((m) => (
-          <button
-            key={m}
-            type="button"
-            onClick={() => setTimer(m * 60)}
-            className="pillola cifre bg-fondo text-inchiostro hover:bg-limone-tenue"
-          >
-            {m} min
-          </button>
-        ))}
-      </div>
+      {timer === null ? (
+        <div className="fila mt-4">
+          {[3, 5, 8, 10, 15, 20, 30, 45].map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => {
+                setDurata(m * 60)
+                setTimer(m * 60)
+              }}
+              className="gettone cifre"
+            >
+              {m} min
+            </button>
+          ))}
+        </div>
+      ) : (
+        <>
+          <p role="timer" className="cifre mt-4 font-marchio text-6xl leading-none font-extrabold tracking-[-0.04em]">
+            {minuti}:{String(secondi).padStart(2, '0')}
+          </p>
+          <div className="mt-4 h-2 overflow-hidden rounded-full bg-bianco/18">
+            <div className="h-full rounded-full bg-lime transition-[width] duration-1000 ease-linear" style={{ width: `${quota * 100}%` }} />
+          </div>
+        </>
+      )}
     </section>
   )
 }

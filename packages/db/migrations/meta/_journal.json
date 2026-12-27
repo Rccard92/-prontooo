@@ -162,6 +162,13 @@
       "when": 1798409278396,
       "tag": "0022_many_network",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798412767047,
+      "tag": "0023_lying_namorita",
+      "breakpoints": true
     }
   ]
 }

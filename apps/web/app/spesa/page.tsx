@@ -1,18 +1,21 @@
-import { utenteConProfilo } from '@/lib/accesso/sessione'
-import { sposta } from '@/lib/giornata/settimana'
-import { lunediDi } from '@/lib/spesa/calcola'
-import { type VoceLibera, vociLibere } from '@/lib/spesa/libere'
-import { type ConsiglioSpesa, spesaConOfferte } from '@/lib/spesa/offerte'
-
 import Link from 'next/link'
 
+import { utenteConProfilo } from '@/lib/accesso/sessione'
 import { laCasa } from '@/lib/casa/archivio'
+import { oggi } from '@/lib/giornata/componi'
+import { sposta } from '@/lib/giornata/settimana'
 import { leggiProfilo } from '@/lib/profilo/leggi'
+import { NOME_REPARTO, type Reparto } from '@prontooo/db/alimenti'
+import { lunediDi } from '@/lib/spesa/calcola'
 import { type PrezzoAlChilo, costoDi, inEuro } from '@/lib/spesa/costo'
-import { prezziPer } from '@/lib/spesa/prezzi'
+import { type VoceLibera, vociLibere } from '@/lib/spesa/libere'
+import { costoVoce } from '@/lib/spesa/negozi'
+import { type SpesaDivisa, type VoceConOfferte, spesaConOfferte } from '@/lib/spesa/offerte'
 
-import { Navigazione } from '../componenti/navigazione'
-
+import { Icona, iconaDi } from '../componenti/icone'
+import { Insegna } from '../componenti/insegna'
+import { Invia } from '../componenti/invia'
+import { Avviso, Barra, Bollo, Nervature, Pagina, Riquadro, Testata, Vuoto } from '../componenti/ui'
 import {
   aggiungiInDispensa,
   mettiViaLaSpesa,
@@ -20,15 +23,13 @@ import {
   salvaTetto,
   scriviVoce,
   segnaPrezzo,
+  settimanaConLeOfferte,
   spunta,
   spuntaVoceLibera,
   togliVoceLibera,
 } from './azioni'
 
 export const dynamic = 'force-dynamic'
-
-const campoPiccolo =
-  'cifre rounded-controllo border border-bordo bg-bianco px-2 py-1.5 text-right text-base text-inchiostro outline-none focus:border-basilico'
 
 const dataBreve = new Intl.DateTimeFormat('it-IT', {
   day: 'numeric',
@@ -42,28 +43,30 @@ function etichetta(data: string, piu = 0): string {
   return dataBreve.format(new Date(Date.UTC(a ?? 2026, (m ?? 1) - 1, (g ?? 1) + piu)))
 }
 
+const NIENTE: SpesaDivisa = {
+  voci: [],
+  fermate: [],
+  resto: [],
+  risparmio: 0,
+  risparmioNoto: 0,
+  altre: [],
+}
+
 export default async function Spesa({
   searchParams,
 }: {
-  searchParams: Promise<{ settimana?: string }>
+  searchParams: Promise<{ settimana?: string; vista?: string; fatta?: string }>
 }) {
-  const prossima = (await searchParams).settimana === 'prossima'
+  const { settimana: quale, vista, fatta } = await searchParams
+  const prossima = quale === 'prossima'
   const settimana = prossima ? sposta(lunediDi(), 7) : lunediDi()
-  const vuota: ConsiglioSpesa = {
-    gruppi: [],
-    tappe: [],
-    guadagnoSeconda: 0,
-    soloNellaSeconda: 0,
-    valeDueTappe: false,
-  }
-
-  let consiglio = vuota
-  let libere: VoceLibera[] = []
-
   const utenteId = await utenteConProfilo()
 
+  let spesa = NIENTE
+  let libere: VoceLibera[] = []
+
   try {
-    ;[consiglio, libere] = await Promise.all([
+    ;[spesa, libere] = await Promise.all([
       spesaConOfferte(utenteId, settimana),
       vociLibere(utenteId, settimana),
     ])
@@ -71,337 +74,512 @@ export default async function Spesa({
     console.error('calcolo della lista fallito:', errore)
   }
 
-  const { gruppi, tappe } = consiglio
-  let prezzi = new Map<number, PrezzoAlChilo>()
-  const voci = gruppi.flatMap((g) => g.voci)
   const [casa, suo] = await Promise.all([laCasa(utenteId), leggiProfilo(utenteId)])
-
-  try {
-    prezzi = await prezziPer(
-      utenteId,
-      voci.map((v) => v.alimentoId),
-    )
-  } catch (errore) {
-    console.error('lettura dei prezzi fallita:', errore)
-  }
-
+  const { voci, fermate, resto } = spesa
   const costo = costoDi(
     voci.map((v) => ({ alimentoId: v.alimentoId, quantita: v.daComprare })),
-    prezzi,
+    new Map(
+      voci.flatMap((v): [number, PrezzoAlChilo][] => (v.prezzo ? [[v.alimentoId, v.prezzo]] : [])),
+    ),
   )
   const tetto = suo?.tettoSpesa == null ? null : Number(suo.tettoSpesa)
   const senzaPrezzo = costo.totali - costo.coperte
   const oltre = tetto !== null && costo.euro > tetto
-  const delPiano = gruppi.reduce((t, g) => t + g.voci.length, 0)
-  const totale = delPiano + libere.length
-  const presi =
-    gruppi.reduce((t, g) => t + g.voci.filter((v) => v.spuntato).length, 0) +
-    libere.filter((v) => v.spuntato).length
+  const totale = voci.length + libere.length
+  const presi = voci.filter((v) => v.spuntato).length + libere.filter((v) => v.spuntato).length
+  const senzaNegozi = (suo?.supermercati ?? []).length === 0
+  const perNegozio = fermate.length > 0 && vista !== 'reparto'
+  const qui = (altro: string) =>
+    `/spesa?${[prossima ? 'settimana=prossima' : '', altro].filter(Boolean).join('&')}`
+  const reparti = [...new Set(voci.map((v) => v.reparto))]
 
   return (
-    <div className="min-h-dvh bg-fondo">
-      <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-10">
-        <h1 className="font-marchio text-3xl text-inchiostro sm:text-4xl">La spesa</h1>
-        <p className="cifre mt-1 text-sm text-fumo">
-          dal {etichetta(settimana)} al {etichetta(settimana, 6)}
-          {totale > 0 ? ` · ${presi} su ${totale} presi` : ''}
-        </p>
-        {casa && casa.persone.length > 1 ? (
-          <p className="mt-1 text-sm text-fumo">
-            La spesa di {casa.nome}: dentro ci sono i piani di{' '}
-            {casa.persone.map((p) => p.nome).join(' e ')}.
-          </p>
+    <Pagina attiva="spesa">
+      <Testata
+        titolo="La spesa"
+        sotto={
+          <>
+            <span className="cifre">
+              Dal {etichetta(settimana)} al {etichetta(settimana, 6)}
+            </span>
+            {casa && casa.persone.length > 1
+              ? `, per ${casa.nome}: ${casa.persone.map((p) => p.nome).join(' e ')}`
+              : ''}
+          </>
+        }
+      />
+
+      <Segmenti
+        nome="Settimana"
+        voci={[
+          { href: '/spesa', nome: 'Questa', attiva: !prossima },
+          { href: '/spesa?settimana=prossima', nome: 'La prossima', attiva: prossima },
+        ]}
+      />
+
+      {fatta ? (
+        <Avviso tono="verde" className="mt-4">
+          Settimana rifatta sulle offerte. I pasti già segnati e quelli tenuti fermi non li ho
+          toccati.
+        </Avviso>
+      ) : null}
+
+      {totale > 0 ? (
+        <section className="bosco relative mt-4 overflow-hidden rounded-[2rem] p-5 shadow-sollevata">
+          <Nervature className="-top-14 -right-20 size-60 text-bianco/8" />
+          <div className="relative flex items-end justify-between gap-4">
+            <p>
+              <span className="cifre font-marchio text-[3.25rem] leading-none font-extrabold tracking-[-0.05em] text-lime">
+                {presi}
+              </span>
+              <span className="cifre ml-1.5 text-base font-semibold text-bianco/80">
+                su {totale} {presi === 1 ? 'presa' : 'prese'}
+              </span>
+            </p>
+            {costo.coperte > 0 ? (
+              <p className="text-right">
+                <span className="block text-sm text-bianco/75">{senzaPrezzo > 0 ? 'almeno' : 'circa'}</span>
+                <span className="cifre block font-marchio text-2xl leading-tight font-bold tracking-[-0.03em]">
+                  {inEuro(costo.euro)}
+                </span>
+              </p>
+            ) : null}
+          </div>
+          <Barra quota={(presi / totale) * 100} className="relative mt-4 h-3 bg-bianco/18" />
+
+          {spesa.risparmio >= 0.5 ? (
+            <p className="cifre relative mt-4 flex items-center gap-2 text-[0.9375rem] font-bold text-lime">
+              <Icona nome="offerta" className="size-5" />
+              Con le offerte risparmi circa {inEuro(spesa.risparmio)}
+            </p>
+          ) : null}
+
+          {presi > 0 ? (
+            <form action={mettiViaLaSpesa} className="relative mt-5">
+              <input type="hidden" name="settimana" value={settimana} />
+              <Invia attesa="Metto via…" className="bottone bottone-lime w-full">
+                <Icona nome="dispensa" />
+                {presi === 1 ? 'Metti in dispensa la cosa presa' : `Metti in dispensa le ${presi} cose prese`}
+              </Invia>
+            </form>
+          ) : null}
+        </section>
+      ) : null}
+
+      <section className="scheda mt-4 p-4">
+        <form action={scriviVoce} key={libere.length} className="flex gap-2">
+          <input
+            name="nome"
+            autoComplete="off"
+            maxLength={80}
+            placeholder="Caffè, carta forno…"
+            aria-label="Aggiungi alla lista"
+            className="campo min-w-0 flex-1"
+          />
+          <button type="submit" className="bottone min-h-13 w-13 shrink-0 px-0" aria-label="Aggiungi" title="Aggiungi">
+            <Icona nome="piu" className="size-6" strokeWidth={2.6} />
+          </button>
+        </form>
+
+        {libere.length > 0 ? (
+          <ul className="mt-2 divide-y divide-bordo">
+            {libere.map((v) => (
+              <li key={v.id} className="flex items-center gap-1">
+                <form action={spuntaVoceLibera} className="min-w-0 flex-1">
+                  <input type="hidden" name="id" value={v.id} />
+                  <input type="hidden" name="spuntato" value={v.spuntato ? 'si' : 'no'} />
+                  <button type="submit" className="flex min-h-13 w-full items-center gap-3 text-left">
+                    <Segno preso={v.spuntato} />
+                    <span className={`min-w-0 flex-1 font-semibold ${v.spuntato ? 'text-fumo line-through' : ''}`}>
+                      {v.nome}
+                    </span>
+                  </button>
+                </form>
+                <form action={togliVoceLibera}>
+                  <input type="hidden" name="id" value={v.id} />
+                  <button
+                    type="submit"
+                    aria-label={`Togli ${v.nome}`}
+                    className="flex size-11 items-center justify-center rounded-full text-fumo active:bg-pomodoro-tenue active:text-pomodoro"
+                  >
+                    <Icona nome="croce" />
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
         ) : null}
+      </section>
 
-        <nav aria-label="Settimana" className="mt-4 flex gap-2">
-          {[
-            { href: '/spesa', nome: 'Questa settimana', attiva: !prossima },
-            { href: '/spesa?settimana=prossima', nome: 'La prossima', attiva: prossima },
-          ].map((v) => (
-            <Link
-              key={v.href}
-              href={v.href}
-              aria-current={v.attiva ? 'page' : undefined}
-              className={`pillola ${v.attiva ? 'bg-basilico text-bianco' : 'bg-bianco text-fumo'}`}
-            >
-              {v.nome}
-            </Link>
-          ))}
-        </nav>
+      {senzaNegozi ? (
+        <Link
+          href="/profilo?apri=supermercati#supermercati"
+          className="luce-colazione mt-4 flex items-center gap-4 rounded-[1.75rem] p-4 shadow-appoggio active:scale-[0.99]"
+        >
+          <span className="foglia flex size-13 shrink-0 items-center justify-center bg-bosco text-lime">
+            <Icona nome="negozio" className="size-7" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block font-marchio text-lg leading-tight font-bold tracking-[-0.02em]">
+              Dove fai la spesa?
+            </span>
+            <span className="mt-0.5 block text-[0.9375rem] leading-snug">
+              Scegli i supermercati e ti dico cosa è in offerta e dove.
+            </span>
+          </span>
+          <Icona nome="avanti" className="size-4" strokeWidth={2.4} />
+        </Link>
+      ) : null}
 
-        <section className="scheda mt-4 p-5">
-          <form action={scriviVoce} key={libere.length} className="flex gap-2">
-            <input
-              name="nome"
-              autoComplete="off"
-              maxLength={80}
-              placeholder="Caffè, carta forno…"
-              aria-label="Aggiungi alla lista"
-              className="rounded-controllo min-w-0 flex-1 border border-bordo bg-bianco px-3 py-2 text-base text-inchiostro outline-none focus:border-basilico"
-            />
-            <button type="submit" className="bottone-chiaro shrink-0">
-              Aggiungi
-            </button>
+      {voci.length === 0 ? (
+        <Vuoto
+          icona="spesa"
+          titolo="Dal piano non serve niente"
+          testo="La lista nasce dai pasti della settimana. Preparo i giorni che mancano ed esce da sola."
+          className="mt-4"
+        >
+          <form action={preparaSettimana}>
+            <input type="hidden" name="settimana" value={settimana} />
+            <Invia attesa="Preparo i pasti…" className="bottone bottone-lime">
+              Prepara la settimana
+            </Invia>
           </form>
+        </Vuoto>
+      ) : (
+        <>
+          {fermate.length > 0 ? (
+            <Segmenti
+              nome="Come la vedi"
+              className="mt-7"
+              voci={[
+                { href: qui(''), nome: 'Per negozio', attiva: perNegozio },
+                { href: qui('vista=reparto'), nome: 'Per reparto', attiva: !perNegozio },
+              ]}
+            />
+          ) : null}
 
-          {libere.length > 0 ? (
-            <ul className="mt-3 flex flex-col gap-1.5">
-              {libere.map((v) => (
-                <li
-                  key={v.id}
-                  className={`rounded-controllo flex items-center gap-2 px-3 py-2 ${
-                    v.spuntato ? 'bg-basilico-tenue' : 'bg-fondo'
-                  }`}
-                >
-                  <form action={spuntaVoceLibera} className="min-w-0 flex-1">
-                    <input type="hidden" name="id" value={v.id} />
-                    <input type="hidden" name="spuntato" value={v.spuntato ? 'si' : 'no'} />
-                    <button type="submit" className="flex w-full items-center gap-3 text-left">
-                      <span
-                        className={`size-5 shrink-0 rounded-full border-2 ${
-                          v.spuntato ? 'border-basilico bg-basilico' : 'border-bordo bg-bianco'
-                        }`}
-                      />
-                      <span
-                        className={`min-w-0 flex-1 text-base ${
-                          v.spuntato ? 'text-fumo line-through' : 'text-inchiostro'
-                        }`}
-                      >
-                        {v.nome}
+          <div className={`flex flex-col gap-4 ${fermate.length > 0 ? 'mt-4' : 'mt-7'}`}>
+            {perNegozio ? (
+              <>
+                {fermate.map((f, i) => (
+                  <Gruppo
+                    key={f.chiave}
+                    bollo={<Insegna nome={f.insegna} className="size-12" />}
+                    titolo={f.insegna}
+                    sotto={[
+                      f.puntoVendita,
+                      `${f.voci.length} ${f.voci.length === 1 ? 'cosa' : 'cose'} in offerta`,
+                      i > 0 ? 'vale il viaggio' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    voci={f.voci}
+                    settimana={settimana}
+                  />
+                ))}
+                {resto.length > 0 ? (
+                  <Gruppo
+                    bollo={<Bollo icona="spesa" className="size-12" />}
+                    titolo="Tutto il resto"
+                    sotto={`Non è in offerta: prendilo da ${fermate[0]!.insegna}, o dove ti trovi`}
+                    voci={resto}
+                    settimana={settimana}
+                  />
+                ) : null}
+                {spesa.altre.length > 0 ? (
+                  <p className="px-1 text-[0.9375rem] text-fumo">
+                    {spesa.altre.map((a) => `${a.nome} ha ${a.quante} ${a.quante === 1 ? 'cosa' : 'cose'} in offerta`).join(', ')}
+                    , ma non rende il giro in più.
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              reparti.map((r) => (
+                <Gruppo
+                  key={r}
+                  bollo={<Bollo icona={iconaDi(r)} className="size-12" />}
+                  titolo={NOME_REPARTO[r as Reparto] ?? r}
+                  sotto={`${voci.filter((v) => v.reparto === r).length} da prendere`}
+                  voci={voci.filter((v) => v.reparto === r)}
+                  settimana={settimana}
+                />
+              ))
+            )}
+          </div>
+
+          {!senzaNegozi && sposta(settimana, 6) >= oggi() ? (
+            <section className="luce-colazione mt-7 rounded-[2rem] p-5 shadow-appoggio">
+              <div className="flex items-center gap-3">
+                <span className="foglia flex size-12 shrink-0 items-center justify-center bg-bosco text-lime">
+                  <Icona nome="offerta" className="size-6" />
+                </span>
+                <h2 className="font-marchio text-xl leading-tight font-bold tracking-[-0.025em]">
+                  Fammi la settimana con le offerte
+                </h2>
+              </div>
+              {spesa.voci.some((v) => v.offerte.length > 0) || fermate.length > 0 ? null : (
+                <p className="mt-3 text-[0.9375rem] font-semibold">
+                  Su questa lista non ho ancora offerte. I volantini li leggo da solo, qualche ora dopo
+                  che scegli i negozi.
+                </p>
+              )}
+              <p className="mt-3 text-[0.9375rem]">
+                Rifaccio i pasti che non hai ancora mangiato, scegliendo prima i piatti con dentro
+                quello che costa meno. Gusti ed esclusioni restano i tuoi.
+              </p>
+              <form action={settimanaConLeOfferte} className="mt-4">
+                <input type="hidden" name="settimana" value={settimana} />
+                <Invia attesa="Scelgo i piatti…">Rifai i pasti sulle offerte</Invia>
+              </form>
+            </section>
+          ) : null}
+
+          <Riquadro titolo="Quanto spendi" icona="euro" className="mt-4">
+            {costo.coperte > 0 ? (
+              <p className={`cifre font-marchio text-[2rem] leading-none font-extrabold tracking-[-0.04em] ${oltre ? 'text-pomodoro' : ''}`}>
+                {senzaPrezzo > 0 ? 'almeno ' : 'circa '}
+                {inEuro(costo.euro)}
+              </p>
+            ) : null}
+            {tetto !== null && tetto > 0 && costo.coperte > 0 ? (
+              <Barra quota={(costo.euro / tetto) * 100} oltre={oltre} className="mt-3 h-3" />
+            ) : null}
+            <p className="cifre mt-3 text-[0.9375rem] text-fumo">
+              {oltre ? `Sei ${inEuro(costo.euro - tetto!)} sopra il tuo tetto. ` : ''}
+              {senzaPrezzo > 0
+                ? `Di ${senzaPrezzo} cose su ${costo.totali} non so il prezzo, e non lo invento. Aprile e scrivi quanto le paghi: la volta dopo le so.`
+                : 'Coi prezzi delle offerte certe e di quello che hai pagato tu.'}
+            </p>
+            <form action={salvaTetto} className="mt-4 flex items-end gap-2">
+              <label className="min-w-0 flex-1">
+                <span className="nome-campo">Tetto a settimana, in euro</span>
+                <input
+                  key={tetto ?? 0}
+                  name="tetto"
+                  inputMode="decimal"
+                  defaultValue={tetto ?? ''}
+                  placeholder="Nessuno"
+                  className="campo cifre"
+                />
+              </label>
+              <button type="submit" className="bottone-chiaro min-h-13">
+                Salva
+              </button>
+            </form>
+          </Riquadro>
+
+          <form action={preparaSettimana} className="mt-4">
+            <input type="hidden" name="settimana" value={settimana} />
+            <Invia attesa="Preparo i pasti…" className="bottone-chiaro min-h-13 w-full">
+              <Icona nome="calendario" />
+              Prepara i giorni che mancano
+            </Invia>
+          </form>
+        </>
+      )}
+    </Pagina>
+  )
+}
+
+/** Due strade, una accesa: un solo pezzo diviso in due. */
+function Segmenti({
+  nome,
+  voci,
+  className = 'mt-5',
+}: {
+  nome: string
+  voci: { href: string; nome: string; attiva: boolean }[]
+  className?: string
+}) {
+  return (
+    <nav aria-label={nome} className={`flex rounded-full bg-basilico-tenue p-1 ${className}`}>
+      {voci.map((v) => (
+        <Link
+          key={v.href}
+          href={v.href}
+          scroll={false}
+          aria-current={v.attiva ? 'page' : undefined}
+          className={`flex min-h-11 flex-1 items-center justify-center rounded-full text-[0.9375rem] font-bold ${
+            v.attiva ? 'bg-bianco text-inchiostro shadow-appoggio' : 'text-basilico-scuro'
+          }`}
+        >
+          {v.nome}
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
+function Segno({ preso }: { preso: boolean }) {
+  return (
+    <span
+      className={`foglia flex size-7 shrink-0 items-center justify-center ${
+        preso ? 'bg-basilico text-bianco' : 'bg-bianco inset-ring-2 inset-ring-[#a9c4b3]'
+      }`}
+    >
+      {preso ? <Icona nome="spunta" className="size-4.5" strokeWidth={3} /> : null}
+    </span>
+  )
+}
+
+function Gruppo({
+  bollo,
+  titolo,
+  sotto,
+  voci,
+  settimana,
+}: {
+  bollo: React.ReactNode
+  titolo: string
+  sotto: string
+  voci: VoceConOfferte[]
+  settimana: string
+}) {
+  return (
+    <section className="scheda overflow-hidden">
+      <div className="flex items-center gap-3.5 px-4 pt-4 pb-2">
+        {bollo}
+        <div className="min-w-0">
+          <h2 className="font-marchio text-xl leading-tight font-bold tracking-[-0.02em]">{titolo}</h2>
+          <p className="cifre text-sm text-fumo">{sotto}</p>
+        </div>
+      </div>
+      {/* Le prese scendono in fondo: sopra resta quello che manca. */}
+      <ul className="divide-y divide-bordo px-4">
+        {[...voci]
+          .sort((a, b) => Number(a.spuntato) - Number(b.spuntato))
+          .map((v) => (
+            <Riga key={v.alimentoId} voce={v} settimana={settimana} />
+          ))}
+      </ul>
+    </section>
+  )
+}
+
+function Riga({ voce, settimana }: { voce: VoceConOfferte; settimana: string }) {
+  const { scelta, prezzo } = voce
+  const dubbia = scelta ? undefined : voce.offerte.find((o) => !o.certa)
+  const euro = scelta
+    ? costoVoce(scelta, voce)
+    : prezzo
+      ? (prezzo.alChilo * voce.daComprare) / 1000
+      : null
+
+  return (
+    <li className="relative py-1.5">
+      <form action={spunta} className="pr-11">
+        <input type="hidden" name="alimento" value={voce.alimentoId} />
+        <input type="hidden" name="settimana" value={settimana} />
+        <input type="hidden" name="spuntato" value={voce.spuntato ? 'si' : 'no'} />
+        <button
+          type="submit"
+          className={`flex min-h-13 w-full items-center gap-3 text-left ${voce.spuntato ? 'opacity-55' : ''}`}
+          aria-label={`${voce.spuntato ? 'Togli dal carrello' : 'Metti nel carrello'}: ${voce.nome}`}
+        >
+          <Segno preso={voce.spuntato} />
+          <span className="min-w-0 flex-1">
+            <span className={`block leading-snug font-bold ${voce.spuntato ? 'line-through' : ''}`}>
+              {voce.nome}
+            </span>
+            {scelta && !voce.spuntato ? (
+              <span className="cifre mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fumo">
+                <span className="pillola bg-lime text-bosco">
+                  {inEuro(scelta.prezzo)}
+                  {scelta.prezzoPieno ? (
+                    <s className="font-semibold opacity-65">{inEuro(scelta.prezzoPieno)}</s>
+                  ) : null}
+                </span>
+                {[scelta.marca, scelta.formato].filter(Boolean).join(' · ')}
+              </span>
+            ) : dubbia && !voce.spuntato ? (
+              <span className="pillola mt-1 bg-limone-tenue">
+                {inEuro(dubbia.prezzo)} · da verificare
+              </span>
+            ) : null}
+          </span>
+          <span className="cifre shrink-0 text-right">
+            <span className="block font-bold">
+              {voce.daComprare} {voce.unita}
+            </span>
+            {euro !== null ? <span className="block text-sm text-fumo">circa {inEuro(euro)}</span> : null}
+          </span>
+        </button>
+      </form>
+
+      <details className="group">
+        <summary
+          aria-label={`Prezzo e scorte: ${voce.nome}`}
+          className="absolute top-3 -right-2.5 flex size-11 items-center justify-center rounded-full text-fumo"
+        >
+          <Icona nome="giu" className="size-4.5 transition-transform group-open:rotate-180" strokeWidth={2.2} />
+        </summary>
+        <div className="mt-1 mb-3 grid gap-4 rounded-[1.25rem] bg-fondo p-4">
+          {voce.offerte.length > 0 ? (
+            <ul className="space-y-2.5">
+              {voce.offerte.slice(0, 4).map((o) => (
+                <li key={o.id} className="flex items-center gap-3 text-[0.9375rem]">
+                  <Insegna nome={o.insegna} className="size-8 text-sm" />
+                  <span className="min-w-0 flex-1 leading-snug">
+                    {[o.nomeGrezzo, o.marca, o.formato].filter(Boolean).join(', ')}
+                    {o.certa ? null : <span className="block text-sm text-fumo">Da verificare</span>}
+                  </span>
+                  <span className="cifre shrink-0 text-right font-bold">
+                    {inEuro(o.prezzo)}
+                    {o.prezzoUnitario !== null ? (
+                      <span className="block text-sm font-normal text-fumo">
+                        {inEuro(o.prezzoUnitario)}/{o.unitaPrezzo ?? 'kg'}
                       </span>
-                    </button>
-                  </form>
-                  <form action={togliVoceLibera}>
-                    <input type="hidden" name="id" value={v.id} />
-                    <button type="submit" className="text-sm font-semibold text-fumo">
-                      Togli
-                    </button>
-                  </form>
+                    ) : null}
+                  </span>
                 </li>
               ))}
             </ul>
           ) : null}
-        </section>
 
-        {presi > 0 ? (
-          <form action={mettiViaLaSpesa} className="mt-4">
-            <input type="hidden" name="settimana" value={settimana} />
-            <button type="submit" className="bottone w-full hover:bg-basilico-scuro">
-              {presi === 1 ? 'Metti in dispensa la cosa presa' : `Metti in dispensa le ${presi} cose prese`}
-            </button>
-          </form>
-        ) : null}
-
-        {delPiano === 0 ? (
-          <form action={preparaSettimana} className="scheda mt-6 px-6 py-12 text-center">
-            <input type="hidden" name="settimana" value={settimana} />
-            <h2 className="font-marchio text-2xl text-inchiostro">Dal piano non serve niente</h2>
-            <p className="mx-auto mt-2 max-w-md text-base text-fumo">
-              La lista nasce dai pasti della settimana. Preparo i giorni che mancano e la lista esce da
-              sola: cambi un pasto e cambia anche lei.
+          {voce.inDispensa > 0 ? (
+            <p className="cifre text-[0.9375rem] text-fumo">
+              In casa ne hai già {voce.inDispensa} {voce.unita}: qui c&rsquo;è solo quello che manca.
             </p>
-            <button type="submit" className="bottone mt-6 hover:bg-basilico-scuro">
-              Prepara la settimana
+          ) : null}
+
+          <form action={segnaPrezzo} className="flex items-end gap-2">
+            <input type="hidden" name="alimento" value={voce.alimentoId} />
+            <label className="min-w-0 flex-1">
+              <span className="nome-campo text-sm">
+                Quanto lo paghi, al {voce.unita === 'ml' ? 'litro' : 'chilo'}
+              </span>
+              <input
+                key={prezzo?.alChilo ?? 0}
+                name="alChilo"
+                inputMode="decimal"
+                placeholder="€"
+                defaultValue={prezzo ? prezzo.alChilo.toFixed(2).replace('.', ',') : ''}
+                className="campo cifre"
+              />
+            </label>
+            <button type="submit" className="bottone-chiaro min-h-13">
+              Ricorda
             </button>
           </form>
-        ) : (
-          <>
-            <section className="scheda mt-6 p-5">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h2 className="font-marchio text-xl text-inchiostro">Quanto spendi</h2>
-                <p className={`cifre text-xl font-bold ${oltre ? 'text-pomodoro' : 'text-inchiostro'}`}>
-                  {costo.coperte === 0
-                    ? 'non lo so ancora'
-                    : `${senzaPrezzo > 0 ? 'almeno' : 'circa'} ${inEuro(costo.euro)}`}
-                </p>
-              </div>
 
-              {tetto !== null && tetto > 0 && costo.coperte > 0 ? (
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-fondo">
-                  <div
-                    className={`h-full rounded-full ${oltre ? 'bg-pomodoro' : 'bg-basilico'}`}
-                    style={{ width: `${Math.min(100, (costo.euro / tetto) * 100)}%` }}
-                  />
-                </div>
-              ) : null}
-
-              <p className="cifre mt-2 text-sm text-fumo">
-                {senzaPrezzo > 0
-                  ? `Di ${senzaPrezzo} cose su ${costo.totali} non so il prezzo, e non lo invento. Toccale e scrivi quanto le paghi: la volta dopo le so.`
-                  : 'Coi prezzi delle offerte certe e di quello che hai pagato tu.'}
-                {oltre ? ` Sei ${inEuro(costo.euro - tetto!)} sopra il tuo tetto.` : ''}
-              </p>
-
-              <form action={salvaTetto} className="mt-3 flex items-end gap-2">
-                <label className="text-sm font-semibold text-inchiostro">
-                  Tetto a settimana €
-                  <input
-                    key={tetto ?? 0}
-                    name="tetto"
-                    inputMode="decimal"
-                    defaultValue={tetto ?? ''}
-                    placeholder="nessuno"
-                    className={`${campoPiccolo} mt-1 block w-28`}
-                  />
-                </label>
-                <button type="submit" className="bottone-chiaro">
-                  Salva
-                </button>
-              </form>
-            </section>
-
-            {tappe.length > 0 ? (
-              <section className="scheda mt-6 p-5">
-                <h2 className="font-marchio text-xl text-inchiostro">Dove conviene</h2>
-
-                <ul className="mt-3 flex flex-col gap-1.5">
-                  {tappe.map((t) => (
-                    <li
-                      key={`${t.insegna}-${t.puntoVendita ?? ''}`}
-                      className="rounded-controllo flex flex-wrap items-baseline justify-between gap-2 bg-fondo px-3 py-2"
-                    >
-                      <span className="text-inchiostro">
-                        {t.insegna}
-                        {t.puntoVendita ? <span className="text-fumo"> · {t.puntoVendita}</span> : null}
-                      </span>
-                      <span className="cifre text-sm text-fumo">
-                        {t.quante} cose · {inEuro(t.spesa)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-
-                <p className="mt-3 text-sm text-fumo">
-                  {tappe.length < 2
-                    ? 'Una tappa sola: tutto quello che è in offerta sta qui.'
-                    : consiglio.valeDueTappe
-                      ? `La seconda tappa vale la pena: risparmi ${inEuro(consiglio.guadagnoSeconda)} e ci trovi altre ${consiglio.soloNellaSeconda} cose.`
-                      : 'Fermati alla prima. La seconda tappa non recupera il tempo che costa.'}
-                </p>
-              </section>
-            ) : null}
-
-            <div className="mt-6 flex flex-col gap-5">
-              {gruppi.map((gruppo) => (
-                <section key={gruppo.reparto} className="scheda p-5">
-                  <h2 className="font-marchio text-xl text-inchiostro">{gruppo.nome}</h2>
-
-                  <div className="mt-3 flex flex-col gap-1.5">
-                    {gruppo.voci.map((voce) => {
-                      const prezzo = prezzi.get(voce.alimentoId)
-
-                      return (
-                        <div
-                          key={voce.alimentoId}
-                          className={`rounded-controllo px-3 py-2 ${
-                            voce.spuntato ? 'bg-basilico-tenue' : 'bg-fondo'
-                          }`}
-                        >
-                          <form action={spunta}>
-                            <input type="hidden" name="alimento" value={voce.alimentoId} />
-                            <input type="hidden" name="settimana" value={settimana} />
-                            <input type="hidden" name="spuntato" value={voce.spuntato ? 'si' : 'no'} />
-                            <button
-                              type="submit"
-                              className="flex w-full items-center gap-3 text-left"
-                              aria-label={`${voce.spuntato ? 'Togli dal carrello' : 'Metti nel carrello'}: ${voce.nome}`}
-                            >
-                              <span
-                                className={`size-5 shrink-0 rounded-full border-2 ${
-                                  voce.spuntato ? 'border-basilico bg-basilico' : 'border-bordo bg-bianco'
-                                }`}
-                              />
-                              <span
-                                className={`min-w-0 flex-1 text-base ${
-                                  voce.spuntato ? 'text-fumo line-through' : 'text-inchiostro'
-                                }`}
-                              >
-                                {voce.nome}
-                              </span>
-                              <span className="cifre shrink-0 text-base font-bold text-inchiostro">
-                                {voce.daComprare} {voce.unita}
-                              </span>
-                            </button>
-                          </form>
-
-                          <details className="mt-1 pl-8">
-                            <summary className="cifre flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm text-fumo [&::-webkit-details-marker]:hidden">
-                              {prezzo ? (
-                                <span>circa {inEuro((prezzo.alChilo * voce.daComprare) / 1000)}</span>
-                              ) : (
-                                <span className="underline underline-offset-4">prezzo o già in casa</span>
-                              )}
-                              {voce.inDispensa > 0 ? (
-                                <span>
-                                  hai già {voce.inDispensa} {voce.unita}
-                                </span>
-                              ) : null}
-                              {voce.migliore ? (
-                                <span className="pillola bg-basilico-tenue text-basilico-scuro">
-                                  {voce.migliore.insegna} {inEuro(voce.migliore.prezzo)}
-                                </span>
-                              ) : voce.offerte.length > 0 ? (
-                                <span className="pillola bg-limone-tenue text-inchiostro">
-                                  {voce.offerte[0]!.insegna} {inEuro(voce.offerte[0]!.prezzo)} · da
-                                  verificare
-                                </span>
-                              ) : null}
-                            </summary>
-
-                            <div className="flex flex-wrap items-end gap-x-5 gap-y-3 pt-3 pb-1">
-                              <form action={aggiungiInDispensa} className="flex items-end gap-2">
-                                <input type="hidden" name="alimento" value={voce.alimentoId} />
-                                <label className="text-xs text-fumo">
-                                  In casa ne ho ({voce.unita})
-                                  <input
-                                    key={voce.daComprare}
-                                    name="quantita"
-                                    inputMode="decimal"
-                                    defaultValue={voce.daComprare}
-                                    className={`${campoPiccolo} mt-1 block w-24`}
-                                  />
-                                </label>
-                                <button type="submit" className="pillola bg-bianco text-inchiostro">
-                                  Ce l&rsquo;ho
-                                </button>
-                              </form>
-
-                              <form action={segnaPrezzo} className="flex items-end gap-2">
-                                <input type="hidden" name="alimento" value={voce.alimentoId} />
-                                <label className="text-xs text-fumo">
-                                  Lo pago € al {voce.unita === 'ml' ? 'litro' : 'chilo'}
-                                  <input
-                                    key={prezzo?.alChilo ?? 0}
-                                    name="alChilo"
-                                    inputMode="decimal"
-                                    defaultValue={prezzo ? prezzo.alChilo.toFixed(2).replace('.', ',') : ''}
-                                    className={`${campoPiccolo} mt-1 block w-24`}
-                                  />
-                                </label>
-                                <button type="submit" className="pillola bg-bianco text-inchiostro">
-                                  Ricorda
-                                </button>
-                              </form>
-                            </div>
-                          </details>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </section>
-              ))}
-            </div>
-
-            <form action={preparaSettimana} className="mt-6">
-              <input type="hidden" name="settimana" value={settimana} />
-              <button type="submit" className="bottone-chiaro w-full hover:bg-basilico hover:text-bianco">
-                Prepara i giorni che mancano
-              </button>
-            </form>
-          </>
-        )}
-      </main>
-      <Navigazione attiva="spesa" />
-    </div>
+          <form action={aggiungiInDispensa} className="flex items-end gap-2">
+            <input type="hidden" name="alimento" value={voce.alimentoId} />
+            <label className="min-w-0 flex-1">
+              <span className="nome-campo text-sm">Ce l&rsquo;hai già? Quanto, in {voce.unita}</span>
+              <input
+                key={voce.daComprare}
+                name="quantita"
+                inputMode="decimal"
+                defaultValue={voce.daComprare}
+                className="campo cifre"
+              />
+            </label>
+            <button type="submit" className="bottone-chiaro min-h-13">
+              Ce l&rsquo;ho
+            </button>
+          </form>
+        </div>
+      </details>
+    </li>
   )
 }

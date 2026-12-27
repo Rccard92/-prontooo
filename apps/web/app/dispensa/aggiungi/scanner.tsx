@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 
 import { codiceValido } from '@/lib/dispensa/modello'
 
+import { Avviso } from '../../componenti/ui'
+
 /** Il lettore che Chrome su Android ha gia' dentro. TypeScript non lo conosce. */
 type Lettore = { detect(sorgente: HTMLVideoElement): Promise<{ rawValue: string }[]> }
 type CostruttoreLettore = new (opzioni: { formats: string[] }) => Lettore
@@ -97,22 +99,26 @@ export function Scanner({
   }, [])
 
   return (
-    <div className="scheda mt-5 overflow-hidden">
+    <div className="bosco mt-5 overflow-hidden rounded-[2rem] shadow-sollevata">
       {errore ? (
-        <p className="px-5 py-8 text-center text-base text-pomodoro">{errore}</p>
+        <Avviso tono="rosso" icona="foto" className="m-5">
+          {errore}
+        </Avviso>
       ) : (
-        <div className="relative aspect-4/3 bg-inchiostro">
+        <div className="relative aspect-4/3">
           <video ref={video} muted playsInline className="size-full object-cover" />
-          <div className="rounded-controllo pointer-events-none absolute inset-x-8 top-1/2 h-24 -translate-y-1/2 border-2 border-bianco" />
+          {/* Il mirino: quello che sta dentro si vede, il resto si scurisce. */}
+          <div className="pointer-events-none absolute inset-x-8 top-1/2 h-28 -translate-y-1/2 rounded-[1.25rem] border-[3px] border-lime shadow-[0_0_0_999px_rgb(10_46_32/0.5)]" />
         </div>
       )}
-      <button
-        type="button"
-        onClick={chiudi}
-        className="w-full px-5 py-3 text-base font-semibold text-fumo"
-      >
-        Chiudi la fotocamera
-      </button>
+      <div className="p-4">
+        {errore ? null : (
+          <p className="mb-3 text-center text-[0.9375rem] text-bianco/85">Metti il codice dentro il riquadro.</p>
+        )}
+        <button type="button" onClick={chiudi} className="bottone-chiaro w-full">
+          Chiudi la fotocamera
+        </button>
+      </div>
     </div>
   )
 }

@@ -14,6 +14,7 @@ import {
 } from './etichette'
 import { propostaStagioni } from './stagioni'
 import { conviventi } from '../casa/archivio'
+import { gruppiDi } from '../cibo'
 import { leggiProfilo } from '../profilo/leggi'
 import { porzioniVere } from '../ricette/porzioni'
 
@@ -44,6 +45,8 @@ export type Carta = {
   /** Una riga sotto il titolo: fonte, minuti, dolce o salata. */
   dettagli: string[]
   ingredienti: string[]
+  /** Le famiglie da disegnare quando la foto non c'e'. */
+  gruppi: string[]
   proposta: Etichettatura
 }
 
@@ -62,6 +65,7 @@ function cartaDaCombinazione(id: string): Carta | null {
       ...(c.weekend ? ['Da weekend'] : []),
     ],
     ingredienti: c.alimenti.map((a) => a.nome),
+    gruppi: gruppiDi(c.alimenti.map((a) => a.nome)),
     proposta: {
       fasce: [...c.fasce],
       portata: null,
@@ -282,6 +286,7 @@ async function carte(righe: RigaCarta[]): Promise<Carta[]> {
         ...(aTesta > 0 ? [`circa ${aTesta} kcal a porzione`] : []),
       ],
       ingredienti: sue.map((i) => i.riga),
+      gruppi: [...new Set(gruppi)],
       proposta: {
         ...propostaPerRicetta(r.ruolo, gruppi),
         stagioni: propostaStagioni(

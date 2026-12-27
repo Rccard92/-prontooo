@@ -52,6 +52,7 @@ export type {
   RicettaIngrediente,
   SceltaPiatto,
   SpesaSpuntato,
+  Supermercato,
   Utente,
   VoceDispensa,
   Volantino,

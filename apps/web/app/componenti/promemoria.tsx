@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 
 import { disiscriviTelefono, iscriviTelefono } from '../azioni-promemoria'
 
+import { Avviso, Bollo } from './ui'
+
 /** La chiave pubblica VAPID arriva in base64url e il browser la vuole in byte. */
 function inByte(base64url: string): ArrayBuffer {
   const riempito = base64url.replace(/-/g, '+').replace(/_/g, '/')
@@ -104,29 +106,38 @@ export function Promemoria({ chiavePubblica }: { chiavePubblica: string }) {
 
   if (stato === 'negato') {
     return (
-      <p className="mt-4 text-sm text-fumo">
+      <Avviso tono="chiaro" icona="campana">
         Le notifiche sono bloccate per questo sito. Si riaprono dalle impostazioni del telefono.
-      </p>
+      </Avviso>
     )
   }
 
+  const acceso = stato === 'acceso'
+
   return (
-    <div className="mt-4 flex flex-wrap items-center gap-3">
+    <div className="scheda flex items-center gap-3.5 p-4">
+      <Bollo icona="campana" luce={acceso ? 'luce-colazione' : undefined} />
+      <div className="min-w-0 flex-1">
+        <p className="leading-snug font-bold">Promemoria</p>
+        <p className="mt-0.5 text-sm leading-snug text-fumo">
+          Due soli: la sera se non hai segnato o qualcosa scade, il giovedì per fare la settimana.
+        </p>
+      </div>
       <button
         type="button"
-        onClick={stato === 'acceso' ? spegni : accendi}
+        role="switch"
+        aria-checked={acceso}
+        aria-label={acceso ? 'Spegni i promemoria' : 'Accendi i promemoria'}
+        onClick={acceso ? spegni : accendi}
         disabled={stato === 'attesa'}
-        className={stato === 'acceso' ? 'pillola bg-fondo text-fumo' : 'bottone-chiaro'}
+        className={`flex h-9 w-15 shrink-0 items-center rounded-full p-1 transition-colors disabled:opacity-50 ${
+          acceso ? 'bg-basilico' : 'bg-[#a9c4b3]'
+        }`}
       >
-        {stato === 'attesa'
-          ? 'Un attimo…'
-          : stato === 'acceso'
-            ? 'Spegni i promemoria'
-            : 'Accendi i promemoria'}
+        <span
+          className={`foglia size-7 bg-bianco shadow-appoggio transition-transform ${acceso ? 'translate-x-6' : ''}`}
+        />
       </button>
-      <span className="text-sm text-fumo">
-        Due soli: la sera se non hai registrato, il giovedì per fare la settimana.
-      </span>
     </div>
   )
 }

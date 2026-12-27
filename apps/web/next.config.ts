@@ -7,8 +7,8 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: new URL('../../', import.meta.url).pathname,
   poweredByHeader: false,
   // Le foto arrivano gia' rimpicciolite dal telefono, ma il limite predefinito
-  // e' un mega e uno scontrino lungo lo passa.
-  experimental: { serverActions: { bodySizeLimit: '4mb' } },
+  // e' un mega. Venti servono al volantino caricato a mano.
+  experimental: { serverActions: { bodySizeLimit: '20mb' } },
 }
 
 export default nextConfig

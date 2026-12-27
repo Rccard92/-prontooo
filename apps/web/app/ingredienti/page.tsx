@@ -7,7 +7,10 @@ import { utenteConProfilo } from '@/lib/accesso/sessione'
 import { listaAttiva, righePerFascia, tutteLeListe, vociDi } from '@/lib/lista/archivio'
 import { arrotonda, nutrientiDi, obiettivoDa, sommaNutrienti } from '@/lib/lista/modello'
 
-import { Navigazione } from '../componenti/navigazione'
+import { Contatore } from '../componenti/contatore'
+import { Icona } from '../componenti/icone'
+import { Invia } from '../componenti/invia'
+import { Avviso, Cassetto, Nervature, Pagina, Riquadro, Testata, Titolino, luceDi } from '../componenti/ui'
 
 import {
   aggiungiVoce,
@@ -21,53 +24,20 @@ import {
 
 export const dynamic = 'force-dynamic'
 
-const campo =
-  'rounded-controllo border border-bordo bg-fondo px-3 py-2 text-base text-inchiostro outline-none focus:border-basilico'
-
-function Vuoto() {
+function CaricaPdf({ id, children }: { id: string; children: string }) {
   return (
-    <div className="scheda p-6 sm:p-10">
-      <h2 className="font-marchio text-2xl text-inchiostro">Da dove partiamo</h2>
-      <p className="mt-2 max-w-xl text-base text-fumo">
-        Qui dentro sta l&rsquo;elenco di cosa puoi mangiare, per pasto, con i grammi. È da questo
-        che nascono le ricette del giorno e la lista della spesa. Due strade, stesso risultato.
-      </p>
-
-      <div className="mt-8 grid gap-5 sm:grid-cols-2">
-        <form action={leggiPdf} className="rounded-controllo bg-fondo p-5">
-          <h3 className="text-base font-bold text-inchiostro">Ho la dieta del nutrizionista</h3>
-          <p className="mt-1 text-sm text-fumo">
-            Carica il PDF. Leggo alimenti, quantità e pasti, e ti dico cosa ho capito prima di
-            tenerlo.
-          </p>
-          <input
-            type="file"
-            name="pdf"
-            id="pdf"
-            accept="application/pdf"
-            required
-            className="mt-4 block w-full text-sm text-fumo file:mr-3 file:rounded-full file:border-0 file:bg-basilico-tenue file:px-4 file:py-2 file:text-sm file:font-semibold file:text-basilico-scuro"
-          />
-          <button type="submit" className="bottone mt-4 w-full hover:bg-basilico-scuro">
-            Leggi il PDF
-          </button>
-        </form>
-
-        <div className="rounded-controllo bg-fondo p-5">
-          <h3 className="text-base font-bold text-inchiostro">Me la faccio da solo</h3>
-          <p className="mt-1 text-sm text-fumo">
-            Spunti quello che ti piace, diviso per categoria, e i pasti li costruisco io: ogni
-            alimento finisce solo nei pasti dove ha senso. Nessun nutrizionista richiesto.
-          </p>
-          <Link
-            href="/ingredienti/gusti"
-            className="bottone-chiaro mt-4 block w-full text-center hover:bg-basilico hover:text-bianco"
-          >
-            Scegli cosa ti piace
-          </Link>
-        </div>
-      </div>
-    </div>
+    <form action={leggiPdf} className="grid gap-3">
+      <input
+        type="file"
+        name="pdf"
+        id={id}
+        accept="application/pdf"
+        required
+        aria-label="Il PDF della dieta"
+        className="campo cursor-pointer px-3 text-[0.9375rem] text-fumo file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-basilico-tenue file:px-4 file:py-1.5 file:font-bold file:text-basilico-scuro"
+      />
+      <Invia attesa="Leggo la dieta…">{children}</Invia>
+    </form>
   )
 }
 
@@ -98,260 +68,283 @@ export default async function Ingredienti({
   )
 
   return (
-    <div className="min-h-dvh bg-fondo">
-      <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
-        <h1 className="font-marchio text-3xl text-inchiostro sm:text-4xl">I miei ingredienti</h1>
+    <Pagina attiva="profilo">
+      <Testata
+        titolo="La tua lista"
+        torna={{ href: '/profilo', nome: 'Profilo' }}
+        sotto="Cosa puoi mangiare in ogni pasto, coi grammi. Serve a chi segue la dieta del nutrizionista: tutti gli altri scelgono dalle ricette."
+      />
 
-        {errore ? (
-          <p className="rounded-controllo bg-pomodoro-tenue mt-5 px-4 py-3 text-sm text-pomodoro">
-            {errore}
-          </p>
-        ) : null}
+      {errore ? (
+        <Avviso tono="rosso" className="mt-5">
+          {errore}
+        </Avviso>
+      ) : null}
+      {salvati ? (
+        <Avviso tono="verde" className="mt-5">
+          Salvati {salvati} alimenti, e i pasti sono costruiti. Da qui puoi correggere i grammi.
+        </Avviso>
+      ) : null}
+      {importate ? (
+        <Avviso tono="verde" className="mt-5">
+          Letto: {importate} voci.{' '}
+          {Number(dacollegare) > 0
+            ? `${dacollegare} non le ho riconosciute e te le ho segnate in rosso: collegale una volta sola.`
+            : 'Le ho riconosciute tutte.'}
+        </Avviso>
+      ) : null}
 
-        {salvati ? (
-          <p className="rounded-controllo mt-5 bg-basilico-tenue px-4 py-3 text-sm text-basilico-scuro">
-            Salvati {salvati} alimenti, e i pasti sono costruiti. Da qui puoi correggere i grammi.
-          </p>
-        ) : null}
+      {!lista ? (
+        <div className="mt-5 grid gap-4">
+          <Riquadro
+            titolo="Ho la dieta del nutrizionista"
+            icona="documento"
+            spiega="Carica il PDF. Leggo alimenti, quantità e pasti, e ti dico cosa ho capito."
+          >
+            <CaricaPdf id="pdf">Leggi il PDF</CaricaPdf>
+          </Riquadro>
+          <Riquadro
+            titolo="Me la faccio da solo"
+            icona="verdura"
+            spiega="Spunti quello che ti piace, e ogni alimento finisce solo nei pasti dove ha senso."
+          >
+            <Link href="/ingredienti/gusti" className="bottone-chiaro min-h-13 w-full">
+              Scegli cosa ti piace
+            </Link>
+          </Riquadro>
+        </div>
+      ) : (
+        <>
+          <section className="bosco relative mt-5 overflow-hidden rounded-[2rem] p-5 shadow-sollevata">
+            <Nervature className="-top-14 -right-20 size-60 text-bianco/8" />
+            <p className="relative font-marchio text-xl font-bold tracking-[-0.02em]">{lista.nome}</p>
+            <p className="cifre relative mt-1 text-bianco/80">
+              {voci.length} voci, circa {totaleGiorno.kcal} kcal e {totaleGiorno.proteine} g di
+              proteine al giorno
+            </p>
+            <Link href="/ingredienti/gusti" className="bottone bottone-lime relative mt-4 w-full">
+              Cambia i gusti
+            </Link>
+          </section>
 
-        {importate ? (
-          <p className="rounded-controllo bg-basilico-tenue mt-5 px-4 py-3 text-sm text-basilico-scuro">
-            Letto: {importate} voci.{' '}
-            {Number(dacollegare) > 0
-              ? `${dacollegare} non le ho riconosciute e te le ho segnate in rosso: collegale una volta sola.`
-              : 'Le ho riconosciute tutte.'}
-          </p>
-        ) : null}
-
-        {!lista ? (
-          <div className="mt-6">
-            <Vuoto />
-          </div>
-        ) : (
-          <>
-            <div className="scheda mt-6 flex flex-wrap items-center justify-between gap-4 p-5">
-              <div>
-                <p className="text-base font-bold text-inchiostro">{lista.nome}</p>
-                <p className="cifre text-sm text-fumo">
-                  {voci.length} voci · circa {totaleGiorno.kcal} kcal al giorno · {totaleGiorno.proteine}g
-                  proteine
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Link
-                  href="/ingredienti/gusti"
-                  className="bottone-chiaro hover:bg-basilico hover:text-bianco"
-                >
-                  Cambia i gusti
-                </Link>
-              </div>
-              <form action={leggiPdf} className="flex items-center gap-2">
-                <input
-                  type="file"
-                  name="pdf"
-                  id="pdf-nuovo"
-                  accept="application/pdf"
-                  required
-                  className="block w-40 text-xs text-fumo file:mr-2 file:rounded-full file:border-0 file:bg-basilico-tenue file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-basilico-scuro"
-                />
-                <button type="submit" className="bottone-chiaro hover:bg-basilico hover:text-bianco">
-                  Carica dieta nuova
-                </button>
-              </form>
-            </div>
-
-            {daCollegare.length > 0 ? (
-              <div className="scheda mt-5 p-5">
-                <h2 className="text-base font-bold text-pomodoro">
-                  {daCollegare.length} voci da collegare
-                </h2>
-                <p className="mt-1 text-sm text-fumo">
-                  Non le ho riconosciute. Collegale a un alimento e non te lo chiedo più.
-                </p>
-                <div className="mt-4 flex flex-col gap-2">
-                  {daCollegare.map((v) => (
-                    <form
-                      key={v.id}
-                      action={collegaAlimento}
-                      className="rounded-controllo flex flex-wrap items-center gap-2 bg-pomodoro-tenue px-3 py-2"
-                    >
+          {daCollegare.length > 0 ? (
+            <Riquadro
+              titolo={daCollegare.length === 1 ? 'Una voce da collegare' : `${daCollegare.length} voci da collegare`}
+              icona="attenzione"
+              spiega="Non le ho riconosciute. Collegale a un alimento e non te lo chiedo più."
+              className="mt-4"
+            >
+              <ul className="grid gap-3">
+                {daCollegare.map((v) => (
+                  <li key={v.id}>
+                    <form action={collegaAlimento} className="grid gap-2.5 rounded-[1.25rem] bg-pomodoro-tenue p-3.5">
                       <input type="hidden" name="voce" value={v.id} />
-                      <span className="min-w-0 flex-1 text-sm font-semibold text-inchiostro">
+                      <p className="leading-snug font-bold">
                         {v.testoGrezzo}
-                        <span className="ml-2 text-xs font-normal text-fumo">{NOMI[v.fascia as never] ?? v.fascia}</span>
-                      </span>
-                      <select name="alimento" id={`collega-${v.id}`} className={`${campo} text-sm`}>
-                        {vocabolario.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.nome}
-                          </option>
-                        ))}
-                      </select>
-                      <button type="submit" className="bottone-chiaro">
-                        Collega
-                      </button>
-                    </form>
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            <div className="mt-8 flex flex-col gap-6">
-              {FASCE.map((fascia) => {
-                const righe = righePerFascia(voci, fascia)
-                const perFascia = arrotonda(obiettivoDa(righe))
-                const ammessi = vocabolario.filter((a) => a.fasce.includes(fascia))
-
-                return (
-                  <section key={fascia} className="scheda p-5">
-                    <div className="flex flex-wrap items-baseline justify-between gap-3">
-                      <h2 className="font-marchio text-2xl text-inchiostro">{NOMI[fascia]}</h2>
-                      {righe.length > 0 ? (
-                        <span className="cifre text-sm text-fumo">circa {perFascia.kcal} kcal</span>
-                      ) : null}
-                    </div>
-
-                    {righe.length === 0 ? (
-                      <p className="mt-2 text-sm text-fumo">
-                        Ancora niente. Aggiungi il primo alimento qui sotto.
+                        <span className="font-medium text-fumo"> · {NOMI[v.fascia as never] ?? v.fascia}</span>
                       </p>
-                    ) : (
-                      <div className="mt-4 flex flex-col gap-4">
-                        {righe.map((riga) => (
-                          <div key={riga.riga} className="rounded-controllo bg-fondo p-3">
-                            <p className="text-xs font-semibold text-fumo">
-                              Scegli una di queste
-                            </p>
-                            <div className="mt-2 flex flex-col gap-1.5">
-                              {riga.voci.map((v) => {
-                                const q = Number(v.quantita)
-                                const n = arrotonda(nutrientiDi(v.alimento, q))
+                      <div className="flex gap-2">
+                        <select
+                          name="alimento"
+                          id={`collega-${v.id}`}
+                          aria-label={`Alimento per ${v.testoGrezzo}`}
+                          className="campo min-w-0 flex-1"
+                        >
+                          {vocabolario.map((a) => (
+                            <option key={a.id} value={a.id}>
+                              {a.nome}
+                            </option>
+                          ))}
+                        </select>
+                        <button type="submit" className="bottone min-h-13 shrink-0 px-5">
+                          Collega
+                        </button>
+                      </div>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            </Riquadro>
+          ) : null}
 
-                                return (
-                                  <div
-                                    key={v.id}
-                                    className="flex flex-wrap items-center gap-2 rounded-controllo bg-bianco px-3 py-2"
-                                  >
-                                    <span className="min-w-0 flex-1 text-sm text-inchiostro">
-                                      {v.alimento?.nome ?? v.testoGrezzo}
-                                      {v.alimento ? (
-                                        <span className="cifre ml-2 text-xs text-fumo">
-                                          {n.kcal} kcal
-                                        </span>
-                                      ) : null}
-                                    </span>
+          {FASCE.map((fascia) => {
+            const righe = righePerFascia(voci, fascia)
+            const perFascia = arrotonda(obiettivoDa(righe))
+            const ammessi = vocabolario.filter((a) => a.fasce.includes(fascia))
 
-                                    <form action={cambiaQuantita} className="flex items-center gap-1">
-                                      <input type="hidden" name="voce" value={v.id} />
-                                      <input
-                                        type="number"
-                                        name="quantita"
-                                        id={`q-${v.id}`}
-                                        min={0}
-                                        step={5}
-                                        defaultValue={q}
-                                        className="cifre w-20 rounded-controllo border border-bordo bg-fondo px-2 py-1 text-right text-sm text-inchiostro outline-none focus:border-basilico"
-                                      />
-                                      <span className="text-xs text-fumo">{v.unita}</span>
-                                      <button type="submit" className="pillola bg-basilico-tenue text-basilico-scuro">
-                                        Salva
-                                      </button>
-                                    </form>
+            return (
+              <Cassetto
+                key={fascia}
+                titolo={NOMI[fascia]}
+                icona={fascia}
+                luce={luceDi(fascia)}
+                sotto={
+                  righe.length > 0
+                    ? `${righe.reduce((t, r) => t + r.voci.length, 0)} alimenti, circa ${perFascia.kcal} kcal`
+                    : 'Ancora niente: aggiungi il primo alimento'
+                }
+              >
+                {righe.map((riga) => (
+                  <div key={riga.riga} className="mb-3 rounded-[1.25rem] bg-fondo px-3.5 pt-3 pb-3.5">
+                    <p className="text-sm font-bold text-fumo">
+                      {riga.voci.length > 1 ? 'Una di queste' : 'Sempre questo'}
+                    </p>
+                    <ul className="divide-y divide-bordo">
+                      {riga.voci.map((v) => {
+                        const q = Number(v.quantita)
+                        const nome = v.alimento?.nome ?? v.testoGrezzo
 
-                                    <form action={togliVoce}>
-                                      <input type="hidden" name="voce" value={v.id} />
-                                      <button type="submit" className="pillola bg-pomodoro-tenue text-pomodoro">
-                                        Togli
-                                      </button>
-                                    </form>
-                                  </div>
-                                )
-                              })}
-
-                              <form action={aggiungiVoce} className="mt-1 flex flex-wrap items-center gap-2">
-                                <input type="hidden" name="lista" value={lista.id} />
-                                <input type="hidden" name="fascia" value={fascia} />
-                                <input type="hidden" name="riga" value={riga.riga} />
-                                <select
-                                  name="alimento"
-                                  id={`alt-${fascia}-${riga.riga}`}
-                                  className={`${campo} flex-1 text-sm`}
+                        return (
+                          <li key={v.id} className="py-3">
+                            <div className="flex items-center gap-2">
+                              <p className="min-w-0 flex-1 leading-snug font-bold">
+                                {nome}
+                                {v.alimento ? (
+                                  <span className="cifre block text-sm font-medium text-fumo">
+                                    {arrotonda(nutrientiDi(v.alimento, q)).kcal} kcal
+                                  </span>
+                                ) : null}
+                              </p>
+                              <form action={togliVoce}>
+                                <input type="hidden" name="voce" value={v.id} />
+                                <button
+                                  type="submit"
+                                  aria-label={`Togli ${nome}`}
+                                  className="-mr-2 flex size-11 items-center justify-center rounded-full text-fumo active:bg-pomodoro-tenue active:text-pomodoro"
                                 >
-                                  {ammessi.map((a) => (
-                                    <option key={a.id} value={a.id}>
-                                      {a.nome}
-                                    </option>
-                                  ))}
-                                </select>
-                                <button type="submit" className="bottone-chiaro">
-                                  Aggiungi alternativa
+                                  <Icona nome="cestino" />
                                 </button>
                               </form>
                             </div>
-                          </div>
-                        ))}
-                      </div>
+                            <form action={cambiaQuantita} className="mt-1.5 flex items-center justify-between gap-2">
+                              <input type="hidden" name="voce" value={v.id} />
+                              <Contatore
+                                key={q}
+                                id={`q-${v.id}`}
+                                nome="quantita"
+                                etichetta={`Quantità di ${nome}`}
+                                valore={q}
+                                max={2000}
+                                passo={5}
+                                unita={v.unita}
+                              />
+                              <button type="submit" className="bottone-chiaro">
+                                Salva
+                              </button>
+                            </form>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                    <Aggiungi
+                      lista={lista.id}
+                      fascia={fascia}
+                      riga={riga.riga}
+                      ammessi={ammessi}
+                      nome="Aggiungi un’alternativa"
+                    />
+                  </div>
+                ))}
+
+                <Aggiungi
+                  lista={lista.id}
+                  fascia={fascia}
+                  ammessi={ammessi}
+                  nome={`Aggiungi a ${NOMI[fascia].toLowerCase()}`}
+                />
+              </Cassetto>
+            )
+          })}
+
+          <Riquadro
+            titolo="Hai una dieta nuova?"
+            icona="documento"
+            spiega="La lista di adesso resta fra le altre: ci torni quando vuoi."
+            className="mt-4"
+          >
+            <CaricaPdf id="pdf-nuovo">Carica dieta nuova</CaricaPdf>
+          </Riquadro>
+
+          {liste.length > 1 ? (
+            <>
+              <Titolino>Le altre liste</Titolino>
+              <ul className="scheda divide-y divide-bordo px-4">
+                {liste.map((l) => (
+                  <li key={l.id} className="flex min-h-16 items-center gap-2 py-2.5">
+                    <span className="min-w-0 flex-1 leading-snug font-bold">{l.nome}</span>
+                    {l.attiva ? (
+                      <span className="pillola bg-lime text-bosco">In uso</span>
+                    ) : (
+                      <>
+                        <form action={rendiAttiva}>
+                          <input type="hidden" name="lista" value={l.id} />
+                          <button type="submit" className="bottone-chiaro">
+                            Usa questa
+                          </button>
+                        </form>
+                        <form action={eliminaLista}>
+                          <input type="hidden" name="lista" value={l.id} />
+                          <button
+                            type="submit"
+                            aria-label={`Elimina ${l.nome}`}
+                            className="flex size-11 items-center justify-center rounded-full text-fumo active:bg-pomodoro-tenue active:text-pomodoro"
+                          >
+                            <Icona nome="cestino" />
+                          </button>
+                        </form>
+                      </>
                     )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </>
+      )}
+    </Pagina>
+  )
+}
 
-                    <form action={aggiungiVoce} className="mt-4 flex flex-wrap items-center gap-2 border-t border-bordo pt-4">
-                      <input type="hidden" name="lista" value={lista.id} />
-                      <input type="hidden" name="fascia" value={fascia} />
-                      <select name="alimento" id={`nuovo-${fascia}`} className={`${campo} flex-1 text-sm`}>
-                        {ammessi.map((a) => (
-                          <option key={a.id} value={a.id}>
-                            {a.nome}
-                          </option>
-                        ))}
-                      </select>
-                      <button type="submit" className="bottone hover:bg-basilico-scuro">
-                        Aggiungi a {NOMI[fascia].toLowerCase()}
-                      </button>
-                    </form>
-                  </section>
-                )
-              })}
-            </div>
-
-            {liste.length > 1 ? (
-              <section className="scheda mt-8 p-5">
-                <h2 className="text-base font-bold text-inchiostro">Le altre liste</h2>
-                <div className="mt-3 flex flex-col gap-2">
-                  {liste.map((l) => (
-                    <div
-                      key={l.id}
-                      className="rounded-controllo flex flex-wrap items-center gap-2 bg-fondo px-3 py-2"
-                    >
-                      <span className="min-w-0 flex-1 text-sm text-inchiostro">
-                        {l.nome}
-                        {l.attiva ? (
-                          <span className="pillola ml-2 bg-basilico-tenue text-basilico-scuro">in uso</span>
-                        ) : null}
-                      </span>
-                      {!l.attiva ? (
-                        <>
-                          <form action={rendiAttiva}>
-                            <input type="hidden" name="lista" value={l.id} />
-                            <button type="submit" className="pillola bg-basilico-tenue text-basilico-scuro">
-                              Usa questa
-                            </button>
-                          </form>
-                          <form action={eliminaLista}>
-                            <input type="hidden" name="lista" value={l.id} />
-                            <button type="submit" className="pillola bg-pomodoro-tenue text-pomodoro">
-                              Elimina
-                            </button>
-                          </form>
-                        </>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-          </>
-        )}
-      </main>
-      <Navigazione />
-    </div>
+/** Chiuso e' una riga; aperto, l'alimento da scegliere. */
+function Aggiungi({
+  lista,
+  fascia,
+  riga,
+  ammessi,
+  nome,
+}: {
+  lista: number
+  fascia: string
+  riga?: number
+  ammessi: { id: number; nome: string }[]
+  nome: string
+}) {
+  return (
+    <details>
+      <summary className="mt-2 flex min-h-11 items-center gap-2 font-bold text-basilico-scuro">
+        <Icona nome="piu" className="size-4.5" strokeWidth={2.6} />
+        {nome}
+      </summary>
+      <form action={aggiungiVoce} className="mt-1 flex gap-2">
+        <input type="hidden" name="lista" value={lista} />
+        <input type="hidden" name="fascia" value={fascia} />
+        {riga === undefined ? null : <input type="hidden" name="riga" value={riga} />}
+        <select
+          name="alimento"
+          id={riga === undefined ? `nuovo-${fascia}` : `alt-${fascia}-${riga}`}
+          aria-label={nome}
+          className="campo min-w-0 flex-1"
+        >
+          {ammessi.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.nome}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="bottone min-h-13 shrink-0 px-5">
+          Aggiungi
+        </button>
+      </form>
+    </details>
   )
 }

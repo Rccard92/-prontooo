@@ -46,6 +46,8 @@ export type Contesto = {
   inCasa: Map<number, number | null>
   /** Quanto spesso far uscire un alimento: salute, abitudini, offerte. */
   pesi: Map<number, number>
+  /** Quando hai chiesto la settimana con le offerte: cosa e' in offerta. */
+  offerte?: Set<number>
   settimaneSenzaRipetere: number
   minuti: Record<string, number>
 }
@@ -155,6 +157,20 @@ export function peso(
     if (giorni === undefined) continue
 
     voto *= giorni === null ? 1.1 : giorni <= 2 ? 5 : giorni <= 5 ? 2.5 : 1.15
+  }
+
+  // Chiesta apposta, l'offerta pesa davvero. Contano gli ingredienti che fanno
+  // il piatto: l'olio scontato non rende conveniente una ricetta. Resta un
+  // peso: esclusioni, stagione e "non lo stesso di ieri" decidono prima.
+  if (c.offerte) {
+    const contano = p.ingredienti.filter((i) => i.grammi >= 40)
+    const scontati = contano.filter((i) => c.offerte!.has(i.alimento.id)).length
+
+    const quota = scontati / Math.max(1, contano.length)
+
+    // Al quadrato: un contorno scontato c'e' in mezzo ricettario e da solo non
+    // deve decidere, un piatto scontato quasi per intero si'.
+    voto *= 1 + 12 * quota * quota
   }
 
   const medie = p.ingredienti.map((i) => c.pesi.get(i.alimento.id) ?? 1)

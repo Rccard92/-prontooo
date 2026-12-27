@@ -1,11 +1,9 @@
-import Link from 'next/link'
-
 import { utenteConProfilo } from '@/lib/accesso/sessione'
 import { luogoPerReparto } from '@/lib/dispensa/modello'
 import { oggi } from '@/lib/giornata/componi'
 import { leggiAlimenti } from '@/lib/profilo/leggi'
 
-import { Navigazione } from '../../componenti/navigazione'
+import { Pagina, Testata } from '../../componenti/ui'
 
 import { Aggiungi } from './aggiungi'
 
@@ -22,15 +20,13 @@ export default async function PaginaAggiungi() {
   }))
 
   return (
-    <div className="min-h-dvh bg-fondo">
-      <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-10">
-        <Link href="/dispensa" className="text-sm font-semibold text-basilico-scuro">
-          Torna alla dispensa
-        </Link>
-        <h1 className="font-marchio mt-2 text-3xl text-inchiostro sm:text-4xl">Cosa metti via</h1>
-        <Aggiungi vocabolario={vocabolario} oggi={oggi()} />
-      </main>
-      <Navigazione attiva="dispensa" />
-    </div>
+    <Pagina attiva="dispensa">
+      <Testata
+        torna={{ href: '/dispensa', nome: 'Torna alla dispensa' }}
+        titolo="Cosa metti via"
+        sotto="Una cosa dopo l’altra: salvi e resti qui."
+      />
+      <Aggiungi vocabolario={vocabolario} oggi={oggi()} />
+    </Pagina>
   )
 }

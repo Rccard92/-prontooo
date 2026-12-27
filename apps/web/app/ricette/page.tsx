@@ -5,94 +5,71 @@ import { leggiProfilo } from '@/lib/profilo/leggi'
 import { PER_PAGINA, cercaRicette } from '@/lib/ricette/cerca'
 import { eRuolo } from '@/lib/ricette/mie'
 
-import { Navigazione, durata } from '../componenti/navigazione'
+import { Icona } from '../componenti/icone'
+import { durata } from '../componenti/navigazione'
+import { FotoPiatto } from '../componenti/piatto'
+import { Pagina, Testata, Vuoto } from '../componenti/ui'
 
 export const dynamic = 'force-dynamic'
 
 type RigaCatalogo = Awaited<ReturnType<typeof cercaRicette>>['righe'][number]
 
-/** Ogni ruolo ha il suo colore e il suo nome, sempre gli stessi in tutta l'app. */
-const stileRuolo: Record<string, { nome: string; classe: string }> = {
-  primo: { nome: 'Primo', classe: 'bg-basilico-tenue text-basilico-scuro' },
-  secondo: { nome: 'Secondo', classe: 'bg-pomodoro-tenue text-pomodoro' },
-  piatto_unico: { nome: 'Piatto unico', classe: 'bg-basilico-tenue text-basilico-scuro' },
-  dolce: { nome: 'Dolce', classe: 'bg-limone-tenue text-inchiostro' },
-  lievitato: { nome: 'Lievitato', classe: 'bg-limone-tenue text-inchiostro' },
-  antipasto: { nome: 'Antipasto', classe: 'bg-basilico-tenue text-basilico-scuro' },
-  contorno: { nome: 'Contorno', classe: 'bg-basilico-tenue text-basilico-scuro' },
-  bevanda: { nome: 'Bevanda', classe: 'bg-limone-tenue text-inchiostro' },
+const NOME_RUOLO: Record<string, string> = {
+  primo: 'Primo',
+  secondo: 'Secondo',
+  piatto_unico: 'Piatto unico',
+  dolce: 'Dolce',
+  lievitato: 'Lievitato',
+  antipasto: 'Antipasto',
+  contorno: 'Contorno',
+  bevanda: 'Bevanda',
+}
+
+/** La luce dietro al piatto disegnato, quando la foto non c'e'. */
+const LUCE_RUOLO: Record<string, string> = {
+  dolce: 'colazione',
+  lievitato: 'colazione',
+  bevanda: 'merenda',
+  contorno: 'spuntino',
+  secondo: 'merenda',
 }
 
 function Scheda({ riga }: { riga: RigaCatalogo }) {
-  const tempo = durata(riga.minutiTotali)
-  const stile = riga.ruolo ? stileRuolo[riga.ruolo] : undefined
-
   return (
     <Link
       href={`/ricette/${riga.id}`}
-      className="scheda group block overflow-hidden transition-shadow hover:shadow-sollevata"
+      className="scheda block overflow-hidden transition-transform active:scale-[0.99]"
     >
-      <div
-        className={`w-full overflow-hidden bg-basilico-tenue ${riga.immagineUrl ? 'aspect-4/3' : 'h-16'}`}
-      >
-        {riga.immagineUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element -- le foto arrivano da domini arbitrari
-          <img src={riga.immagineUrl} alt="" loading="lazy" className="size-full object-cover" />
-        ) : (
-          <div className="flex size-full items-center justify-center">
-            <span className="font-marchio text-xl text-basilico-scuro">senza foto</span>
-          </div>
-        )}
+      <div className="relative">
+        <FotoPiatto src={riga.immagineUrl} gruppi={riga.gruppi} fascia={LUCE_RUOLO[riga.ruolo ?? ''] ?? 'pranzo'} />
+        {riga.tenuta ? (
+          <span className="pillola absolute top-3 right-3 bg-lime text-bosco shadow-appoggio">
+            <Icona nome="cuore" className="size-4" strokeWidth={2.4} />
+            Tenuta
+          </span>
+        ) : null}
       </div>
 
-      <div className="p-4">
-        <div className="flex flex-wrap gap-2">
-          {stile ? <span className={`pillola ${stile.classe}`}>{stile.nome}</span> : null}
-          {riga.tenuta ? <span className="pillola bg-basilico text-bianco">Tenuta</span> : null}
-          {riga.usabile ? null : (
-            <span className="pillola bg-fondo text-fumo">
-              {riga.letta ? 'Solo da leggere' : 'Da leggere ancora'}
-            </span>
-          )}
-        </div>
-
-        <h2 className="mt-2 text-lg leading-snug font-bold text-inchiostro">{riga.titolo}</h2>
-
-        <p className="cifre mt-1.5 text-sm text-fumo">
-          {[tempo, riga.porzioni ? `${riga.porzioni} porzioni` : null, riga.fonteNome]
+      <div className="p-4 pb-5">
+        <h2 className="font-marchio text-[1.3125rem] leading-tight font-bold tracking-[-0.025em]">
+          {riga.titolo}
+        </h2>
+        <p className="cifre mt-1.5 text-[0.9375rem] text-fumo">
+          {[
+            riga.ruolo ? NOME_RUOLO[riga.ruolo] : null,
+            durata(riga.minutiTotali),
+            riga.fonteNome,
+          ]
             .filter(Boolean)
             .join(' · ')}
         </p>
+        {riga.usabile ? null : (
+          <span className="pillola mt-3 bg-limone-tenue">
+            {riga.letta ? 'Solo da leggere' : 'Ingredienti ancora da leggere'}
+          </span>
+        )}
       </div>
     </Link>
-  )
-}
-
-function Avviso({
-  titolo,
-  testo,
-  invito,
-  tono = 'sereno',
-}: {
-  titolo: string
-  testo: string
-  invito?: string
-  tono?: 'sereno' | 'rotto'
-}) {
-  return (
-    <div className="scheda px-6 py-12 text-center sm:px-12">
-      <h2
-        className={`font-marchio text-3xl ${tono === 'rotto' ? 'text-pomodoro' : 'text-inchiostro'}`}
-      >
-        {titolo}
-      </h2>
-      <p className="mx-auto mt-3 max-w-md text-base text-fumo">{testo}</p>
-      {invito ? (
-        <Link href="/importa" className="bottone mt-8 hover:bg-basilico-scuro">
-          {invito}
-        </Link>
-      ) : null}
-    </div>
   )
 }
 
@@ -127,11 +104,7 @@ function indirizzo(ora: Cerca, cambia: Partial<Cerca>): string {
 
 function Filtro({ href, attivo, children }: { href: string; attivo: boolean; children: string }) {
   return (
-    <Link
-      href={href}
-      aria-current={attivo ? 'true' : undefined}
-      className={`pillola shrink-0 ${attivo ? 'bg-basilico text-bianco' : 'bg-bianco text-fumo'}`}
-    >
+    <Link href={href} scroll={false} aria-current={attivo ? 'true' : undefined} className="gettone shrink-0">
       {children}
     </Link>
   )
@@ -170,127 +143,107 @@ export default async function Catalogo({ searchParams }: { searchParams: Promise
 
   const filtrata = Object.values(cerca).some(Boolean)
 
+  const cambia = (chiave: 'ruolo' | 'entro' | 'solo', valore: string) => ({
+    attivo: cerca[chiave] === valore,
+    href: indirizzo(cerca, { [chiave]: cerca[chiave] === valore ? undefined : valore }),
+  })
+
   return (
-    <div className="min-h-dvh bg-fondo">
-      <main className="mx-auto w-full max-w-5xl px-4 pt-8 pb-28 sm:px-6 sm:pt-12">
-        <Link href="/mazzo" className="text-sm font-semibold text-basilico-scuro">
-          Le tue ricette
-        </Link>
-        <h1 className="font-marchio mt-2 text-3xl text-inchiostro sm:text-4xl">Cerca una ricetta</h1>
+    <Pagina attiva="ricette" larga>
+      <Testata titolo="Cerca una ricetta" torna={{ href: '/mazzo', nome: 'Le tue ricette' }} />
 
-        <form action="/ricette" className="mt-4 flex gap-2">
-          <input
-            type="search"
-            name="q"
-            defaultValue={cerca.q}
-            placeholder="Pollo zucchine"
-            aria-label="Cerca per nome o ingrediente"
-            className="rounded-controllo min-w-0 flex-1 border border-bordo bg-bianco px-4 py-3 text-base text-inchiostro outline-none placeholder:text-fumo/60 focus:border-basilico"
-          />
-          {(['ruolo', 'entro', 'solo', 'tutte'] as const).map((k) =>
-            cerca[k] ? <input key={k} type="hidden" name={k} value={cerca[k]} /> : null,
-          )}
-          <button type="submit" className="bottone hover:bg-basilico-scuro">
-            Cerca
-          </button>
-        </form>
+      <form action="/ricette" className="relative mt-5">
+        <Icona nome="cerca" className="size-5 pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-fumo" />
+        <input
+          type="search"
+          name="q"
+          defaultValue={cerca.q}
+          placeholder="Pollo e zucchine"
+          aria-label="Cerca per nome o ingrediente"
+          enterKeyHint="search"
+          className="campo min-h-15 rounded-full pr-28 pl-12 shadow-appoggio"
+        />
+        {(['ruolo', 'entro', 'solo', 'tutte'] as const).map((k) =>
+          cerca[k] ? <input key={k} type="hidden" name={k} value={cerca[k]} /> : null,
+        )}
+        <button type="submit" className="bottone absolute top-1.5 right-1.5 min-h-12 px-5">
+          Cerca
+        </button>
+      </form>
 
-        <div className="mt-3 flex flex-wrap gap-2">
-          {FILTRI_RUOLO.map((r) => (
-            <Filtro
-              key={r.id}
-              attivo={cerca.ruolo === r.id}
-              href={indirizzo(cerca, { ruolo: cerca.ruolo === r.id ? undefined : r.id })}
-            >
-              {r.nome}
-            </Filtro>
-          ))}
-          <Filtro
-            attivo={cerca.entro === '30'}
-            href={indirizzo(cerca, { entro: cerca.entro === '30' ? undefined : '30' })}
-          >
-            {'In mezz’ora'}
+      <div className="fila mt-4" aria-label="Filtri">
+        <Filtro {...cambia('solo', 'tenute')}>Tenute</Filtro>
+        {FILTRI_RUOLO.map((r) => (
+          <Filtro key={r.id} {...cambia('ruolo', r.id)}>
+            {r.nome}
           </Filtro>
-          <Filtro
-            attivo={cerca.solo === 'tenute'}
-            href={indirizzo(cerca, { solo: cerca.solo === 'tenute' ? undefined : 'tenute' })}
-          >
-            Tenute
-          </Filtro>
-          <Filtro
-            attivo={cerca.solo === 'casa'}
-            href={indirizzo(cerca, { solo: cerca.solo === 'casa' ? undefined : 'casa' })}
-          >
-            Di casa
-          </Filtro>
-        </div>
+        ))}
+        <Filtro {...cambia('entro', '30')}>In mezz’ora</Filtro>
+        <Filtro {...cambia('solo', 'casa')}>Di casa</Filtro>
+      </div>
 
-        {esclusioni.length > 0 ? (
-          <p className="mt-3 text-sm text-fumo">
-            {cerca.tutte
-              ? 'Qui ci sono anche quelle con dentro cose che hai tolto. '
-              : 'Mostro solo quelle senza le cose che hai tolto. '}
-            <Link
-              href={indirizzo(cerca, { tutte: cerca.tutte ? undefined : '1' })}
-              className="font-semibold text-basilico-scuro underline underline-offset-4"
-            >
-              {cerca.tutte ? 'Nascondile' : 'Mostrale tutte'}
+      {esito === null ? (
+        <Vuoto
+          icona="attenzione"
+          titolo="Il database non risponde"
+          testo="Le ricette non sono leggibili in questo momento. Riprova fra poco."
+          className="mt-5"
+        />
+      ) : esito.righe.length === 0 ? (
+        <Vuoto
+          icona="cerca"
+          titolo={filtrata ? 'Niente con questi filtri' : 'Ancora nessuna ricetta'}
+          testo={
+            filtrata
+              ? 'Togline uno, o cerca una parola sola. Se la ricetta sta su un sito, portala dentro col link.'
+              : 'Portane dentro una col link, o scrivila tu.'
+          }
+          className="mt-5"
+        >
+          <Link href="/importa" className="bottone bottone-lime">
+            Porta dentro una ricetta
+          </Link>
+          {filtrata ? (
+            <Link href="/ricette" className="bottone-testo text-bianco">
+              Togli i filtri
             </Link>
+          ) : null}
+        </Vuoto>
+      ) : (
+        <>
+          <p className="cifre mt-4 px-1 text-[0.9375rem] text-fumo">
+            {esito.totale.toLocaleString('it-IT')} {esito.totale === 1 ? 'ricetta' : 'ricette'}
+            {esclusioni.length > 0 ? (
+              <>
+                {cerca.tutte ? ', anche con le cose che hai tolto. ' : ', senza le cose che hai tolto. '}
+                <Link
+                  href={indirizzo(cerca, { tutte: cerca.tutte ? undefined : '1' })}
+                  className="font-bold text-basilico-scuro underline underline-offset-4"
+                >
+                  {cerca.tutte ? 'Nascondile' : 'Mostrale tutte'}
+                </Link>
+              </>
+            ) : null}
           </p>
-        ) : null}
-
-        <div className="mt-6">
-          {esito === null ? (
-            <Avviso
-              tono="rotto"
-              titolo="Il database non risponde"
-              testo="Le ricette non sono leggibili in questo momento. Riprova fra poco."
-            />
-          ) : esito.righe.length === 0 ? (
-            <Avviso
-              titolo={filtrata ? 'Niente con questi filtri' : 'Ancora nessuna ricetta'}
-              testo={
-                filtrata
-                  ? 'Togline uno, o cerca una parola sola. Se la ricetta sta su un sito, portala dentro col link.'
-                  : 'Portane dentro una col link, o scrivila tu.'
-              }
-              invito="Porta dentro una ricetta"
-            />
-          ) : (
-            <>
-              <p className="cifre text-sm text-fumo">
-                {esito.totale} {esito.totale === 1 ? 'ricetta' : 'ricette'}
-              </p>
-              <div className="mt-3 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {esito.righe.map((riga) => (
-                  <Scheda key={riga.id} riga={riga} />
-                ))}
-              </div>
-              <div className="mt-6 flex justify-between gap-3">
-                {pagina > 1 ? (
-                  <Link
-                    href={indirizzo(cerca, { pagina: String(pagina - 1) })}
-                    className="bottone-chiaro"
-                  >
-                    Indietro
-                  </Link>
-                ) : (
-                  <span />
-                )}
-                {pagina * PER_PAGINA < esito.totale ? (
-                  <Link
-                    href={indirizzo(cerca, { pagina: String(pagina + 1) })}
-                    className="bottone-chiaro"
-                  >
-                    Altre ricette
-                  </Link>
-                ) : null}
-              </div>
-            </>
-          )}
-        </div>
-      </main>
-      <Navigazione attiva="ricette" />
-    </div>
+          <div className="mt-3 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {esito.righe.map((riga) => (
+              <Scheda key={riga.id} riga={riga} />
+            ))}
+          </div>
+          <div className="mt-7 flex gap-3">
+            {pagina > 1 ? (
+              <Link href={indirizzo(cerca, { pagina: String(pagina - 1) })} className="bottone-chiaro min-h-13 flex-1">
+                Indietro
+              </Link>
+            ) : null}
+            {pagina * PER_PAGINA < esito.totale ? (
+              <Link href={indirizzo(cerca, { pagina: String(pagina + 1) })} className="bottone-chiaro min-h-13 flex-1">
+                Altre ricette
+              </Link>
+            ) : null}
+          </div>
+        </>
+      )}
+    </Pagina>
   )
 }

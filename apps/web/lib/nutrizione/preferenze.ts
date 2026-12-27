@@ -1,8 +1,8 @@
 import { and, eq, gte, sql } from 'drizzle-orm'
 
-import { alimenti, db, giornataPasti, giornate, offerte, profilo, volantini } from '@prontooo/db'
+import { alimenti, db, giornataPasti, giornate, profilo } from '@prontooo/db'
 
-import { SOGLIA_CERTA } from '../offerte/aggancia'
+import { alimentiInOfferta } from '../offerte/archivio'
 
 import { alimentiToccati } from './condizioni'
 
@@ -93,25 +93,6 @@ async function occasionali(): Promise<Set<number>> {
   return new Set(righe.map((r) => r.id))
 }
 
-/** Gli alimenti che questa settimana sono in offerta, con certezza. */
-async function inOfferta(): Promise<Set<number>> {
-  const oggi = new Date().toISOString().slice(0, 10)
-
-  const righe = await db()
-    .selectDistinct({ alimentoId: offerte.alimentoId })
-    .from(offerte)
-    .innerJoin(volantini, eq(volantini.id, offerte.volantinoId))
-    .where(
-      and(
-        sql`${offerte.alimentoId} is not null`,
-        sql`(${offerte.confermato} or ${offerte.confidenza} >= ${SOGLIA_CERTA})`,
-        sql`(${volantini.validoAl} is null or ${volantini.validoAl} >= ${oggi}::date)`,
-      ),
-    )
-
-  return new Set(righe.map((r) => r.alimentoId).filter((id): id is number => id !== null))
-}
-
 /**
  * Da quante volte hai mangiato una cosa, quanto spesso riproporla.
  *
@@ -131,7 +112,7 @@ export async function pesiDiScelta(utenteId: number): Promise<Pesi> {
 
   const [{ conteggi, pasti }, offerti, diRado, impostazioni] = await Promise.all([
     abitudini(utenteId),
-    inOfferta(),
+    alimentiInOfferta(utenteId),
     occasionali(),
     db().select().from(profilo).where(eq(profilo.utenteId, utenteId)).limit(1),
   ])

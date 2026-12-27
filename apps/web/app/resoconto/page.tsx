@@ -7,6 +7,8 @@ import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { resoconto } from '@/lib/giornata/storico'
 import { NOME_FASCIA, eFascia } from '@/lib/ricette/fasce'
 
+import { Pagina, Torna } from '../componenti/ui'
+
 import { Stampa } from './stampa'
 
 export const dynamic = 'force-dynamic'
@@ -68,30 +70,29 @@ export default async function Resoconto({
   const variazione = primo && ultimo ? Number(ultimo.kg) - Number(primo.kg) : null
 
   return (
-    <div className="min-h-dvh bg-fondo print:bg-bianco">
-      <main className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 print:max-w-none print:px-0 print:py-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-          <Link href="/storico" className="text-sm font-semibold text-fumo hover:text-basilico">
-            Torna allo storico
-          </Link>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {PERIODI.map((p) => (
-              <Link
-                key={p}
-                href={`/resoconto?giorni=${p}`}
-                className={`pillola cifre ${p === giorni ? 'bg-basilico text-bianco' : 'bg-bianco text-fumo'}`}
-              >
-                {p} giorni
-              </Link>
-            ))}
-            <Stampa />
-          </div>
+    <Pagina attiva="profilo">
+      <div className="print:hidden">
+        <Torna href="/storico" nome="Storico" />
+        <div className="flex gap-2">
+          {PERIODI.map((p) => (
+            <Link
+              key={p}
+              href={`/resoconto?giorni=${p}`}
+              aria-current={p === giorni ? 'page' : undefined}
+              className="gettone cifre flex-1 px-2"
+            >
+              {p} giorni
+            </Link>
+          ))}
         </div>
+        <div className="mt-3">
+          <Stampa />
+        </div>
+      </div>
 
-        <article className="scheda mt-5 p-6 sm:p-8 print:rounded-none print:p-0 print:shadow-none">
+        <article className="scheda mt-5 p-5 sm:p-8 print:mt-0 print:rounded-none print:p-0 print:shadow-none">
           <header className="border-b border-bordo pb-4">
-            <h1 className="font-marchio text-3xl text-inchiostro">Resoconto alimentare</h1>
+            <h1 className="font-marchio text-[2rem] leading-tight font-extrabold tracking-[-0.035em]">Resoconto alimentare</h1>
             <p className="cifre mt-1 text-fumo">
               dal {data(da, true)} a oggi · {giorni} giorni
             </p>
@@ -109,7 +110,7 @@ export default async function Resoconto({
           ) : (
             <>
               <section className="mt-6">
-                <h2 className="font-marchio text-xl text-inchiostro">In due numeri</h2>
+                <h2 className="font-marchio text-xl font-bold tracking-[-0.02em]">In due numeri</h2>
                 <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
                   {[
                     { nome: 'Giorni registrati', valore: String(dati.giorniSeguiti) },
@@ -118,7 +119,7 @@ export default async function Resoconto({
                     { nome: 'Proteine al giorno', valore: `${dati.mediaProteine} g` },
                   ].map((v) => (
                     <div key={v.nome} className="rounded-controllo bg-fondo px-4 py-3 print:border print:border-bordo">
-                      <p className="cifre text-2xl font-bold text-inchiostro">{v.valore}</p>
+                      <p className="cifre font-marchio text-2xl leading-tight font-bold tracking-[-0.02em]">{v.valore}</p>
                       <p className="text-sm text-fumo">{v.nome}</p>
                     </div>
                   ))}
@@ -130,27 +131,27 @@ export default async function Resoconto({
               </section>
 
               <section className="mt-7 break-inside-avoid">
-                <h2 className="font-marchio text-xl text-inchiostro">Fascia per fascia</h2>
-                <table className="mt-3 w-full border-collapse text-sm">
+                <h2 className="font-marchio text-xl font-bold tracking-[-0.02em]">Fascia per fascia</h2>
+                <table className="mt-3 w-full border-collapse text-[0.9375rem]">
                   <thead>
                     <tr className="border-b border-bordo text-left text-fumo">
-                      <th className="py-2 font-semibold">Pasto</th>
-                      <th className="py-2 text-right font-semibold">Seguito</th>
-                      <th className="py-2 text-right font-semibold">Saltato</th>
-                      <th className="py-2 text-right font-semibold">Fuori</th>
-                      <th className="py-2 text-right font-semibold">Non registrato</th>
+                      <th className="py-2.5 pr-2 font-semibold">Pasto</th>
+                      <th className="py-2.5 pl-2 text-right font-semibold">Seguito</th>
+                      <th className="py-2.5 pl-2 text-right font-semibold">Saltato</th>
+                      <th className="py-2.5 pl-2 text-right font-semibold">Fuori</th>
+                      <th className="py-2.5 pl-2 text-right font-semibold">Non segnato</th>
                     </tr>
                   </thead>
                   <tbody>
                     {dati.perFascia.map((r) => (
                       <tr key={r.fascia} className="border-b border-bordo">
-                        <td className="py-2 text-inchiostro">{nomeFascia(r.fascia)}</td>
-                        <td className="cifre py-2 text-right font-bold text-inchiostro">
+                        <td className="py-2.5 pr-2 text-inchiostro">{nomeFascia(r.fascia)}</td>
+                        <td className="cifre py-2.5 pl-2 text-right font-bold text-inchiostro">
                           {r.aderenza}%
                         </td>
-                        <td className="cifre py-2 text-right text-fumo">{r.saltati}</td>
-                        <td className="cifre py-2 text-right text-fumo">{r.fuori}</td>
-                        <td className="cifre py-2 text-right text-fumo">{r.nonRegistrati}</td>
+                        <td className="cifre py-2.5 pl-2 text-right text-fumo">{r.saltati}</td>
+                        <td className="cifre py-2.5 pl-2 text-right text-fumo">{r.fuori}</td>
+                        <td className="cifre py-2.5 pl-2 text-right text-fumo">{r.nonRegistrati}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -166,25 +167,25 @@ export default async function Resoconto({
 
               {dati.settimane.length > 1 ? (
                 <section className="mt-7 break-inside-avoid">
-                  <h2 className="font-marchio text-xl text-inchiostro">Settimana per settimana</h2>
-                  <table className="mt-3 w-full border-collapse text-sm">
+                  <h2 className="font-marchio text-xl font-bold tracking-[-0.02em]">Settimana per settimana</h2>
+                  <table className="mt-3 w-full border-collapse text-[0.9375rem]">
                     <thead>
                       <tr className="border-b border-bordo text-left text-fumo">
-                        <th className="py-2 font-semibold">Dal</th>
-                        <th className="py-2 text-right font-semibold">Giorni</th>
-                        <th className="py-2 text-right font-semibold">Seguito</th>
-                        <th className="py-2 text-right font-semibold">Kcal al giorno</th>
+                        <th className="py-2.5 pr-2 font-semibold">Dal</th>
+                        <th className="py-2.5 pl-2 text-right font-semibold">Giorni</th>
+                        <th className="py-2.5 pl-2 text-right font-semibold">Seguito</th>
+                        <th className="py-2.5 pl-2 text-right font-semibold">Kcal al giorno</th>
                       </tr>
                     </thead>
                     <tbody>
                       {dati.settimane.map((s) => (
                         <tr key={s.inizio} className="border-b border-bordo">
-                          <td className="cifre py-2 text-inchiostro">{data(s.inizio)}</td>
-                          <td className="cifre py-2 text-right text-fumo">{s.giorni}</td>
-                          <td className="cifre py-2 text-right font-bold text-inchiostro">
+                          <td className="cifre py-2.5 text-inchiostro">{data(s.inizio)}</td>
+                          <td className="cifre py-2.5 pl-2 text-right text-fumo">{s.giorni}</td>
+                          <td className="cifre py-2.5 pl-2 text-right font-bold text-inchiostro">
                             {s.aderenza}%
                           </td>
-                          <td className="cifre py-2 text-right text-fumo">{s.mediaKcal}</td>
+                          <td className="cifre py-2.5 pl-2 text-right text-fumo">{s.mediaKcal}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -194,27 +195,27 @@ export default async function Resoconto({
 
               {dati.fuoriPiano.length > 0 ? (
                 <section className="mt-7 break-inside-avoid">
-                  <h2 className="font-marchio text-xl text-inchiostro">Al posto di cosa</h2>
+                  <h2 className="font-marchio text-xl font-bold tracking-[-0.02em]">Al posto di cosa</h2>
                   <p className="mt-1 text-sm text-fumo">
                     Un pasto saltato una volta è la vita. Lo stesso pasto sostituito dalla stessa
                     cosa per settimane è il piano che non va bene lì.
                   </p>
-                  <table className="mt-3 w-full border-collapse text-sm">
+                  <table className="mt-3 w-full border-collapse text-[0.9375rem]">
                     <thead>
                       <tr className="border-b border-bordo text-left text-fumo">
-                        <th className="py-2 font-semibold">Pasto</th>
-                        <th className="py-2 font-semibold">Era previsto</th>
-                        <th className="py-2 font-semibold">Ha mangiato</th>
-                        <th className="py-2 text-right font-semibold">Volte</th>
+                        <th className="py-2.5 pr-2 font-semibold">Pasto</th>
+                        <th className="py-2.5 pr-2 font-semibold">Era previsto</th>
+                        <th className="py-2.5 pr-2 font-semibold">Ha mangiato</th>
+                        <th className="py-2.5 pl-2 text-right font-semibold">Volte</th>
                       </tr>
                     </thead>
                     <tbody>
                       {dati.fuoriPiano.map((f, i) => (
                         <tr key={i} className="border-b border-bordo">
-                          <td className="py-2 text-inchiostro">{nomeFascia(f.fascia)}</td>
-                          <td className="py-2 text-fumo">{f.previsto}</td>
-                          <td className="py-2 text-inchiostro">{f.mangiato}</td>
-                          <td className="cifre py-2 text-right font-bold text-inchiostro">
+                          <td className="py-2.5 pr-2 text-inchiostro">{nomeFascia(f.fascia)}</td>
+                          <td className="py-2.5 pr-2 text-fumo">{f.previsto}</td>
+                          <td className="py-2.5 pr-2 text-inchiostro">{f.mangiato}</td>
+                          <td className="cifre py-2.5 pl-2 text-right font-bold text-inchiostro">
                             {f.quante}
                           </td>
                         </tr>
@@ -226,7 +227,7 @@ export default async function Resoconto({
 
               {misure.length > 0 ? (
                 <section className="mt-7 break-inside-avoid">
-                  <h2 className="font-marchio text-xl text-inchiostro">Il peso</h2>
+                  <h2 className="font-marchio text-xl font-bold tracking-[-0.02em]">Il peso</h2>
                   <p className="cifre mt-2 text-inchiostro">
                     Da {Number(primo!.kg).toFixed(1)} kg a {Number(ultimo!.kg).toFixed(1)} kg
                     {variazione !== null
@@ -245,12 +246,11 @@ export default async function Resoconto({
             </>
           )}
 
-          <footer className="mt-8 border-t border-bordo pt-4 text-xs text-fumo">
+          <footer className="mt-8 border-t border-bordo pt-4 text-sm text-fumo">
             Generato da èProntooo. I pasti non registrati non sono pasti saltati: sono pasti di cui
             non si sa niente, e nel conto dell&rsquo;aderenza pesano come non seguiti.
           </footer>
         </article>
-      </main>
-    </div>
+    </Pagina>
   )
 }
