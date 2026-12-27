@@ -69,6 +69,18 @@ export async function POST(richiesta: Request) {
   // freno ferma la spesa, non deve fermare anche il modo di sapere a che punto
   // siamo - e' una query, non costa niente.
   if (soloStato) {
+    // Le calorie sono arrivate dopo le ricette, e nessuno le aveva mai
+    // calcolate su quelle gia' lette: duemila piatti senza un numero, e la
+    // scelta sui macro che pescava alla cieca. Adesso se mancano si rifanno da
+    // sole. Non chiama il modello, e una volta fatte non riparte.
+    const qualita = await qualitaCatalogo()
+    const utilizzabili = qualita.reduce((t, q) => t + q.utilizzabili, 0)
+    const conCalorie = qualita.reduce((t, q) => t + q.calorie, 0)
+
+    if (utilizzabili > 0 && conCalorie < utilizzabili / 2) {
+      console.log(`calorie mancanti: rifatte ${await ricostruisciPosti()} ricette`)
+    }
+
     // Nei log del web, una riga per ruolo: e' da li' che si legge senza dover
     // aprire il database.
     for (const { ruolo, ...conti } of await qualitaCatalogo()) {
