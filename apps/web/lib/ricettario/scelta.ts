@@ -4,6 +4,7 @@ import { alimenti, db, ricettaIngredienti, ricette } from '@prontooo/db'
 
 import type { Componente } from '../giornata/modello'
 import { numeroDiRicetta } from '../giornata/daRicetta'
+import { PREFISSO_COMBO, combinazioneDa } from '../mazzo/combinazioni'
 import { eFascia } from '../ricette/fasce'
 
 import { LIBRO } from './libro'
@@ -48,6 +49,11 @@ export async function arricchisci(componenti: Componente[]): Promise<ComponenteA
   return unisci(componenti, await leggiAlimenti(ids))
 }
 
+/** Il pasto e' gia' una ricetta precisa: del catalogo, o una combinazione. */
+export function eStessa(id: string | null | undefined): id is string {
+  return id != null && (id.startsWith(DAL_CATALOGO) || id.startsWith(PREFISSO_COMBO))
+}
+
 /** Le ricette del catalogo che sono diventate componibili, senza i passi. */
 export const DAL_CATALOGO = 'catalogo-'
 
@@ -78,7 +84,11 @@ export async function catalogoComponibile(): Promise<RicettaComponibile[]> {
     })
     .from(ricette)
     .where(
-      and(isNotNull(ricette.normalizzataIl), sql`jsonb_array_length(${ricette.posti}) > 0`),
+      and(
+        isNotNull(ricette.normalizzataIl),
+        isNull(ricette.creataDa),
+        sql`jsonb_array_length(${ricette.posti}) > 0`,
+      ),
     )
 
   return righe.map((r) => ({
@@ -189,6 +199,8 @@ function vestila(scelto: Abbinamento, elenco: Abbinamento[]) {
     titolo: scelto.ricetta.titolo,
     minuti: scelto.ricetta.minuti,
     livello: scelto.livello,
+    // Vero quando il pasto **e'** questa ricetta, e non un vestito sui componenti.
+    stessa: false,
     nota: scelto.ricetta.nota ?? null,
     occorrente: occorrente(scelto),
     // Sale, aglio, prezzemolo: si scrivono e non si pesano, ma senza di loro
@@ -238,10 +250,34 @@ async function conIPassi(vestita: RicettaDelPasto | null): Promise<RicettaDelPas
  * quattro ingredienti si scarterebbe da sola - il limite dei posti esiste per
  * i piatti da comporre, non per una ricetta che arriva gia' fatta.
  */
-async function laRicettaStessa(
+export async function laRicettaStessa(
   id: string,
   componenti: ComponenteAbbinabile[],
 ): Promise<RicettaDelPasto | null> {
+  const combo = combinazioneDa(id)
+
+  // Yogurt, banana e gocce di cioccolato non hanno un procedimento, e
+  // scriverne uno per riempire la pagina sarebbe prendere in giro.
+  if (combo) {
+    return {
+      id,
+      titolo: combo.titolo,
+      minuti: combo.minuti,
+      livello: 'calza',
+      stessa: true,
+      nota: null,
+      occorrente: componenti.map(scrivi),
+      liberi: [],
+      passi: [],
+      mancanti: [],
+      avanzati: [],
+      immagineUrl: null,
+      fonte: null,
+      cambiabile: true,
+      alternative: [],
+    }
+  }
+
   const numero = numeroDiRicetta(id)
 
   if (numero === null) return null
@@ -273,6 +309,7 @@ async function laRicettaStessa(
     // Non e' un adattamento riuscito bene: e' la ricetta, coi suoi
     // ingredienti. Non c'e' niente che manchi e niente che avanzi.
     livello: 'calza',
+    stessa: true,
     nota: null,
     occorrente: componenti.map(scrivi),
     liberi,
@@ -280,7 +317,8 @@ async function laRicettaStessa(
     mancanti: [],
     avanzati: [],
     immagineUrl: riga.immagineUrl,
-    fonte: { nome: riga.fonteNome, url: riga.fonteUrl },
+    // Una ricetta scritta in casa non ha un sito da citare.
+    fonte: riga.fonteUrl.startsWith('http') ? { nome: riga.fonteNome, url: riga.fonteUrl } : null,
     // Un pasto che **e'** una ricetta del catalogo si cambia sempre: dietro
     // ci sono millesettecento piatti, e "altra ricetta" ne pesca un altro e
     // lo scala sulle stesse kcal. Non serve un elenco di candidate.
@@ -324,9 +362,7 @@ export async function ricettaDelPasto(
   componenti: Componente[],
   scelta?: string | null,
 ): Promise<RicettaDelPasto | null> {
-  if (scelta?.startsWith(DAL_CATALOGO)) {
-    return laRicettaStessa(scelta, await arricchisci(componenti))
-  }
+  if (eStessa(scelta)) return laRicettaStessa(scelta, await arricchisci(componenti))
 
   const [arricchiti, catalogo] = await Promise.all([
     arricchisci(componenti),
@@ -351,7 +387,12 @@ export async function ricetteDeiPasti(
     p.previsti.map((c) => c.alimentoId).filter((i): i is number => i !== null),
   )
 
-  const [dati, catalogo] = await Promise.all([leggiAlimenti(ids), catalogoComponibile()])
+  // Il catalogo intero serve solo ai pasti da vestire: quando i piatti
+  // vengono tutti dal mazzo, non c'e' motivo di leggerlo.
+  const [dati, catalogo] = await Promise.all([
+    leggiAlimenti(ids),
+    pasti.every((p) => eStessa(p.ricettaLibro)) ? Promise.resolve([]) : catalogoComponibile(),
+  ])
   const per = new Map<number, RicettaDelPasto>()
 
   // Quello che la giornata ha gia' proposto. Senza, pranzo e cena scelgono
@@ -363,7 +404,7 @@ export async function ricetteDeiPasti(
   for (const pasto of pasti) {
     // Il pasto **e'** una ricetta del catalogo: si mostra quella, senza
     // rimetterla in discussione.
-    if (pasto.ricettaLibro?.startsWith(DAL_CATALOGO)) {
+    if (eStessa(pasto.ricettaLibro)) {
       const sua = await laRicettaStessa(pasto.ricettaLibro, unisci(pasto.previsti, dati))
 
       if (sua) {

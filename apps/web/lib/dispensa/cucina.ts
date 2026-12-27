@@ -1,7 +1,8 @@
-import { and, eq, inArray, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 
 import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@prontooo/db'
 
+import { conviventi } from '@/lib/casa/archivio'
 import { PREFISSO_CATALOGO } from '@/lib/mazzo/archivio'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 
@@ -117,6 +118,7 @@ export async function cosaCucino(
       and(
         sql`jsonb_array_length(${ricette.posti}) > 0`,
         inArray(ricette.ruolo, ['primo', 'secondo', 'piatto_unico', 'contorno']),
+        or(isNull(ricette.creataDa), inArray(ricette.creataDa, await conviventi(utenteId))),
         // Una scartata nel mazzo non torna dalla finestra.
         sql`${sceltePiatti.voluta} is distinct from false`,
         inArray(

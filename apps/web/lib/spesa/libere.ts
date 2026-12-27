@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, lt, or } from 'drizzle-orm'
 
 import { db, spesaSpuntati } from '@prontooo/db'
 
+import { conviventi } from '../casa/archivio'
 import { type NuovaScorta, aggiungi, alimentiPerNome } from '../dispensa/archivio'
 import { luogoPerReparto } from '../dispensa/modello'
 
@@ -24,7 +25,7 @@ export async function vociLibere(
     .from(spesaSpuntati)
     .where(
       and(
-        eq(spesaSpuntati.utenteId, utenteId),
+        inArray(spesaSpuntati.utenteId, await conviventi(utenteId)),
         isNotNull(spesaSpuntati.vocelibera),
         or(
           eq(spesaSpuntati.settimana, settimana),
@@ -66,7 +67,7 @@ export async function spuntaLibera(utenteId: number, id: number, spuntato: boole
     .where(
       and(
         eq(spesaSpuntati.id, id),
-        eq(spesaSpuntati.utenteId, utenteId),
+        inArray(spesaSpuntati.utenteId, await conviventi(utenteId)),
         isNotNull(spesaSpuntati.vocelibera),
       ),
     )
@@ -78,7 +79,7 @@ export async function togliLibera(utenteId: number, id: number) {
     .where(
       and(
         eq(spesaSpuntati.id, id),
-        eq(spesaSpuntati.utenteId, utenteId),
+        inArray(spesaSpuntati.utenteId, await conviventi(utenteId)),
         isNotNull(spesaSpuntati.vocelibera),
       ),
     )
@@ -137,7 +138,7 @@ export async function portaACasa(utenteId: number, settimana = lunediDi()): Prom
       .delete(spesaSpuntati)
       .where(
         and(
-          eq(spesaSpuntati.utenteId, utenteId),
+          inArray(spesaSpuntati.utenteId, await conviventi(utenteId)),
           eq(spesaSpuntati.settimana, settimana),
           inArray(
             spesaSpuntati.alimentoId,

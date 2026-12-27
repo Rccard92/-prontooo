@@ -2,6 +2,10 @@ import { and, asc, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm'
 
 import { alimenti, db, dispensa } from '@prontooo/db'
 
+import { conviventi } from '../casa/archivio'
+import { alChiloDa } from '../spesa/costo'
+import { ricordaPrezzo } from '../spesa/prezzi'
+
 import {
   type Bilancio,
   type Luogo,
@@ -69,7 +73,7 @@ export async function inCasa(utenteId: number): Promise<Scorta[]> {
     .select(CAMPI)
     .from(dispensa)
     .leftJoin(alimenti, eq(alimenti.id, dispensa.alimentoId))
-    .where(and(eq(dispensa.utenteId, utenteId), eq(dispensa.stato, 'in_casa')))
+    .where(and(inArray(dispensa.utenteId, await conviventi(utenteId)), eq(dispensa.stato, 'in_casa')))
     .orderBy(sql`${dispensa.scadenza} asc nulls last`, asc(dispensa.id))
 
   return righe.map(comeScorta)
@@ -81,7 +85,7 @@ export async function chiuseDaPoco(utenteId: number, quante = 8): Promise<Scorta
     .select(CAMPI)
     .from(dispensa)
     .leftJoin(alimenti, eq(alimenti.id, dispensa.alimentoId))
-    .where(and(eq(dispensa.utenteId, utenteId), ne(dispensa.stato, 'in_casa')))
+    .where(and(inArray(dispensa.utenteId, await conviventi(utenteId)), ne(dispensa.stato, 'in_casa')))
     .orderBy(desc(dispensa.chiusoIl), desc(dispensa.id))
     .limit(quante)
 
@@ -95,7 +99,7 @@ export async function bilancio(utenteId: number): Promise<Bilancio> {
     .from(dispensa)
     .where(
       and(
-        eq(dispensa.utenteId, utenteId),
+        inArray(dispensa.utenteId, await conviventi(utenteId)),
         ne(dispensa.stato, 'in_casa'),
         gte(dispensa.chiusoIl, sql`now() - interval '30 days'`),
       ),
@@ -133,11 +137,21 @@ export async function aggiungi(utenteId: number, nuove: NuovaScorta[]): Promise<
         prezzo: n.prezzo == null ? null : String(n.prezzo),
       })),
     )
+
+  // Il prezzo pagato si ricorda adesso, che la confezione e' intera.
+  for (const n of nuove) {
+    const alChilo = alChiloDa(n.prezzo, n.quantita, n.unita)
+
+    if (n.alimentoId !== null && alChilo !== null) await ricordaPrezzo(utenteId, n.alimentoId, alChilo)
+  }
 }
 
-/** Il filtro che ogni scrittura si porta dietro: un id non prova la proprieta'. */
-function sua(utenteId: number, id: number) {
-  return and(eq(dispensa.id, id), eq(dispensa.utenteId, utenteId))
+/**
+ * Il filtro che ogni scrittura si porta dietro: un id non prova la proprieta'.
+ * Chi abita con te tocca la tua roba e tu la sua: il frigo e' uno.
+ */
+async function sua(utenteId: number, id: number) {
+  return and(eq(dispensa.id, id), inArray(dispensa.utenteId, await conviventi(utenteId)))
 }
 
 export async function chiudi(
@@ -148,7 +162,7 @@ export async function chiudi(
   await db()
     .update(dispensa)
     .set({ stato, chiusoIl: new Date(), aggiornatoIl: new Date() })
-    .where(and(sua(utenteId, id), eq(dispensa.stato, 'in_casa')))
+    .where(and(await sua(utenteId, id), eq(dispensa.stato, 'in_casa')))
 }
 
 export async function riapri(utenteId: number, id: number): Promise<void> {
@@ -162,12 +176,12 @@ export async function riapri(utenteId: number, id: number): Promise<void> {
       // mano: zero grammi in casa non vorrebbe dire niente.
       quantita: sql`greatest(${dispensa.quantita}, 1)`,
     })
-    .where(sua(utenteId, id))
+    .where(await sua(utenteId, id))
 }
 
 /** La toglie e basta: era un errore, non va contata fra le finite. */
 export async function cancella(utenteId: number, id: number): Promise<void> {
-  await db().delete(dispensa).where(sua(utenteId, id))
+  await db().delete(dispensa).where(await sua(utenteId, id))
 }
 
 export async function modifica(
@@ -178,7 +192,7 @@ export async function modifica(
   await db()
     .update(dispensa)
     .set({ ...dati, quantita: String(dati.quantita), aggiornatoIl: new Date() })
-    .where(sua(utenteId, id))
+    .where(await sua(utenteId, id))
 }
 
 /** Quanto ne hai di ogni alimento, senza contare quello che e' scaduto. */
@@ -220,7 +234,7 @@ export async function preleva(
         chiusoIl: sql`case when ${resta} <= 0 then now() else ${dispensa.chiusoIl} end`,
         aggiornatoIl: new Date(),
       })
-      .where(sua(utenteId, p.id))
+      .where(await sua(utenteId, p.id))
   }
 
   return prelievi
@@ -237,7 +251,7 @@ export async function rimetti(utenteId: number, prelievi: Prelievo[]): Promise<v
         chiusoIl: sql`case when ${dispensa.stato} = 'finito' then null else ${dispensa.chiusoIl} end`,
         aggiornatoIl: new Date(),
       })
-      .where(sua(utenteId, p.id))
+      .where(await sua(utenteId, p.id))
   }
 }
 

@@ -35,8 +35,17 @@ const SPENTA = 'bg-bianco text-fumo border-bordo'
 
 type Fatta = { carta: Carta; etichette: Etichettatura; voluta: boolean }
 
-export function Sfoglia({ tipo, iniziali }: { tipo: TipoMazzo; iniziali: Carta[] }) {
+export function Sfoglia({
+  tipo,
+  iniziali,
+  benvenuto = false,
+}: {
+  tipo: TipoMazzo
+  iniziali: Carta[]
+  benvenuto?: boolean
+}) {
   const mazzo = MAZZI[tipo]
+  const ritorno = benvenuto ? '/benvenuto/ricette' : '/mazzo'
 
   const [coda, setCoda] = useState<Carta[]>(iniziali)
   const [etichette, setEtichette] = useState<Etichettatura | null>(iniziali[0]?.proposta ?? null)
@@ -228,8 +237,8 @@ export function Sfoglia({ tipo, iniziali }: { tipo: TipoMazzo; iniziali: Carta[]
     // farebbe rimpicciolire tutto e spostare la barra dei tasti.
     <div className="min-h-dvh overflow-x-clip bg-fondo pb-36">
       <header className="mx-auto flex max-w-md items-center justify-between px-4 pt-5">
-        <Link href="/mazzo" className="text-sm font-semibold text-basilico-scuro">
-          Le tue ricette
+        <Link href={ritorno} className="text-sm font-semibold text-basilico-scuro">
+          {benvenuto ? 'Basta così' : 'Le tue ricette'}
         </Link>
         <p className="cifre text-sm text-fumo">
           {conto.si} tenute · {conto.no} scartate
@@ -363,8 +372,8 @@ export function Sfoglia({ tipo, iniziali }: { tipo: TipoMazzo; iniziali: Carta[]
               Hai visto tutte le carte. Le tue scelte le trovi nelle tue ricette, e da lì puoi
               toglierne una quando vuoi.
             </p>
-            <Link href="/mazzo" className="bottone mt-8 hover:bg-basilico-scuro">
-              Vedi le tue ricette
+            <Link href={ritorno} className="bottone mt-8 hover:bg-basilico-scuro">
+              {benvenuto ? 'Avanti' : 'Vedi le tue ricette'}
             </Link>
           </div>
         ) : (

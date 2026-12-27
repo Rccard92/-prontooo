@@ -1,10 +1,10 @@
-import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 
 import { alimenti, db, ricettaIngredienti, ricette } from '@prontooo/db'
 
 import { RUOLI_IN_CATALOGO, classifica } from './fasce'
 import { chiaveConfigurata, leggiIngredienti } from './normalizza'
-import { type IngredienteRiconosciuto, converti } from './posti'
+import { type IngredienteRiconosciuto, converti, postiMinimi } from './posti'
 import { nutrientiDi, sommaNutrienti } from '../lista/modello'
 
 /**
@@ -142,7 +142,7 @@ export function nocciolo(riga: string): string {
  */
 const DA_LEGGERE = and(
   isNull(ricette.normalizzataIl),
-  inArray(ricette.ruolo, RUOLI_IN_CATALOGO),
+  or(inArray(ricette.ruolo, RUOLI_IN_CATALOGO), isNotNull(ricette.creataDa)),
 )
 
 /**
@@ -169,6 +169,8 @@ export async function riclassifica(): Promise<number> {
       ruolo: ricette.ruolo,
     })
     .from(ricette)
+    // Una ricetta scritta in casa il ruolo ce l'ha da chi l'ha scritta.
+    .where(isNull(ricette.creataDa))
 
   let cambiate = 0
 
@@ -351,7 +353,7 @@ export async function ricostruisciPosti(): Promise<number> {
   const connessione = db()
 
   const daRifare = await connessione
-    .select({ id: ricette.id, titolo: ricette.titolo })
+    .select({ id: ricette.id, titolo: ricette.titolo, ruolo: ricette.ruolo })
     .from(ricette)
     .where(and(isNotNull(ricette.normalizzataIl), sql`jsonb_array_length(${ricette.posti}) > 0`))
 
@@ -410,7 +412,7 @@ export async function ricostruisciPosti(): Promise<number> {
 
     if (!letti || letti.length === 0) continue
 
-    const esito = converti(letti, ricetta.titolo)
+    const esito = converti(letti, ricetta.titolo, postiMinimi(ricetta.ruolo))
 
     await connessione
       .update(ricette)
@@ -449,6 +451,161 @@ async function vocabolario() {
   return db().select().from(alimenti).orderBy(asc(alimenti.nome))
 }
 
+type Vocaboli = Awaited<ReturnType<typeof vocabolario>>
+
+/**
+ * Legge una ricetta e scrive quello che ha capito. Nullo se non ha righe.
+ */
+async function leggiESalva(
+  ricetta: { id: number; titolo: string; ruolo: string | null },
+  vocaboli: Vocaboli,
+) {
+  const connessione = db()
+  const righe = await connessione
+    .select({ id: ricettaIngredienti.id, rigaGrezza: ricettaIngredienti.rigaGrezza })
+    .from(ricettaIngredienti)
+    .where(eq(ricettaIngredienti.ricettaId, ricetta.id))
+    .orderBy(asc(ricettaIngredienti.posizione))
+
+  // Una ricetta senza ingredienti non si puo' leggere, ma nemmeno si deve
+  // riprovare per sempre: si segna fatta e resta in archivio.
+  if (righe.length === 0) {
+    await connessione
+      .update(ricette)
+      .set({ normalizzataIl: new Date(), posti: [], etichette: [] })
+      .where(eq(ricette.id, ricetta.id))
+
+    return null
+  }
+
+  const letti = await leggiIngredienti(
+    righe.map((r) => r.rigaGrezza),
+    vocaboli,
+  )
+  const esito = converti(letti, ricetta.titolo, postiMinimi(ricetta.ruolo))
+
+  for (const [i, riga] of righe.entries()) {
+    const letto = letti[i]
+
+    if (!letto) continue
+
+    await connessione
+      .update(ricettaIngredienti)
+      .set({
+        alimentoId: letto.alimentoId,
+        grammi: letto.grammi === null ? null : String(letto.grammi),
+      })
+      .where(eq(ricettaIngredienti.id, riga.id))
+  }
+
+  // I quattro numeri della ricetta si calcolano adesso, che gli alimenti sono
+  // gia' in mano: rifarlo dopo vorrebbe dire rileggere le sue righe.
+  const perId = new Map(vocaboli.map((v) => [v.id, v]))
+
+  await connessione
+    .update(ricette)
+    .set({
+      // I posti valgono solo se ho capito **tutte** le righe. Se una resta
+      // sconosciuta non posso garantire le etichette, e una ricetta di cui
+      // non garantisco le etichette non entra nel piano: resta sfogliabile.
+      posti: esito.affidabile ? esito.posti : [],
+      etichette: esito.etichette,
+      ...(nutrientiDellaRicetta(
+        letti.map((l) => ({
+          alimento: l.alimentoId === null ? null : (perId.get(l.alimentoId) ?? null),
+          grammi: l.grammi,
+        })),
+      ) ?? {}),
+      normalizzataIl: new Date(),
+    })
+    .where(eq(ricette.id, ricetta.id))
+
+  return { letti, esito }
+}
+
+export type EsitoLettura = { nelPiano: boolean; nonCapite: string[] }
+
+/**
+ * Legge adesso una ricetta sola: quella che hai appena portato dentro.
+ *
+ * Il worker la leggerebbe entro mezz'ora, ma chi ha appena incollato un link
+ * e' li' che aspetta. Solleva se la chiave manca o la lettura fallisce, e in
+ * quel caso resta in coda.
+ */
+export async function normalizzaUna(id: number): Promise<EsitoLettura> {
+  if (!chiaveConfigurata()) throw new Error('ANTHROPIC_API_KEY non configurata')
+
+  const [ricetta] = await db()
+    .select({ id: ricette.id, titolo: ricette.titolo, ruolo: ricette.ruolo })
+    .from(ricette)
+    .where(eq(ricette.id, id))
+    .limit(1)
+
+  if (!ricetta) throw new Error('ricetta inesistente')
+
+  const letta = await leggiESalva(ricetta, await vocabolario())
+
+  return {
+    nelPiano: letta !== null && letta.esito.affidabile && letta.esito.posti.length > 0,
+    nonCapite: letta?.letti.filter((l) => l.tipo === 'sconosciuto').map((l) => l.nome) ?? [],
+  }
+}
+
+/**
+ * Rifa' posti e nutrienti dagli alimenti scritti a mano da chi ha corretto.
+ *
+ * Una riga lasciata senza alimento, qui, e' una riga che una persona ha
+ * guardato e lasciato cosi': vale come "si scrive e non si pesa".
+ */
+export async function rifaiPosti(id: number): Promise<EsitoLettura> {
+  const [ricetta] = await db()
+    .select({ titolo: ricette.titolo, ruolo: ricette.ruolo })
+    .from(ricette)
+    .where(eq(ricette.id, id))
+    .limit(1)
+  const righe = await db()
+    .select({
+      rigaGrezza: ricettaIngredienti.rigaGrezza,
+      grammi: ricettaIngredienti.grammi,
+      alimento: alimenti,
+    })
+    .from(ricettaIngredienti)
+    .leftJoin(alimenti, eq(alimenti.id, ricettaIngredienti.alimentoId))
+    .where(eq(ricettaIngredienti.ricettaId, id))
+    .orderBy(asc(ricettaIngredienti.posizione))
+
+  const esito = converti(
+    righe.map((r) => ({
+      alimentoId: r.alimento?.id ?? null,
+      nome: r.alimento?.nome ?? r.rigaGrezza,
+      gruppo: r.alimento?.gruppo ?? null,
+      ruolo: r.alimento?.ruoli[0] ?? null,
+      grammi: r.grammi === null ? null : Number(r.grammi),
+      etichette: r.alimento?.etichette ?? [],
+      tipo: r.alimento ? ('alimento' as const) : ('libero' as const),
+    })),
+    ricetta?.titolo ?? '',
+    postiMinimi(ricetta?.ruolo ?? null),
+  )
+
+  await db()
+    .update(ricette)
+    .set({
+      posti: esito.posti,
+      etichette: esito.etichette,
+      ...(nutrientiDellaRicetta(
+        righe.map((r) => ({
+          alimento: r.alimento,
+          grammi: r.grammi === null ? null : Number(r.grammi),
+        })),
+      ) ?? {}),
+      normalizzataIl: new Date(),
+    })
+    .where(eq(ricette.id, id))
+
+  return { nelPiano: esito.posti.length > 0, nonCapite: [] }
+}
+
 /**
  * Legge le prossime `quante` ricette non ancora normalizzate.
  *
@@ -465,7 +622,7 @@ export async function normalizzaProssime(quante: number): Promise<EsitoNormalizz
   const connessione = db()
 
   const daFare = await connessione
-    .select({ id: ricette.id, titolo: ricette.titolo })
+    .select({ id: ricette.id, titolo: ricette.titolo, ruolo: ricette.ruolo })
     .from(ricette)
     .where(DA_LEGGERE)
     .orderBy(asc(ricette.id))
@@ -483,33 +640,10 @@ export async function normalizzaProssime(quante: number): Promise<EsitoNormalizz
   let fallite = 0
 
   for (const ricetta of daFare) {
-    const righe = await connessione
-      .select({
-        id: ricettaIngredienti.id,
-        posizione: ricettaIngredienti.posizione,
-        rigaGrezza: ricettaIngredienti.rigaGrezza,
-      })
-      .from(ricettaIngredienti)
-      .where(eq(ricettaIngredienti.ricettaId, ricetta.id))
-      .orderBy(asc(ricettaIngredienti.posizione))
+    let letta
 
-    // Una ricetta senza ingredienti non si puo' leggere, ma nemmeno si deve
-    // riprovare per sempre: si segna fatta e resta in archivio.
-    if (righe.length === 0) {
-      await connessione
-        .update(ricette)
-        .set({ normalizzataIl: new Date(), posti: [], etichette: [] })
-        .where(eq(ricette.id, ricetta.id))
-      normalizzate += 1
-      continue
-    }
-
-    let letti
     try {
-      letti = await leggiIngredienti(
-        righe.map((r) => r.rigaGrezza),
-        vocaboli,
-      )
+      letta = await leggiESalva(ricetta, vocaboli)
     } catch (errore) {
       // Si lascia `normalizzataIl` nullo: la ricetta torna nel giro dopo.
       // Meglio riprovarla che segnarla fatta con dentro niente.
@@ -518,7 +652,12 @@ export async function normalizzaProssime(quante: number): Promise<EsitoNormalizz
       continue
     }
 
-    const esito = converti(letti, ricetta.titolo)
+    if (letta === null) {
+      normalizzate += 1
+      continue
+    }
+
+    const { letti, esito } = letta
 
     for (const letto of letti) {
       if (letto.tipo !== 'sconosciuto') continue
@@ -531,42 +670,6 @@ export async function normalizzaProssime(quante: number): Promise<EsitoNormalizz
 
       sconosciute.set(chiave, { riga: gia?.riga ?? letto.nome, quante: (gia?.quante ?? 0) + 1 })
     }
-
-    for (const [i, riga] of righe.entries()) {
-      const letto = letti[i]
-
-      if (!letto) continue
-
-      await connessione
-        .update(ricettaIngredienti)
-        .set({
-          alimentoId: letto.alimentoId,
-          grammi: letto.grammi === null ? null : String(letto.grammi),
-        })
-        .where(eq(ricettaIngredienti.id, riga.id))
-    }
-
-    // I quattro numeri della ricetta si calcolano adesso, che gli alimenti
-    // sono gia' in mano: rifarlo dopo vorrebbe dire rileggere le sue righe.
-    const perId = new Map(vocaboli.map((v) => [v.id, v]))
-
-    await connessione
-      .update(ricette)
-      .set({
-        // I posti valgono solo se ho capito **tutte** le righe. Se una resta
-        // sconosciuta non posso garantire le etichette, e una ricetta di cui
-        // non garantisco le etichette non entra nel piano: resta sfogliabile.
-        posti: esito.affidabile ? esito.posti : [],
-        etichette: esito.etichette,
-        ...(nutrientiDellaRicetta(
-          letti.map((l) => ({
-            alimento: l.alimentoId === null ? null : (perId.get(l.alimentoId) ?? null),
-            grammi: l.grammi,
-          })),
-        ) ?? {}),
-        normalizzataIl: new Date(),
-      })
-      .where(eq(ricette.id, ricetta.id))
 
     normalizzate += 1
 

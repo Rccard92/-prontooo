@@ -21,6 +21,25 @@ import {
  * La password si salva come scrypt con sale per riga. Non ci sono librerie:
  * scrypt sta dentro Node, ed e' la funzione giusta per questo.
  */
+/**
+ * Una casa: chi abita insieme e divide dispensa e spesa.
+ *
+ * Porzioni, peso, salute e ricette scelte restano di ognuno. Si entra col
+ * codice, e chi non ha una casa e' solo e tutto funziona come prima.
+ */
+export const caseCondivise = pgTable(
+  'case_condivise',
+  {
+    id: serial('id').primaryKey(),
+    nome: text('nome').notNull(),
+    codice: text('codice').notNull(),
+    creataIl: timestamp('creata_il', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('case_condivise_codice_idx').on(t.codice)],
+)
+
+export type CasaCondivisa = typeof caseCondivise.$inferSelect
+
 export const utenti = pgTable(
   'utenti',
   {
@@ -29,6 +48,7 @@ export const utenti = pgTable(
     // Minuscolo sempre: e' la chiave con cui si entra.
     email: text('email').notNull(),
     hash: text('hash').notNull(),
+    casaId: integer('casa_id').references(() => caseCondivise.id, { onDelete: 'set null' }),
     creatoIl: timestamp('creato_il', { withTimezone: true }).notNull().defaultNow(),
     ultimoAccesso: timestamp('ultimo_accesso', { withTimezone: true }),
   },
@@ -222,6 +242,10 @@ export const ricette = pgTable(
     carboidrati: numeric('carboidrati', { precision: 10, scale: 2 }),
     grassi: numeric('grassi', { precision: 10, scale: 2 }),
     normalizzataIl: timestamp('normalizzata_il', { withTimezone: true }),
+    // Chi l'ha scritta, quando non viene da un sito. Nullo = catalogo di
+    // tutti. Una ricetta scritta a mano la vede solo chi abita con chi l'ha
+    // scritta.
+    creataDa: integer('creata_da').references(() => utenti.id, { onDelete: 'cascade' }),
     importataIl: timestamp('importata_il', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -325,6 +349,12 @@ export const profilo = pgTable('profilo', {
   // Le singole regole spente, come "hashimoto.soia": una condizione si accende
   // tutta e poi si smonta pezzo per pezzo.
   regoleSpente: jsonb('regole_spente').$type<string[]>().notNull().default([]),
+  // Per quante persone cucini col **tuo** piano: moltiplica la spesa e quello
+  // che esce dalla dispensa, mai le tue calorie. Chi in casa ha il suo
+  // pannello non va contato qui: la sua parte la porta il suo piano.
+  persone: integer('persone').notNull().default(1),
+  // Quanto vuoi spendere a settimana. Nullo = nessun tetto.
+  tettoSpesa: numeric('tetto_spesa', { precision: 8, scale: 2 }),
   aggiornatoIl: timestamp('aggiornato_il', { withTimezone: true }).notNull().defaultNow(),
 })
 
@@ -465,6 +495,9 @@ export const giornataPasti = pgTable(
           // Vero quando la dose e' piu' bassa di quella della ricetta. Facoltativo
           // perche' le giornate composte prima non ce l'hanno, e vanno lette lo stesso.
           ridotto?: boolean
+          // Quello che sta **accanto** alla ricetta: 'pane', 'contorno', o la
+          // chiave della ricetta di contorno. Chi non ce l'ha e' del piatto.
+          da?: string
         }[]
       >()
       .notNull()
@@ -734,3 +767,43 @@ export const sceltePiatti = pgTable(
 )
 
 export type SceltaPiatto = typeof sceltePiatti.$inferSelect
+
+/**
+ * Quanto costa un alimento, al chilo o al litro, per come l'hai pagato tu.
+ *
+ * Sta a parte dalla dispensa perche' li' la quantita' cala mangiando: mezzo
+ * chilo pagato tre euro, a meta' pacco, sembrerebbe costarne dodici al chilo.
+ */
+export const prezzi = pgTable(
+  'prezzi',
+  {
+    id: serial('id').primaryKey(),
+    utenteId: integer('utente_id')
+      .notNull()
+      .references(() => utenti.id, { onDelete: 'cascade' }),
+    alimentoId: integer('alimento_id')
+      .notNull()
+      .references(() => alimenti.id, { onDelete: 'cascade' }),
+    alChilo: numeric('al_chilo', { precision: 8, scale: 2 }).notNull(),
+    aggiornatoIl: timestamp('aggiornato_il', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('prezzi_utente_alimento_idx').on(t.utenteId, t.alimentoId)],
+)
+
+/**
+ * Una foto letta. Si conta e basta, la foto non si salva: ogni lettura costa,
+ * e questo e' il freno che impedisce a un tocco ripetuto di costare tanto.
+ */
+export const lettureFoto = pgTable(
+  'letture_foto',
+  {
+    id: serial('id').primaryKey(),
+    utenteId: integer('utente_id')
+      .notNull()
+      .references(() => utenti.id, { onDelete: 'cascade' }),
+    // scontrino, frigo, scadenza
+    tipo: text('tipo').notNull(),
+    lettaIl: timestamp('letta_il', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('letture_foto_utente_idx').on(t.utenteId, t.lettaIl)],
+)

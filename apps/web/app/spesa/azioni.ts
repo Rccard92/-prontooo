@@ -1,17 +1,19 @@
 'use server'
 
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
-import { alimenti, db, giornate, spesaSpuntati } from '@prontooo/db'
+import { alimenti, db, profilo, spesaSpuntati } from '@prontooo/db'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
-import { generaGiornata } from '@/lib/giornata/componi'
-import { eData } from '@/lib/giornata/settimana'
+import { conviventi } from '@/lib/casa/archivio'
+import { preparaGiorni } from '@/lib/giornata/componi'
+import { eData, settimanaDi } from '@/lib/giornata/settimana'
 import { aggiungi } from '@/lib/dispensa/archivio'
 import { luogoPerReparto } from '@/lib/dispensa/modello'
 import { lunediDi } from '@/lib/spesa/calcola'
+import { ricordaPrezzo } from '@/lib/spesa/prezzi'
 import {
   aggiungiVociLibere,
   portaACasa,
@@ -22,34 +24,26 @@ import {
 export async function spunta(dati: FormData) {
   const utenteId = await utenteObbligatorio()
   const alimentoId = Number(dati.get('alimento'))
-  const settimana = String(dati.get('settimana') ?? lunediDi())
+  const chiesta = dati.get('settimana')
+  const settimana = eData(chiesta) ? chiesta : lunediDi()
   const ora = dati.get('spuntato') !== 'si'
 
   if (!Number.isInteger(alimentoId)) return
 
-  const connessione = db()
-
-  const [esistente] = await connessione
-    .select()
-    .from(spesaSpuntati)
+  // Si toglie la spunta di chiunque in casa e se serve se ne mette una: cosi'
+  // due telefoni nello stesso supermercato non si contraddicono.
+  await db()
+    .delete(spesaSpuntati)
     .where(
       and(
-        eq(spesaSpuntati.utenteId, utenteId),
+        inArray(spesaSpuntati.utenteId, await conviventi(utenteId)),
         eq(spesaSpuntati.settimana, settimana),
         eq(spesaSpuntati.alimentoId, alimentoId),
       ),
     )
-    .limit(1)
 
-  if (esistente) {
-    await connessione
-      .update(spesaSpuntati)
-      .set({ spuntato: ora })
-      .where(eq(spesaSpuntati.id, esistente.id))
-  } else {
-    await connessione
-      .insert(spesaSpuntati)
-      .values({ utenteId, settimana, alimentoId, spuntato: ora })
+  if (ora) {
+    await db().insert(spesaSpuntati).values({ utenteId, settimana, alimentoId, spuntato: true })
   }
 
   revalidatePath('/spesa')
@@ -119,22 +113,40 @@ export async function mettiViaLaSpesa(dati: FormData) {
 /** Prepara le sette giornate della settimana, cosi' la lista ha cosa sommare. */
 export async function preparaSettimana(dati: FormData) {
   const utenteId = await utenteObbligatorio()
-  const settimana = String(dati.get('settimana') ?? lunediDi())
-  const [a, m, g] = settimana.split('-').map(Number)
+  const chiesta = dati.get('settimana')
+  const settimana = eData(chiesta) ? chiesta : lunediDi()
 
-  for (let i = 0; i < 7; i += 1) {
-    const data = new Date(Date.UTC(a ?? 2026, (m ?? 1) - 1, (g ?? 1) + i))
-      .toISOString()
-      .slice(0, 10)
+  await preparaGiorni(utenteId, settimanaDi(settimana))
+  revalidatePath('/spesa')
+  revalidatePath('/')
+}
 
-    const [esistente] = await db()
-      .select()
-      .from(giornate)
-      .where(and(eq(giornate.utenteId, utenteId), eq(giornate.data, data)))
-      .limit(1)
+function numero(v: unknown): number | null {
+  const testo = String(v ?? '').trim().replace(',', '.')
+  const n = Number(testo)
 
-    if (!esistente) await generaGiornata(utenteId, data)
+  return testo !== '' && Number.isFinite(n) && n > 0 && n < 10_000 ? n : null
+}
+
+export async function segnaPrezzo(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const alimentoId = Number(dati.get('alimento'))
+  const alChilo = numero(dati.get('alChilo'))
+
+  if (Number.isInteger(alimentoId) && alimentoId > 0 && alChilo !== null) {
+    await ricordaPrezzo(utenteId, alimentoId, alChilo)
   }
 
+  revalidatePath('/spesa')
+}
+
+export async function salvaTetto(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const tetto = numero(dati.get('tetto'))
+
+  await db()
+    .update(profilo)
+    .set({ tettoSpesa: tetto === null ? null : tetto.toFixed(2) })
+    .where(eq(profilo.utenteId, utenteId))
   revalidatePath('/spesa')
 }

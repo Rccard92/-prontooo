@@ -23,14 +23,15 @@ test('la catena dei passi arriva in fondo senza anelli', () => {
   assert.equal(visti.size, PASSI.length)
 })
 
-test("l'ultimo passo non ne ha uno dopo: da li' si va agli ingredienti", () => {
+test("l'ultimo passo e' la scelta delle ricette, e non ne ha uno dopo", () => {
+  assert.equal(PASSI[PASSI.length - 1], 'ricette')
   assert.equal(prossimo(PASSI[PASSI.length - 1]!), null)
 })
 
-test('i numeri partono da uno e la spunta degli ingredienti e’ quello in piu’', () => {
+test('i numeri partono da uno e arrivano al totale', () => {
   assert.equal(numeroDi(PASSI[0]!), 1)
   assert.equal(numeroDi(PASSI[PASSI.length - 1]!), PASSI.length)
-  assert.equal(PASSI_TOTALI, PASSI.length + 1)
+  assert.equal(PASSI_TOTALI, PASSI.length)
 })
 
 test('ePasso riconosce solo i passi veri', () => {

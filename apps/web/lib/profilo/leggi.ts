@@ -39,6 +39,8 @@ export const PROFILO_PREDEFINITO: Omit<Profilo, 'aggiornatoIl' | 'id' | 'utenteI
   obiettivo: null,
   condizioni: [],
   regoleSpente: [],
+  persone: 1,
+  tettoSpesa: null,
 }
 
 export async function leggiProfilo(utenteId: number): Promise<Profilo | null> {

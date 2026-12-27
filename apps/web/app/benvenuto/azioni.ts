@@ -7,7 +7,10 @@ import { db, profilo } from '@prontooo/db'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { type Passo, prossimo } from '@/lib/benvenuto/passi'
+import { oggi, preparaGiorni } from '@/lib/giornata/componi'
+import { settimanaDi, sposta } from '@/lib/giornata/settimana'
 import { leggiCosaTogliere } from '@/lib/nutrizione/attenuazioni'
+import { FASCE } from '@/lib/ricette/fasce'
 import { CONDIZIONI, chiaveRegola } from '@/lib/nutrizione/condizioni'
 import { ATTIVITA, OBIETTIVI, SESSI } from '@/lib/nutrizione/fabbisogno'
 
@@ -46,7 +49,7 @@ async function scrivi(valori: Record<string, unknown>, passo: Passo) {
 
   const dopo = prossimo(passo)
 
-  redirect(dopo ? `/benvenuto/${dopo}` : '/ingredienti/gusti?benvenuto=1')
+  redirect(dopo ? `/benvenuto/${dopo}` : '/')
 }
 
 export async function salvaCorpo(dati: FormData) {
@@ -102,4 +105,48 @@ export async function salvaCondizioni(dati: FormData) {
   )
 
   await scrivi({ condizioni, regoleSpente }, 'salute')
+}
+
+export async function salvaPasti(dati: FormData) {
+  const fasce = FASCE.filter((f) => dati.get(`fascia-${f}`) === 'si')
+
+  if (fasce.length === 0) {
+    redirect('/benvenuto/pasti?errore=' + encodeURIComponent('Scegli almeno un pasto.'))
+  }
+
+  const fra = (campo: string, min: number, max: number, se: number) => {
+    const n = decimale(dati, campo)
+
+    return n === null ? se : Math.min(max, Math.max(min, Math.round(n)))
+  }
+
+  await scrivi(
+    {
+      fasceAttive: [...fasce],
+      giorniFuoriPranzo: [0, 1, 2, 3, 4, 5, 6].filter((i) => dati.get(`fuori-${i}`) === 'si'),
+      persone: fra('persone', 1, 8, 1),
+      minutiMassimi: { pranzo: fra('minuti-pranzo', 5, 240, 45), cena: fra('minuti-cena', 5, 240, 40) },
+    },
+    'pasti',
+  )
+}
+
+/**
+ * L'ultimo tocco del benvenuto: i giorni che restano, pronti.
+ *
+ * Da giovedi' in poi anche la settimana dopo: chi comincia di domenica con un
+ * giorno solo davanti non vedrebbe ne' il piano ne' la spesa.
+ */
+export async function preparaPrimaSettimana() {
+  const utenteId = await utenteObbligatorio()
+  const questa = settimanaDi(oggi())
+  const restano = questa.filter((d) => d >= oggi())
+
+  await preparaGiorni(
+    utenteId,
+    restano.length >= 4 ? restano : [...restano, ...settimanaDi(sposta(oggi(), 7))],
+  )
+  revalidatePath('/')
+  revalidatePath('/spesa')
+  redirect('/')
 }

@@ -6,10 +6,12 @@ import {
   db,
   giornataPasti,
   giornate,
+  profilo,
   spesaSpuntati,
 } from '@prontooo/db'
 import { NOME_REPARTO, type Reparto } from '@prontooo/db/alimenti'
 
+import { conviventi } from '../casa/archivio'
 import { quantitaInCasa } from '../dispensa/archivio'
 
 /**
@@ -88,23 +90,35 @@ export async function listaSpesa(
 ): Promise<GruppoSpesa[]> {
   const connessione = db()
   const fine = piuGiorni(settimana, 6)
+  const casa = await conviventi(utenteId)
+  const oggi = oggiARoma()
 
   const pasti = await connessione
-    .select({ previsti: giornataPasti.previsti, stato: giornataPasti.stato })
+    .select({
+      data: giornate.data,
+      previsti: giornataPasti.previsti,
+      stato: giornataPasti.stato,
+      persone: profilo.persone,
+    })
     .from(giornataPasti)
     .innerJoin(giornate, eq(giornate.id, giornataPasti.giornataId))
+    .leftJoin(profilo, eq(profilo.utenteId, giornate.utenteId))
     .where(
       and(
-        eq(giornate.utenteId, utenteId),
-        gte(giornate.data, settimana),
+        // Chi abita insieme fa una spesa sola: si sommano i piani di tutti.
+        inArray(giornate.utenteId, casa),
+        // Da oggi: per la cena di lunedi' che non hai registrato non si fa la
+        // spesa di giovedi'.
+        gte(giornate.data, oggi),
         lte(giornate.data, fine),
       ),
     )
 
   // Quello che hai gia' mangiato non si compra piu'.
-  const componenti = pasti
-    .filter((p) => p.stato === 'previsto')
-    .flatMap((p) => p.previsti)
+  const daCucinare = pasti.filter((p) => p.stato === 'previsto')
+  const componenti = daCucinare
+    .filter((p) => p.data >= settimana)
+    .flatMap((p) => p.previsti.map((c) => ({ ...c, quantita: c.quantita * (p.persone ?? 1) })))
     .filter((c) => c.alimentoId !== null && c.quantita > 0)
 
   if (componenti.length === 0) return []
@@ -113,19 +127,33 @@ export async function listaSpesa(
 
   const [voci, inCasa, spuntati] = await Promise.all([
     connessione.select().from(alimenti).where(inArray(alimenti.id, ids)),
-    quantitaInCasa(utenteId, oggiARoma()),
+    quantitaInCasa(utenteId, oggi),
     connessione
       .select()
       .from(spesaSpuntati)
       .where(
-        and(eq(spesaSpuntati.utenteId, utenteId), eq(spesaSpuntati.settimana, settimana)),
+        and(inArray(spesaSpuntati.utenteId, casa), eq(spesaSpuntati.settimana, settimana)),
       ),
   ])
 
   const perId = new Map<number, Alimento>(voci.map((a) => [a.id, a]))
+  // Basta che uno l'abbia messo nel carrello.
   const spuntatoPer = new Map(
-    spuntati.filter((s) => s.alimentoId !== null).map((s) => [s.alimentoId!, s.spuntato]),
+    spuntati.filter((s) => s.alimentoId !== null && s.spuntato).map((s) => [s.alimentoId!, true]),
   )
+
+  // Per la settimana prossima, quello che mangi da qui a domenica non e' piu'
+  // in casa: contarlo vorrebbe dire comprarne meno del dovuto.
+  for (const p of daCucinare) {
+    if (p.data >= settimana) continue
+    for (const c of p.previsti) {
+      const resta = c.alimentoId === null ? undefined : inCasa.get(c.alimentoId)
+
+      if (resta !== undefined) {
+        inCasa.set(c.alimentoId!, Math.max(0, resta - c.quantita * (p.persone ?? 1)))
+      }
+    }
+  }
 
   const totali = new Map<number, number>()
 

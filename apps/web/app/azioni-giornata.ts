@@ -2,6 +2,7 @@
 
 import { and, eq, inArray, ne } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 
 import { alimenti, db, giornataPasti, giornate } from '@prontooo/db'
 
@@ -10,19 +11,21 @@ import {
   kcalDi,
   leggiGiornata,
   oggi,
+  preparaGiorni,
 } from '@/lib/giornata/componi'
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
-import { eData, settimanaDi } from '@/lib/giornata/settimana'
-import { type Componente, type Consumato, type TipoGiorno, nutrientiConsumati } from '@/lib/giornata/modello'
+import { eData, settimanaDi, sposta } from '@/lib/giornata/settimana'
+import { type Consumato, type TipoGiorno, nutrientiConsumati } from '@/lib/giornata/modello'
 import { PIATTI_FUORI } from '@/lib/giornata/piatti'
 import { ricalibra } from '@/lib/giornata/ricalibra'
 import { nutrientiDi } from '@/lib/lista/modello'
-import { ricettaDelPasto, ricettaSuccessiva } from '@/lib/ricettario/scelta'
-import { numeroDiRicetta, pastiDalleRicette, scalaRicetta } from '@/lib/giornata/daRicetta'
-import { dosiRagionevoli } from '@/lib/giornata/dosi'
+import { eStessa, ricettaDelPasto } from '@/lib/ricettario/scelta'
+import { altroPiatto } from '@/lib/giornata/dalMazzo'
+import { decidiDalPasto } from '@/lib/mazzo/archivio'
 import { leggiProfilo } from '@/lib/profilo/leggi'
-import { preleva, rimetti } from '@/lib/dispensa/archivio'
-import { attive, senzaLeEscluse } from '@/lib/nutrizione/attenuazioni'
+import { aggiungi, preleva, rimetti } from '@/lib/dispensa/archivio'
+import { conservazione } from '@/lib/ricette/conserva'
+import { eFascia } from '@/lib/ricette/fasce'
 
 /**
  * Legge un pasto **solo se e' di questo utente**.
@@ -70,46 +73,17 @@ export async function generaGiorno(dati: FormData) {
 }
 
 /**
- * Prepara in un colpo i giorni della settimana che non ci sono ancora.
- *
- * Tre regole, e sono tutte e tre per non fare danni.
- *
- * **Solo da oggi in avanti.** Comporre un menu per martedi' scorso non vuol
- * dire niente, e riscriverebbe uno storico che e' gia' successo.
- *
- * **Solo i giorni vuoti.** Un giorno che hai gia' preparato - magari
- * sistemato a mano, cambiando due ricette - non si tocca. Per rifarlo c'e'
- * "rifai la giornata", che sta su quel giorno e riguarda solo lui.
- *
- * **Le ricette non si ripetono.** Ogni giorno dice quali ha usato e il giorno
- * dopo le evita: senza, cinque giorni pescati a caso dallo stesso catalogo
- * danno il salmone in crosta due volte, ed e' la prima cosa che si nota.
+ * Prepara in un colpo i giorni della settimana che non ci sono ancora: solo da
+ * oggi in avanti, e solo quelli vuoti. Un giorno gia' preparato - magari
+ * sistemato a mano - si rifa' da li', con "Rifai la giornata".
  */
 export async function preparaSettimana(dati: FormData) {
   const utenteId = await utenteObbligatorio()
   const chiesto = dati.get('data')
-  const dentro = eData(chiesto) ? chiesto : oggi()
 
-  const gia = new Set<string>(
-    (
-      await db()
-        .select({ data: giornate.data })
-        .from(giornate)
-        .where(eq(giornate.utenteId, utenteId))
-    ).map((r) => r.data),
-  )
-
-  const evita: number[] = []
-
-  for (const giorno of settimanaDi(dentro)) {
-    if (giorno < oggi() || gia.has(giorno)) continue
-
-    const fatto = await generaGiornata(utenteId, giorno, undefined, evita)
-
-    if (fatto) evita.push(...fatto.ricetteUsate)
-  }
-
+  await preparaGiorni(utenteId, settimanaDi(eData(chiesto) ? chiesto : oggi()))
   revalidatePath('/')
+  revalidatePath('/spesa')
 }
 
 export async function cambiaTipoGiorno(dati: FormData) {
@@ -122,27 +96,11 @@ export async function cambiaTipoGiorno(dati: FormData) {
   revalidatePath('/')
 }
 
-/** Cambia il pasto: ripesca le alternative restando nella stessa fascia. */
-export async function cambiaPasto(dati: FormData) {
-  const utenteId = await utenteObbligatorio()
-  const id = Number(dati.get('pasto'))
-
-  if (!Number.isInteger(id)) return
-
-  const giorno = await leggiGiornata(utenteId)
-  const pasto = giorno?.pasti.find((p) => p.id === id)
-
-  if (!giorno || !pasto) return
-
-  await generaGiornata(utenteId, giorno.giornata.data, giorno.giornata.tipoGiorno as TipoGiorno)
-  revalidatePath('/')
-}
-
 /**
- * Passa alla ricetta dopo, senza toccare i componenti.
+ * Un altro piatto al posto di questo, sulle stesse calorie.
  *
- * Cambiare ricetta non deve cambiare quello che mangi: i grammi restano
- * quelli, cambia solo come li cucini.
+ * Il giorno e' quello del pasto, non oggi: cambiare la cena di venerdi' deve
+ * guardare la stagione, il weekend e i piatti intorno a venerdi'.
  */
 export async function cambiaRicetta(dati: FormData) {
   const utenteId = await utenteObbligatorio()
@@ -150,33 +108,55 @@ export async function cambiaRicetta(dati: FormData) {
 
   if (!Number.isInteger(id)) return
 
-  const pasto = await pastoDi(utenteId, id)
+  await cambiaPiatto(utenteId, id)
+}
 
-  if (!pasto) return
+async function cambiaPiatto(utenteId: number, id: number) {
+  const [riga] = await db()
+    .select({ pasto: giornataPasti, data: giornate.data })
+    .from(giornataPasti)
+    .innerJoin(giornate, eq(giornate.id, giornataPasti.giornataId))
+    .where(and(eq(giornataPasti.id, id), eq(giornate.utenteId, utenteId)))
+    .limit(1)
 
-  // Quando il pasto **e'** una ricetta del catalogo, "altra ricetta" vuol dire
-  // un altro piatto, non un altro vestito sugli stessi grammi: i grammi sono
-  // gli ingredienti di questa ricetta, e senza di lei non vogliono dire
-  // niente. Si pesca un'altra ricetta e la si scala sulle stesse kcal, cosi'
-  // la giornata continua a tornare.
-  if (numeroDiRicetta(pasto.ricettaLibro) !== null) {
-    await cambiaTuttoIlPiatto(utenteId, pasto)
-    revalidatePath('/')
+  if (!riga || riga.pasto.stato !== 'previsto') return
 
-    return
+  const nuovo = await altroPiatto(utenteId, riga.data, riga.pasto)
+
+  if (nuovo) {
+    await db()
+      .update(giornataPasti)
+      .set({ previsti: nuovo.componenti, ricettaLibro: nuovo.ricetta, bloccato: false })
+      .where(eq(giornataPasti.id, id))
   }
 
-  const prossima = await ricettaSuccessiva(pasto.fascia, pasto.previsti, pasto.ricettaLibro)
-
-  if (!prossima) return
-
-  await db()
-    .update(giornataPasti)
-    .set({ ricettaLibro: prossima })
-    .where(eq(giornataPasti.id, id))
-
   revalidatePath('/')
+  revalidatePath('/spesa')
   revalidatePath(`/cucina/${id}`)
+}
+
+/** Tiene nel mazzo una proposta che ti e' piaciuta, dove te l'ho messa. */
+export async function tieniPiatto(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const pasto = await pastoDi(utenteId, Number(dati.get('pasto')))
+
+  if (!pasto?.ricettaLibro) return
+
+  await decidiDalPasto(utenteId, pasto.ricettaLibro, pasto.fascia, true)
+  revalidatePath('/')
+  revalidatePath('/mazzo')
+}
+
+/** "Non mi piace": non torna piu', e al suo posto ne arriva un altro. */
+export async function scartaPiatto(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const pasto = await pastoDi(utenteId, Number(dati.get('pasto')))
+
+  if (!pasto?.ricettaLibro) return
+
+  await decidiDalPasto(utenteId, pasto.ricettaLibro, pasto.fascia, false)
+  await cambiaPiatto(utenteId, pasto.id)
+  revalidatePath('/mazzo')
 }
 
 /**
@@ -220,13 +200,16 @@ export async function sostituisciComponente(dati: FormData) {
       : c,
   )
 
-  // I componenti sono cambiati, quindi la ricetta scelta prima puo' non
-  // calzare piu': si rifa' la scelta invece di tenersene una sbagliata.
-  const ricetta = await ricettaDelPasto(pasto.fascia, previsti, null)
+  // Se il pasto **e'** una ricetta, resta lei: hai cambiato un ingrediente,
+  // non piatto. Se invece la ricetta era un vestito sui componenti, coi
+  // componenti nuovi puo' non calzare piu' e si rifa' la scelta.
+  const ricettaLibro = eStessa(pasto.ricettaLibro)
+    ? pasto.ricettaLibro
+    : ((await ricettaDelPasto(pasto.fascia, previsti, null))?.id ?? null)
 
   await db()
     .update(giornataPasti)
-    .set({ previsti, ricettaLibro: ricetta?.id ?? null })
+    .set({ previsti, ricettaLibro })
     .where(eq(giornataPasti.id, id))
 
   revalidatePath('/')
@@ -256,7 +239,14 @@ export async function spuntaPasto(dati: FormData) {
 
   if (!segnato) return
 
-  const prelievi = await preleva(utenteId, pasto.previsti, oggi())
+  // Se cucini per due, dal frigo ne esce il doppio. Nel tuo conto del giorno
+  // no: quello che mangiano gli altri non sono calorie tue.
+  const persone = (await leggiProfilo(utenteId))?.persone ?? 1
+  const prelievi = await preleva(
+    utenteId,
+    pasto.previsti.map((c) => ({ alimentoId: c.alimentoId, quantita: c.quantita * persone })),
+    oggi(),
+  )
 
   if (prelievi.length > 0) {
     await db().update(giornataPasti).set({ prelievi }).where(eq(giornataPasti.id, id))
@@ -400,41 +390,71 @@ async function applicaRicalibrazione(utenteId: number): Promise<void> {
 }
 
 /**
- * Sostituisce il piatto intero, tenendo le calorie che aveva.
+ * Cucini una volta e mangi due: lo stesso piatto su un altro giorno.
  *
- * Serve quando il pasto viene da una ricetta del catalogo. Le kcal di adesso
- * sono il bersaglio: la ricetta nuova arriva coi suoi grammi e si scala su
- * quel numero, cosi' cambi piatto senza cambiare giornata.
+ * Il pasto copiato si blocca, altrimenti il primo "Rifai la giornata" lo
+ * cambierebbe e ti ritroveresti la pentola piena e un altro menu. Il giorno di
+ * arrivo, se non c'e' ancora, si prepara: un giorno con dentro solo un pranzo
+ * non sarebbe un giorno.
  */
-async function cambiaTuttoIlPiatto(
-  utenteId: number,
-  pasto: { id: number; fascia: string; previsti: Componente[]; ricettaLibro: string | null },
-) {
-  const profilo = await leggiProfilo(utenteId)
-  const esclusioni = profilo?.esclusioni ?? []
-  const attenuazioni = senzaLeEscluse(profilo?.attenuazioni ?? [], esclusioni)
+export async function ripetiPasto(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const pasto = await pastoDi(utenteId, Number(dati.get('pasto')))
+  const [data, fascia] = String(dati.get('dove') ?? '').split('|')
 
-  const bersaglio = await kcalDi(pasto.previsti)
-  const evitare = numeroDiRicetta(pasto.ricettaLibro)
+  if (!pasto || !eData(data) || data < oggi() || !eFascia(fascia ?? '')) return
 
-  const trovate = await pastiDalleRicette(
-    [pasto.fascia],
-    esclusioni,
-    attive(attenuazioni, 'sostituisci').includes('lattosio') || esclusioni.includes('lattosio'),
-    evitare === null ? [] : [evitare],
-  )
+  if (!(await leggiGiornata(utenteId, data))?.pasti.length) await generaGiornata(utenteId, data)
 
-  const nuova = trovate.pasti.get(pasto.fascia)
+  const arrivo = await leggiGiornata(utenteId, data)
 
-  if (!nuova) return
+  if (!arrivo) return
 
-  const fattore = bersaglio > 0 && nuova.nutrienti.kcal > 0 ? bersaglio / nuova.nutrienti.kcal : 1
+  const gia = arrivo.pasti.find((p) => p.fascia === fascia)
+
+  if (gia && (gia.id === pasto.id || gia.stato !== 'previsto')) return
+
+  const valori = { previsti: pasto.previsti, ricettaLibro: pasto.ricettaLibro, bloccato: true }
 
   await db()
-    .update(giornataPasti)
-    .set({
-      previsti: dosiRagionevoli(scalaRicetta(nuova.componenti, fattore), trovate.alimenti),
-      ricettaLibro: nuova.ricetta,
-    })
-    .where(eq(giornataPasti.id, pasto.id))
+    .insert(giornataPasti)
+    .values({ giornataId: arrivo.giornata.id, fascia: fascia!, ...valori })
+    .onConflictDoUpdate({ target: [giornataPasti.giornataId, giornataPasti.fascia], set: valori })
+
+  revalidatePath('/')
+  revalidatePath('/spesa')
+  revalidatePath(`/cucina/${pasto.id}`)
+}
+
+/** Ne e' avanzato: va in frigo con la sua data, cosi' non si dimentica li'. */
+export async function mettiAvanzo(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const pasto = await pastoDi(utenteId, Number(dati.get('pasto')))
+
+  if (!pasto) return
+
+  const ricetta = await ricettaDelPasto(pasto.fascia, pasto.previsti, pasto.ricettaLibro)
+  const titolo = ricetta?.titolo ?? pasto.previsti[0]?.nome ?? 'pasto'
+  const ids = pasto.previsti.map((c) => c.alimentoId).filter((i): i is number => i !== null)
+  const gruppi =
+    ids.length === 0
+      ? []
+      : (
+          await db().select({ gruppo: alimenti.gruppo }).from(alimenti).where(inArray(alimenti.id, ids))
+        ).map((r) => r.gruppo)
+
+  await aggiungi(utenteId, [
+    {
+      alimentoId: null,
+      nome: `Avanzo: ${titolo}`.slice(0, 120),
+      luogo: 'frigo',
+      quantita: 1,
+      unita: 'pz',
+      scadenza: sposta(oggi(), conservazione(titolo, gruppi).giorni),
+      tipoScadenza: 'entro',
+    },
+  ])
+
+  revalidatePath('/dispensa')
+  redirect('/dispensa')
 }

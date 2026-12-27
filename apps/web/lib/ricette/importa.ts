@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm'
+import { and, eq, isNotNull } from 'drizzle-orm'
 
 import { db, ricettaIngredienti, ricette } from '@prontooo/db'
 
@@ -7,6 +7,17 @@ import { estraiRicetta } from './jsonld'
 
 const AGENTE = 'Mozilla/5.0 (compatible; eProntoooBot/0.1; progetto personale)'
 const ATTESA_MASSIMA = 12_000
+
+/** Il primo indirizzo web dentro un testo condiviso da un'altra app. */
+export function trovaIndirizzo(...testi: (string | undefined)[]): string {
+  for (const testo of testi) {
+    const trovato = /https?:\/\/[^\s<>"']+/i.exec(testo ?? '')?.[0]
+
+    if (trovato) return trovato.replace(/[).,;!?]+$/, '')
+  }
+
+  return ''
+}
 
 export type EsitoImport =
   | { ok: true; id: number; titolo: string; giaPresente: boolean }
@@ -56,11 +67,27 @@ function urlValido(grezzo: string): URL | null {
  * link aggiorna la ricetta che c'e' gia' invece di duplicarla: le righe
  * ingrediente vengono riscritte da zero, perche' la fonte e' l'unica verita'.
  */
-export async function importaDaUrl(indirizzo: string): Promise<EsitoImport> {
+export async function importaDaUrl(
+  indirizzo: string,
+  /** Vero quando la chiede una persona: allora vale anche un dolce. */
+  qualunque = false,
+): Promise<EsitoImport> {
   const url = urlValido(indirizzo)
 
   if (!url) {
     return { ok: false, motivo: 'Questo non e un indirizzo web che posso aprire.' }
+  }
+
+  // Gia' in catalogo e gia' letta: riscaricarla vorrebbe dire rileggerla, e
+  // pagare di nuovo per lo stesso risultato.
+  if (qualunque) {
+    const [gia] = await db()
+      .select({ id: ricette.id, titolo: ricette.titolo })
+      .from(ricette)
+      .where(and(eq(ricette.fonteUrl, url.href), isNotNull(ricette.normalizzataIl)))
+      .limit(1)
+
+    if (gia) return { ok: true, ...gia, giaPresente: true }
   }
 
   let html: string
@@ -99,10 +126,10 @@ export async function importaDaUrl(indirizzo: string): Promise<EsitoImport> {
   // worker: la tabella delle parole vive in `fasce.ts` e deve restare una
   // sola, altrimenti fra un po' il worker e il web non sono piu' d'accordo su
   // cos'e' un dolce.
-  if (!daTenereInCatalogo(ruolo)) {
+  if (!qualunque && !daTenereInCatalogo(ruolo)) {
     return {
       ok: false,
-      motivo: `Questa e' ${ruolo ?? 'una ricetta non classificabile'}: il catalogo tiene primi, secondi e piatti unici.`,
+      motivo: `Questa e' ${ruolo ?? 'una ricetta non classificabile'}: il catalogo tiene primi, secondi, piatti unici e contorni.`,
     }
   }
 

@@ -8,6 +8,7 @@ import { alimenti, db } from '@prontooo/db'
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import {
   aggiungi,
+  alimentiPerNome,
   cancella,
   chiudi,
   modifica,
@@ -15,6 +16,8 @@ import {
 } from '@/lib/dispensa/archivio'
 import { eLuogo, eTipoScadenza, eUnita } from '@/lib/dispensa/modello'
 import { type EsitoCodice, cercaCodice, codiceNoto, imparaCodice } from '@/lib/dispensa/prodotti'
+import { type EsitoFoto, leggiFoto } from '@/lib/foto/leggi'
+import { PESO_MASSIMO, eTipoFoto } from '@/lib/foto/modello'
 import { eData, sposta } from '@/lib/giornata/settimana'
 import { oggi } from '@/lib/giornata/componi'
 import { aggiungiVociLibere } from '@/lib/spesa/libere'
@@ -190,4 +193,72 @@ export async function mettiInLista(dati: FormData) {
 
   await aggiungiVociLibere(utenteId, dati.getAll('nome').map(String))
   aggiorna()
+}
+
+export async function leggiUnaFoto(dati: FormData): Promise<EsitoFoto> {
+  const utenteId = await utenteObbligatorio()
+  const tipo = dati.get('tipo')
+  const foto = dati.get('foto')
+
+  if (!eTipoFoto(tipo) || !(foto instanceof File) || foto.type !== 'image/jpeg') {
+    return { ok: false, motivo: 'Questa non è una foto.' }
+  }
+  if (foto.size === 0 || foto.size > PESO_MASSIMO) {
+    return { ok: false, motivo: 'La foto è troppo pesante.' }
+  }
+
+  return leggiFoto(utenteId, tipo, {
+    tipo: 'image/jpeg',
+    dati: Buffer.from(await foto.arrayBuffer()).toString('base64'),
+  })
+}
+
+/** Quello che hai confermato dalla foto. Ogni campo si ricontrolla qui. */
+export async function mettiViaLette(righe: unknown): Promise<EsitoAggiunta> {
+  const utenteId = await utenteObbligatorio()
+
+  if (!Array.isArray(righe) || righe.length === 0) {
+    return { ok: false, motivo: 'Non hai scelto niente.' }
+  }
+
+  const buone = (righe as Record<string, unknown>[]).slice(0, 80).flatMap((r) => {
+    const nome = String(r?.nome ?? '').trim().slice(0, 120)
+    const quantita = numero(r?.quantita)
+
+    if (!nome || quantita === null || quantita === 0) return []
+    if (!eLuogo(r.luogo) || !eUnita(r.unita)) return []
+
+    return [
+      {
+        nome,
+        alimento: String(r.alimento ?? '').trim(),
+        luogo: r.luogo,
+        unita: r.unita,
+        quantita,
+        prezzo: r.prezzo == null ? null : numero(r.prezzo),
+      },
+    ]
+  })
+
+  if (buone.length === 0) return { ok: false, motivo: 'Scrivi nome e quantità di quello che metti via.' }
+
+  const noti = new Map(
+    (await alimentiPerNome(buone.map((b) => b.alimento).filter(Boolean))).map((a) => [
+      a.nome.toLowerCase(),
+      a.id,
+    ]),
+  )
+
+  await aggiungi(
+    utenteId,
+    buone.map(({ alimento, ...b }) => ({
+      ...b,
+      alimentoId: noti.get(alimento.toLowerCase()) ?? null,
+      scadenza: null,
+      tipoScadenza: 'entro' as const,
+    })),
+  )
+  aggiorna()
+
+  return { ok: true, nome: String(buone.length) }
 }

@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
@@ -12,10 +13,19 @@ import {
   datiCompleti,
   fabbisognoDi,
 } from '@/lib/nutrizione/fabbisogno'
-import { leggiProfilo } from '@/lib/profilo/leggi'
+import { conteggio } from '@/lib/mazzo/archivio'
+import { GIORNI, leggiProfilo } from '@/lib/profilo/leggi'
+import { FASCE, NOME_FASCIA } from '@/lib/ricette/fasce'
 
 import { Condizioni, CosaTogliere } from '../../componenti/salute'
-import { salvaCondizioni, salvaCorpo, salvaEsclusioni, salvaMovimento } from '../azioni'
+import {
+  preparaPrimaSettimana,
+  salvaCondizioni,
+  salvaCorpo,
+  salvaEsclusioni,
+  salvaMovimento,
+  salvaPasti,
+} from '../azioni'
 
 export const dynamic = 'force-dynamic'
 
@@ -60,6 +70,11 @@ export default async function Benvenuto({
   // propone un'esclusione, la proposta compare qui, accanto alla sua casella.
   // Proposta, non spunta: il divieto lo decidi tu.
   const suggerite = esclusioniSuggeriteDa(p?.condizioni ?? [])
+
+  const mazzi =
+    passo === 'ricette'
+      ? await Promise.all([conteggio(utenteId, 'leggeri'), conteggio(utenteId, 'piatti')])
+      : null
 
   return (
     <div className="flex min-h-dvh flex-col bg-fondo">
@@ -213,7 +228,7 @@ export default async function Benvenuto({
             </p>
 
             <button type="submit" className="bottone w-full hover:bg-basilico-scuro">
-              Scegli cosa ti piace
+              Avanti
             </button>
           </form>
         ) : null}
@@ -231,6 +246,138 @@ export default async function Benvenuto({
               Avanti
             </button>
           </form>
+        ) : null}
+
+        {passo === 'pasti' ? (
+          <form action={salvaPasti} className="mt-6 flex flex-col gap-6">
+            <fieldset>
+              <legend className="text-sm font-semibold text-inchiostro">Quali pasti preparo</legend>
+              <div className="mt-2 flex flex-col gap-2">
+                {FASCE.map((f) => (
+                  <label key={f} className={normale}>
+                    <input
+                      type="checkbox"
+                      name={`fascia-${f}`}
+                      value="si"
+                      defaultChecked={!p || p.fasceAttive.length === 0 || p.fasceAttive.includes(f)}
+                      className="mt-0.5 size-5 shrink-0 accent-basilico"
+                    />
+                    <span className="text-base text-inchiostro">{NOME_FASCIA[f]}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <fieldset>
+              <legend className="text-sm font-semibold text-inchiostro">
+                Quando porti il pranzo con te
+              </legend>
+              <p className="mt-1 text-sm text-fumo">
+                In quei giorni pesco prima fra i piatti che segni per l&rsquo;ufficio.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {GIORNI.map((g, i) => (
+                  <label key={g} className="cursor-pointer">
+                    <input
+                      type="checkbox"
+                      name={`fuori-${i}`}
+                      value="si"
+                      defaultChecked={p?.giorniFuoriPranzo.includes(i) ?? false}
+                      className="peer sr-only"
+                    />
+                    <span className="pillola bg-bianco text-fumo peer-checked:bg-basilico peer-checked:text-bianco peer-focus-visible:outline-2 peer-focus-visible:outline-basilico">
+                      {g.slice(0, 3)}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            <label className="block">
+              <span className="block text-sm font-semibold text-inchiostro">
+                Per quante persone cucini
+              </span>
+              <span className="mt-1 block text-sm text-fumo">
+                Conta te e chi mangia le stesse cose. Le calorie restano le tue: si moltiplicano la
+                spesa e quello che va in pentola.
+              </span>
+              <input
+                type="number"
+                name="persone"
+                min={1}
+                max={8}
+                defaultValue={p?.persone ?? 1}
+                className={`${campo} cifre mt-2`}
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-4">
+              {(['pranzo', 'cena'] as const).map((f) => (
+                <label key={f} className="block">
+                  <span className="block text-sm font-semibold text-inchiostro">
+                    Minuti per {f === 'pranzo' ? 'il pranzo' : 'la cena'}
+                  </span>
+                  <input
+                    type="number"
+                    name={`minuti-${f}`}
+                    min={5}
+                    max={240}
+                    step={5}
+                    defaultValue={p?.minutiMassimi[f] ?? (f === 'pranzo' ? 45 : 40)}
+                    className={`${campo} cifre mt-1.5`}
+                  />
+                </label>
+              ))}
+            </div>
+
+            <button type="submit" className="bottone w-full hover:bg-basilico-scuro">
+              Avanti
+            </button>
+          </form>
+        ) : null}
+
+        {mazzi ? (
+          <div className="mt-6 flex flex-col gap-4">
+            {(
+              [
+                ['leggeri', 'Colazioni e merende', 6, mazzi[0]],
+                ['piatti', 'Pranzi e cene', 15, mazzi[1]],
+              ] as const
+            ).map(([tipo, nome, bastano, conto]) => (
+              <section key={tipo} className="scheda p-5">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="font-marchio text-xl text-inchiostro">{nome}</h2>
+                  <p className="cifre text-sm text-fumo">
+                    {conto.volute} {conto.volute === 1 ? 'tenuta' : 'tenute'}
+                  </p>
+                </div>
+                <p className="mt-1 text-sm text-fumo">
+                  {conto.volute >= bastano
+                    ? 'Bastano per cominciare. Più ne tieni, meno si ripetono.'
+                    : `Con ${bastano} si comincia bene.`}
+                </p>
+                <Link
+                  href={`/mazzo/${tipo}?benvenuto=1`}
+                  className={`${conto.volute >= bastano ? 'bottone-chiaro' : 'bottone hover:bg-basilico-scuro'} mt-4 w-full`}
+                >
+                  {conto.viste === 0 ? 'Inizia a sfogliare' : 'Continua a sfogliare'}
+                </Link>
+              </section>
+            ))}
+
+            <form action={preparaPrimaSettimana} className="mt-2">
+              <button
+                type="submit"
+                className={`${mazzi[0].volute + mazzi[1].volute > 0 ? 'bottone hover:bg-basilico-scuro' : 'bottone-chiaro'} w-full`}
+              >
+                Prepara i miei pasti
+              </button>
+            </form>
+            <p className="text-sm text-fumo">
+              Puoi farlo anche subito: dove le tue ricette non bastano ci metto io una proposta, e
+              te lo scrivo sopra. Le altre le sfogli quando vuoi da Ricette.
+            </p>
+          </div>
         ) : null}
       </main>
     </div>

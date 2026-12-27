@@ -11,7 +11,7 @@
  * una proposta che arriva dopo la domanda non serve a niente: la si legge
  * quando non c'e' piu' la casella da spuntare.
  */
-export const PASSI = ['corpo', 'movimento', 'salute', 'togliere'] as const
+export const PASSI = ['corpo', 'movimento', 'salute', 'togliere', 'pasti', 'ricette'] as const
 export type Passo = (typeof PASSI)[number]
 
 export const TITOLO: Record<Passo, string> = {
@@ -19,13 +19,17 @@ export const TITOLO: Record<Passo, string> = {
   movimento: 'Quanto ti muovi',
   salute: 'Come stai',
   togliere: 'Cosa non mangi',
+  pasti: 'I tuoi pasti',
+  ricette: 'Scegli cosa ti piace',
 }
 
 export const SOTTOTITOLO: Record<Passo, string> = {
   corpo: 'Da qui nascono le tue porzioni: senza questi numeri i grammi sarebbero uguali per tutti.',
   movimento: 'Il movimento e l’obiettivo decidono quanto mangi in un giorno.',
   salute: 'Se c’è qualcosa che già sai di te, scrivilo una volta sola: sposta il piano, e cambia la domanda dopo.',
-  togliere: 'Quello che spunti qui non comparirà mai: né nei pasti, né fra gli ingredienti da scegliere.',
+  togliere: 'Quello che spunti qui non comparirà mai: né nei pasti, né fra le ricette da scegliere.',
+  pasti: 'Quali preparo, per quanti, e quanto tempo hai per cucinare.',
+  ricette: 'A destra la tieni, a sinistra la scarti. Il piano pesca da quelle che tieni.',
 }
 
 export function ePasso(valore: string): valore is Passo {
@@ -41,11 +45,5 @@ export function numeroDi(passo: Passo): number {
   return PASSI.indexOf(passo) + 1
 }
 
-/**
- * Quanti passi vede chi si iscrive.
- *
- * Uno in piu' di `PASSI`: la spunta degli ingredienti vive su
- * `/ingredienti/gusti`, ma per chi compila e' l'ultimo passo del benvenuto e
- * nella barra deve contarsi.
- */
-export const PASSI_TOTALI = PASSI.length + 1
+/** Quanti passi vede chi si iscrive. L'ultimo e' il mazzo. */
+export const PASSI_TOTALI = PASSI.length

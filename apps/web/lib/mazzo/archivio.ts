@@ -1,10 +1,20 @@
-import { and, asc, eq, inArray, notInArray, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm'
 
 import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@prontooo/db'
+import { SENZA_LATTOSIO } from '@prontooo/db/alimenti'
 
 import { COMBINAZIONI, PREFISSO_COMBO, combinazioneDa } from './combinazioni'
-import { type Etichettatura, type TipoMazzo, propostaPerRicetta, pulisci } from './etichette'
+import {
+  type Etichettatura,
+  type FasciaMazzo,
+  type TipoMazzo,
+  propostaPerRicetta,
+  pulisci,
+} from './etichette'
 import { propostaStagioni } from './stagioni'
+import { conviventi } from '../casa/archivio'
+import { leggiProfilo } from '../profilo/leggi'
+import { porzioniVere } from '../ricette/porzioni'
 
 /** Lo stesso prefisso di `ricettario/scelta.ts` e `giornata/daRicetta.ts`. */
 export const PREFISSO_CATALOGO = 'catalogo-'
@@ -63,6 +73,61 @@ function cartaDaCombinazione(id: string): Carta | null {
   }
 }
 
+/**
+ * Le combinazioni con dentro qualcosa che hai escluso.
+ *
+ * Chiederti se vuoi il caffellatte dopo che hai tolto il lattosio e' non
+ * averti ascoltato. Il lattosio pero' qui passa quando esiste il gemello
+ * senza: il piano lo cambia da solo, e la colazione resta la tua.
+ */
+async function combinazioniVietate(esclusioni: string[]): Promise<string[]> {
+  if (esclusioni.length === 0) return []
+
+  const righe = await db()
+    .select({ nome: alimenti.nome, etichette: alimenti.etichette })
+    .from(alimenti)
+  const vietati = new Set(
+    righe
+      .filter((a) =>
+        a.etichette.some(
+          (e) =>
+            esclusioni.includes(e) && !(e === 'lattosio' && SENZA_LATTOSIO[a.nome] !== undefined),
+        ),
+      )
+      .map((a) => a.nome),
+  )
+
+  return COMBINAZIONI.filter((c) => c.alimenti.some((a) => vietati.has(a.nome))).map(
+    (c) => PREFISSO_COMBO + c.id,
+  )
+}
+
+/** Le ricette che il mazzo dei piatti mostra a questa persona. */
+function nelMazzo(esclusioni: string[], casa: number[]) {
+  const rigide = esclusioni.filter((e) => e !== 'lattosio')
+
+  return [
+    sql`jsonb_array_length(${ricette.posti}) > 0`,
+    inArray(ricette.ruolo, RUOLI_NEL_MAZZO),
+    or(isNull(ricette.creataDa), inArray(ricette.creataDa, casa)),
+    ...(rigide.length > 0
+      ? [sql`not (${ricette.etichette} ?| ${sql.param(`{${rigide.join(',')}}`)}::text[])`]
+      : []),
+    // Il lattosio si puo' sostituire, ma solo dove il gemello c'e'.
+    ...(esclusioni.includes('lattosio')
+      ? [
+          sql`not exists (
+            select 1 from ${ricettaIngredienti}
+            join ${alimenti} on ${alimenti.id} = ${ricettaIngredienti.alimentoId}
+            where ${ricettaIngredienti.ricettaId} = ${ricette.id}
+              and ${alimenti.etichette} ? 'lattosio'
+              and ${alimenti.nome} <> all(${Object.keys(SENZA_LATTOSIO)})
+          )`,
+        ]
+      : []),
+  ]
+}
+
 /** Le chiavi che hai gia' deciso, voluta o no: non tornano nel mazzo. */
 async function chiaviDecise(utenteId: number, prefisso: string): Promise<string[]> {
   const righe = await db()
@@ -86,8 +151,14 @@ export async function prossimeCarte(
   inViaggio: string[],
   quante: number,
 ): Promise<Carta[]> {
+  const esclusioni = (await leggiProfilo(utenteId))?.esclusioni ?? []
+
   if (tipo === 'leggeri') {
-    const fuori = new Set([...(await chiaviDecise(utenteId, PREFISSO_COMBO)), ...inViaggio])
+    const fuori = new Set([
+      ...(await chiaviDecise(utenteId, PREFISSO_COMBO)),
+      ...inViaggio,
+      ...(await combinazioniVietate(esclusioni)),
+    ])
 
     return COMBINAZIONI.filter((c) => !fuori.has(PREFISSO_COMBO + c.id))
       .slice(0, quante)
@@ -101,20 +172,12 @@ export async function prossimeCarte(
     .filter((n) => Number.isInteger(n))
 
   const righe = await db()
-    .select({
-      id: ricette.id,
-      titolo: ricette.titolo,
-      immagineUrl: ricette.immagineUrl,
-      minutiTotali: ricette.minutiTotali,
-      fonteNome: ricette.fonteNome,
-      ruolo: ricette.ruolo,
-    })
+    .select(CAMPI_CARTA)
     .from(ricette)
     .where(
       and(
         // Solo quelle che il piano sa usare: ingredienti capiti e grammi.
-        sql`jsonb_array_length(${ricette.posti}) > 0`,
-        inArray(ricette.ruolo, RUOLI_NEL_MAZZO),
+        ...nelMazzo(esclusioni, await conviventi(utenteId)),
         esclusi.length > 0 ? notInArray(ricette.id, esclusi) : undefined,
         sql`not exists (
           select 1 from ${sceltePiatti}
@@ -128,12 +191,48 @@ export async function prossimeCarte(
     // le fonti si alternano invece di arrivare a blocchi, e ricaricando la
     // pagina non cambia la carta che avevi davanti.
     .orderBy(
-      sql`${ricette.immagineUrl} is null`,
+      sql`${ricette.creataDa} is null`,
+      sql`${ricette.immagineUrl} is null or ${ricette.kcal} is null or jsonb_array_length(${ricette.passaggi}) = 0`,
       sql`coalesce(${ricette.minutiTotali}, 999) > 45`,
       sql`md5(${ricette.id}::text)`,
     )
     .limit(quante)
 
+  return carte(righe)
+}
+
+const CAMPI_CARTA = {
+  id: ricette.id,
+  titolo: ricette.titolo,
+  immagineUrl: ricette.immagineUrl,
+  minutiTotali: ricette.minutiTotali,
+  fonteNome: ricette.fonteNome,
+  ruolo: ricette.ruolo,
+  kcal: ricette.kcal,
+  porzioni: ricette.porzioni,
+}
+
+type RigaCarta = {
+  id: number
+  titolo: string
+  immagineUrl: string | null
+  minutiTotali: number | null
+  fonteNome: string
+  ruolo: string | null
+  kcal: string | null
+  porzioni: number | null
+}
+
+/** Le carte di ricette precise. */
+async function carteDi(ids: number[]): Promise<Carta[]> {
+  const buoni = ids.filter((n) => Number.isInteger(n) && n > 0)
+
+  if (buoni.length === 0) return []
+
+  return carte(await db().select(CAMPI_CARTA).from(ricette).where(inArray(ricette.id, buoni)))
+}
+
+async function carte(righe: RigaCarta[]): Promise<Carta[]> {
   if (righe.length === 0) return []
 
   const ingredienti = await db()
@@ -157,12 +256,18 @@ export async function prossimeCarte(
     const sue = ingredienti.filter((i) => i.ricettaId === r.id)
     const gruppi = sue.map((i) => i.gruppo).filter((g): g is string => g !== null)
     const tempo = durata(r.minutiTotali)
+    const kcal = Number(r.kcal ?? 0)
+    const aTesta = kcal > 0 ? Math.round(kcal / porzioniVere(r.porzioni, kcal) / 10) * 10 : 0
 
     return {
       chiave: PREFISSO_CATALOGO + r.id,
       titolo: r.titolo,
       immagineUrl: r.immagineUrl,
-      dettagli: [r.fonteNome, ...(tempo ? [tempo] : [])],
+      dettagli: [
+        r.fonteNome,
+        ...(tempo ? [tempo] : []),
+        ...(aTesta > 0 ? [`circa ${aTesta} kcal a porzione`] : []),
+      ],
       ingredienti: sue.map((i) => i.riga),
       proposta: {
         ...propostaPerRicetta(r.ruolo, gruppi),
@@ -222,6 +327,31 @@ export async function decidi(utenteId: number, tipo: TipoMazzo, d: Decisione): P
   return true
 }
 
+/**
+ * Tiene o scarta un piatto da dentro la giornata.
+ *
+ * Tenerlo usa la stessa proposta che avresti visto sulla carta, piu' la fascia
+ * in cui l'hai appena guardato: se ti e' piaciuto a cena, a cena ci sta.
+ */
+export async function decidiDalPasto(
+  utenteId: number,
+  chiave: string,
+  fascia: string | null,
+  voluta: boolean,
+): Promise<void> {
+  const tipo: TipoMazzo = chiave.startsWith(PREFISSO_COMBO) ? 'leggeri' : 'piatti'
+  const carta =
+    tipo === 'leggeri'
+      ? cartaDaCombinazione(chiave.slice(PREFISSO_COMBO.length))
+      : (await carteDi([Number(chiave.slice(PREFISSO_CATALOGO.length))]))[0]
+
+  if (!carta) return
+
+  const fasce = [...carta.proposta.fasce, ...(fascia ? [fascia as FasciaMazzo] : [])]
+
+  await decidi(utenteId, tipo, { chiave, voluta, etichette: { ...carta.proposta, fasce } })
+}
+
 /** Toglie la decisione: la carta torna nel mazzo. */
 export async function dimentica(utenteId: number, chiave: string): Promise<void> {
   await db()
@@ -255,13 +385,14 @@ export async function conteggio(utenteId: number, tipo: TipoMazzo): Promise<Cont
     for (const f of s.fasce) perFascia[f] = (perFascia[f] ?? 0) + 1
   }
 
-  let totale = COMBINAZIONI.length
+  const esclusioni = (await leggiProfilo(utenteId))?.esclusioni ?? []
+  let totale = COMBINAZIONI.length - (tipo === 'leggeri' ? (await combinazioniVietate(esclusioni)).length : 0)
 
   if (tipo === 'piatti') {
     const [riga] = await db()
       .select({ n: sql<number>`count(*)::int` })
       .from(ricette)
-      .where(and(sql`jsonb_array_length(${ricette.posti}) > 0`, inArray(ricette.ruolo, RUOLI_NEL_MAZZO)))
+      .where(and(...nelMazzo(esclusioni, await conviventi(utenteId))))
 
     totale = riga?.n ?? 0
   }

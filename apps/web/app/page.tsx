@@ -5,27 +5,29 @@ import { utenteConProfilo, utenteCorrente } from '@/lib/accesso/sessione'
 import { GRUPPI_FUORI, PIATTI_FUORI } from '@/lib/giornata/piatti'
 import {
   type Scoperta,
+  kcalDeiPasti,
   leggiGiornata,
   oggi,
   scopertePerUtente,
   settimana,
 } from '@/lib/giornata/componi'
+import { chiaviTenute } from '@/lib/giornata/dalMazzo'
 import { eData, quando, settimanaDi } from '@/lib/giornata/settimana'
 import { NOME_TIPO_GIORNO, TIPI_GIORNO, type TipoGiorno } from '@/lib/giornata/modello'
-import { listaAttiva } from '@/lib/lista/archivio'
 import { NOME_FASCIA, eFascia } from '@/lib/ricette/fasce'
 import { NOME_LIVELLO } from '@/lib/ricettario/modello'
 import { type RicettaDelPasto, ricetteDeiPasti } from '@/lib/ricettario/scelta'
 
 import {
   annullaRegistrazione,
-  cambiaPasto,
   cambiaRicetta,
   cambiaTipoGiorno,
   generaGiorno,
   registraFuori,
   saltaPasto,
+  scartaPiatto,
   spuntaPasto,
+  tieniPiatto,
 } from './azioni-giornata'
 import { Calendario } from './componenti/calendario'
 import { Navigazione, durata } from './componenti/navigazione'
@@ -80,7 +82,15 @@ function Barra({ nome, valore, obiettivo, colore }: { nome: string; valore: numb
  * voleva dire sei pulsanti uguali su tre righe, e quello di ogni giorno in
  * mezzo agli altri.
  */
-function Attrezzi({ pasto, ricetta }: { pasto: Pasto; ricetta: RicettaDelPasto }) {
+function Attrezzi({
+  pasto,
+  ricetta,
+  tenuta,
+}: {
+  pasto: Pasto
+  ricetta: RicettaDelPasto
+  tenuta: boolean
+}) {
   const tondo =
     'flex size-9 items-center justify-center rounded-full bg-bianco/90 text-inchiostro shadow-appoggio backdrop-blur'
 
@@ -111,12 +121,24 @@ function Attrezzi({ pasto, ricetta }: { pasto: Pasto; ricetta: RicettaDelPasto }
         </summary>
 
         <div className="rounded-scheda absolute right-0 z-10 mt-2 w-52 border border-bordo bg-bianco p-1 shadow-sollevata">
-          <form action={cambiaPasto}>
-            <input type="hidden" name="pasto" value={pasto.id} />
-            <button type="submit" className="rounded-controllo w-full px-3 py-2 text-left text-sm text-inchiostro hover:bg-fondo">
-              Cambia gli alimenti
-            </button>
-          </form>
+          {ricetta.stessa ? (
+            <>
+              {tenuta ? null : (
+                <form action={tieniPiatto}>
+                  <input type="hidden" name="pasto" value={pasto.id} />
+                  <button type="submit" className="rounded-controllo w-full px-3 py-2 text-left text-sm text-inchiostro hover:bg-fondo">
+                    Mi piace, tienila fra le mie
+                  </button>
+                </form>
+              )}
+              <form action={scartaPiatto}>
+                <input type="hidden" name="pasto" value={pasto.id} />
+                <button type="submit" className="rounded-controllo w-full px-3 py-2 text-left text-sm text-inchiostro hover:bg-fondo">
+                  Non propormela più
+                </button>
+              </form>
+            </>
+          ) : null}
 
           <form action={saltaPasto}>
             <input type="hidden" name="pasto" value={pasto.id} />
@@ -130,12 +152,25 @@ function Attrezzi({ pasto, ricetta }: { pasto: Pasto; ricetta: RicettaDelPasto }
   )
 }
 
-function SchedaPasto({ pasto, ricetta }: { pasto: Pasto; ricetta?: RicettaDelPasto }) {
+function SchedaPasto({
+  pasto,
+  ricetta,
+  kcal,
+  tenuta,
+}: {
+  pasto: Pasto
+  ricetta?: RicettaDelPasto
+  kcal: number
+  tenuta: boolean
+}) {
   const nome = eFascia(pasto.fascia) ? NOME_FASCIA[pasto.fascia] : pasto.fascia
   const registrato = pasto.stato !== 'previsto'
   const kcalConsumate = pasto.consumati.reduce((t, c) => t + c.kcal, 0)
 
   const stile = stileFascia[pasto.fascia] ?? 'bg-basilico-tenue text-basilico-scuro'
+  const accanto = [
+    ...new Set(pasto.previsti.filter((c) => c.da && c.ruolo !== 'grasso').map((c) => c.nome.toLowerCase())),
+  ]
 
   return (
     <article className={`scheda relative overflow-hidden ${registrato ? 'opacity-70' : ''}`}>
@@ -144,7 +179,7 @@ function SchedaPasto({ pasto, ricetta }: { pasto: Pasto; ricetta?: RicettaDelPas
           quello che serve e' il conto di cosa hai mangiato. */}
       {ricetta && !registrato ? (
         <Link href={`/cucina/${pasto.id}`} className="group block">
-          <div className={`relative aspect-16/9 w-full overflow-hidden ${stile}`}>
+          <div className={`relative w-full overflow-hidden ${ricetta.immagineUrl ? 'aspect-16/9' : 'aspect-[5/2] pt-6'} ${stile}`}>
             {ricetta.immagineUrl ? (
               // eslint-disable-next-line @next/next/no-img-element -- le foto arrivano da domini arbitrari
               <img
@@ -155,11 +190,14 @@ function SchedaPasto({ pasto, ricetta }: { pasto: Pasto; ricetta?: RicettaDelPas
               />
             ) : (
               // Senza foto non si mette un rettangolo grigio con scritto
-              // "senza foto": si mette il colore della fascia e il nome del
-              // piatto, che e' comunque la cosa che stavi cercando.
+              // "senza foto": si mette il colore della fascia e quello che
+              // c'e' nel piatto: il nome sta gia' scritto sotto.
               <div className="flex size-full items-center justify-center px-6">
                 <span className="font-marchio text-center text-2xl leading-tight">
-                  {ricetta.titolo}
+                  {pasto.previsti
+                    .slice(0, 4)
+                    .map((c) => c.nome)
+                    .join(' · ')}
                 </span>
               </div>
             )}
@@ -173,7 +211,7 @@ function SchedaPasto({ pasto, ricetta }: { pasto: Pasto; ricetta?: RicettaDelPas
           sotto. Cambiare ricetta e' una cosa che fai **a** questa scheda, non
           un'azione del pasto: il posto e' l'angolo, come su una scheda di
           carta si gira l'orecchio. */}
-      {ricetta && !registrato ? <Attrezzi pasto={pasto} ricetta={ricetta} /> : null}
+      {ricetta && !registrato ? <Attrezzi pasto={pasto} ricetta={ricetta} tenuta={tenuta} /> : null}
 
       <div className="p-4">
         {!ricetta || registrato ? (
@@ -191,12 +229,23 @@ function SchedaPasto({ pasto, ricetta }: { pasto: Pasto; ricetta?: RicettaDelPas
           <Link href={`/cucina/${pasto.id}`} className="block">
             <h3 className="font-marchio text-xl leading-snug text-inchiostro">{ricetta.titolo}</h3>
             <p className="cifre mt-1 flex flex-wrap items-center gap-x-2 text-xs text-fumo">
-              <span className={`pillola ${stileLivello[ricetta.livello]}`}>
-                {NOME_LIVELLO[ricetta.livello]}
-              </span>
+              {ricetta.stessa ? (
+                tenuta ? null : (
+                  <span className="pillola bg-limone-tenue text-inchiostro">Te la propongo io</span>
+                )
+              ) : (
+                <span className={`pillola ${stileLivello[ricetta.livello]}`}>
+                  {NOME_LIVELLO[ricetta.livello]}
+                </span>
+              )}
+              {kcal > 0 ? <span className="font-semibold text-inchiostro">{kcal} kcal</span> : null}
               <span>{durata(ricetta.minuti)}</span>
+              {pasto.bloccato ? <span>già cucinato</span> : null}
               {ricetta.fonte ? <span>{ricetta.fonte.nome}</span> : null}
             </p>
+            {accanto.length > 0 ? (
+              <p className="mt-2 text-sm text-fumo">Accanto: {accanto.join(', ')}</p>
+            ) : null}
           </Link>
         ) : null}
 
@@ -307,11 +356,12 @@ export default async function Oggi({
   const eOggi = data === oggi()
 
   let giorno = null
-  let lista = null
   let giorniSettimana: Awaited<ReturnType<typeof settimana>> = []
 
   let ricette = new Map<number, RicettaDelPasto>()
   let scoperte: Scoperta[] = []
+  let kcal = new Map<number, number>()
+  let tenute = new Set<string>()
 
   const utente = await utenteCorrente()
 
@@ -320,7 +370,6 @@ export default async function Oggi({
   const utenteId = await utenteConProfilo()
 
   try {
-    lista = await listaAttiva(utenteId)
     giorno = await leggiGiornata(utenteId, data)
     giorniSettimana = await settimana(utenteId, settimanaDi(data))
 
@@ -328,7 +377,11 @@ export default async function Oggi({
       const previsti = giorno.pasti.filter((p) => p.stato === 'previsto')
 
       scoperte = await scopertePerUtente(utenteId)
-      ricette = await ricetteDeiPasti(previsti)
+      ;[ricette, kcal, tenute] = await Promise.all([
+        ricetteDeiPasti(previsti),
+        kcalDeiPasti(previsti),
+        chiaviTenute(utenteId),
+      ])
     }
   } catch (errore) {
     console.error('lettura della giornata fallita:', errore)
@@ -348,6 +401,10 @@ export default async function Oggi({
 
   const passato = quando(data, oggi()) === 'passato'
 
+  const proposte = [...ricette.entries()].filter(
+    ([, r]) => r.stessa && !tenute.has(r.id),
+  ).length
+
   const obiettivo = giorno?.giornata.obiettivo
   const consumato = giorno?.consumato
   const sforato = obiettivo && consumato ? Math.round(consumato.kcal - obiettivo.kcal) : 0
@@ -355,19 +412,7 @@ export default async function Oggi({
   return (
     <div className="min-h-dvh bg-fondo">
       <main className="mx-auto w-full max-w-2xl px-4 py-4 sm:px-6 sm:py-6">
-        {!lista ? (
-          <div className="scheda mt-6 px-6 py-12 text-center">
-            <h2 className="font-marchio text-2xl text-inchiostro">Prima gli ingredienti</h2>
-            <p className="mx-auto mt-2 max-w-md text-base text-fumo">
-              Dimmi cosa puoi mangiare e da lì costruisco le giornate. Carichi il PDF del
-              nutrizionista o te la componi da solo.
-            </p>
-            <Link href="/ingredienti" className="bottone mt-6 hover:bg-basilico-scuro">
-              Vai agli ingredienti
-            </Link>
-          </div>
-        ) : (
-          <>
+        <>
             <Calendario giorni={giorniSettimana} scelto={data} oggi={oggi()} />
 
             <form action={cambiaTipoGiorno} className="scheda mt-5 flex flex-wrap items-center gap-2 p-4">
@@ -458,7 +503,8 @@ export default async function Oggi({
                     {eOggi ? 'Non c’è ancora la giornata' : 'Questo giorno è da preparare'}
                   </h2>
                   <p className="mx-auto mt-2 max-w-md text-base text-fumo">
-                    Compongo i pasti dai tuoi ingredienti, con i grammi giusti.
+                    Pesco fra le ricette che hai tenuto, parto da quello che scade in dispensa e
+                    metto i tuoi grammi.
                   </p>
                   <button type="submit" className="bottone mt-6 hover:bg-basilico-scuro">
                     Prepara la giornata
@@ -467,12 +513,32 @@ export default async function Oggi({
               )
             ) : (
               <>
+                {proposte > 0 && !passato ? (
+                  // Si dichiara: "nel piano entra solo quello che hai tenuto"
+                  // e' la promessa, e finche' il mazzo e' corto non si puo'
+                  // mantenere da sola.
+                  <div className="rounded-scheda mt-5 bg-limone-tenue px-5 py-4">
+                    <p className="text-sm text-inchiostro">
+                      {proposte === 1
+                        ? 'Un piatto di oggi l’ho scelto io'
+                        : `${proposte} piatti di questo giorno li ho scelti io`}
+                      : fra le tue ricette non ce n&rsquo;erano abbastanza.{' '}
+                      <Link href="/mazzo" className="font-semibold underline underline-offset-4">
+                        Sfoglia e tieni quelle che ti piacciono
+                      </Link>
+                      .
+                    </p>
+                  </div>
+                ) : null}
+
                 <div className="mt-6 flex flex-col gap-4">
                   {giorno.pasti.map((pasto) => (
                     <SchedaPasto
                       key={pasto.id}
                       pasto={pasto}
                       ricetta={ricette.get(pasto.id)}
+                      kcal={kcal.get(pasto.id) ?? 0}
+                      tenuta={pasto.ricettaLibro !== null && tenute.has(pasto.ricettaLibro)}
                     />
                   ))}
                 </div>
@@ -487,8 +553,7 @@ export default async function Oggi({
                 )}
               </>
             )}
-          </>
-        )}
+        </>
       </main>
       <Navigazione attiva="oggi" />
     </div>

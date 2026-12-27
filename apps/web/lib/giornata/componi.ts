@@ -26,6 +26,7 @@ import { FASCE } from '../ricette/fasce'
 
 import { MOLTIPLICATORI, type Componente, type TipoGiorno, nutrientiConsumati } from './modello'
 import { numeroDiRicetta, pastiDalleRicette, scalaRicetta } from './daRicetta'
+import { componiDalMazzo } from './dalMazzo'
 import { dosiRagionevoli } from './dosi'
 import { sposta } from './settimana'
 import { postiDi, riempiPosti } from './schema'
@@ -35,6 +36,60 @@ export function oggi(): string {
   const romana = new Date(new Date().toLocaleString('en-US', { timeZone: 'Europe/Rome' }))
 
   return `${romana.getFullYear()}-${String(romana.getMonth() + 1).padStart(2, '0')}-${String(romana.getDate()).padStart(2, '0')}`
+}
+
+/** I giorni di una settimana ancora da preparare: vuoti, e mai prima di oggi. */
+export async function preparaGiorni(utenteId: number, date: string[]): Promise<number> {
+  const daFare = date.filter((d) => d >= oggi())
+
+  if (daFare.length === 0) return 0
+
+  const gia = new Set(
+    (
+      await db()
+        .select({ data: giornate.data })
+        .from(giornate)
+        .innerJoin(giornataPasti, eq(giornataPasti.giornataId, giornate.id))
+        .where(and(eq(giornate.utenteId, utenteId), inArray(giornate.data, daFare)))
+    ).map((r) => r.data),
+  )
+
+  let fatti = 0
+
+  // Uno alla volta, e non insieme: ogni giorno guarda quelli gia' scritti per
+  // non ripetere i piatti e per non salvare due volte gli stessi spinaci.
+  for (const giorno of daFare) {
+    if (gia.has(giorno)) continue
+    if (await generaGiornata(utenteId, giorno)) fatti += 1
+  }
+
+  return fatti
+}
+
+/** Le kcal di piu' pasti, con una lettura sola degli alimenti. */
+export async function kcalDeiPasti(
+  pasti: { id: number; previsti: Componente[] }[],
+): Promise<Map<number, number>> {
+  const ids = [
+    ...new Set(
+      pasti.flatMap((p) => p.previsti.map((c) => c.alimentoId)).filter((i): i is number => i !== null),
+    ),
+  ]
+  const righe = ids.length === 0 ? [] : await db().select().from(alimenti).where(inArray(alimenti.id, ids))
+  const per = new Map(righe.map((r) => [r.id, r]))
+
+  return new Map(
+    pasti.map((p) => [
+      p.id,
+      Math.round(
+        p.previsti.reduce(
+          (t, c) =>
+            t + nutrientiDi(c.alimentoId === null ? null : (per.get(c.alimentoId) ?? null), c.quantita).kcal,
+          0,
+        ),
+      ),
+    ]),
+  )
 }
 
 export type Scoperta = { fascia: string; posto: string }
@@ -131,8 +186,6 @@ async function leggiGemelli(nomi: string[]): Promise<Map<string, Alimento>> {
 export async function componiGiorno(
   utenteId: number,
   tipoGiorno: TipoGiorno,
-  /** Ricette gia' usate altrove nella settimana: qui non si ripetono. */
-  evitaRicette: number[] = [],
 ) {
   const lista = await listaAttiva(utenteId)
 
@@ -288,7 +341,7 @@ export async function componiGiorno(
     // il lattosio non ce l'ha piu', e scartarla sarebbe togliere un piatto
     // che va benissimo.
     sostituisceLattosio || esclusioni.includes('lattosio'),
-    [...evitaRicette, ...recenti],
+    recenti,
     // Da dove devono arrivare le calorie. E' lo stesso obiettivo che la
     // schermata di oggi mostra nelle barre, usato un passo prima: invece di
     // dirti a fine giornata che hai sforato di grassi, si sceglie un piatto
@@ -372,12 +425,7 @@ export async function componiGiorno(
     pasti,
     obiettivo,
     scoperte,
-    // Quali ricette sono finite in questa giornata. Chi prepara la settimana
-    // le accumula e le passa al giorno dopo: cosi' il salmone in crosta non
-    // esce tre volte in cinque giorni.
-    ricetteUsate: [...conRicetta.pasti.values()]
-      .map((p) => Number(p.ricetta.slice('catalogo-'.length)))
-      .filter((n) => Number.isInteger(n)),
+    fasce: pasti.map((p) => p.fascia) as string[],
   }
 }
 
@@ -390,7 +438,7 @@ export async function componiGiorno(
 export async function scopertePerUtente(utenteId: number): Promise<Scoperta[]> {
   const lista = await listaAttiva(utenteId)
 
-  if (!lista) return []
+  if (lista?.origine !== 'pdf') return []
 
   return scoperteDelMese(await vociDi(utenteId, lista.id), meseCorrente())
 }
@@ -436,7 +484,6 @@ export async function generaGiornata(
   utenteId: number,
   data = oggi(),
   tipoGiorno?: TipoGiorno,
-  evitaRicette: number[] = [],
 ) {
   const connessione = db()
 
@@ -447,9 +494,13 @@ export async function generaGiornata(
     .limit(1)
 
   const tipo = tipoGiorno ?? ((esistente?.tipoGiorno as TipoGiorno) || 'standard')
-  const composto = await componiGiorno(utenteId, tipo, evitaRicette)
 
-  if (!composto) return null
+  // Una dieta scritta da un nutrizionista vince: li' le porzioni e gli
+  // alimenti li ha decisi qualcuno che ti ha visto. Per tutti gli altri la
+  // giornata nasce dal mazzo, cioe' dai piatti che hai tenuto tu.
+  const lista = await listaAttiva(utenteId)
+  const dallaDieta = lista?.origine === 'pdf' ? await componiGiorno(utenteId, tipo) : null
+  const composto = dallaDieta ?? (await componiDalMazzo(utenteId, data, tipo))
 
   const [giornata] = await connessione
     .insert(giornate)
@@ -478,6 +529,22 @@ export async function generaGiornata(
     pastiEsistenti.filter((p) => p.stato !== 'previsto' || p.bloccato).map((p) => p.fascia),
   )
 
+  // Un pasto che non pianifichi piu' - hai tolto la merenda dal profilo - non
+  // deve restare li' dalla volta prima.
+  const servono = new Set(composto.pasti.map((p) => p.fascia))
+  const avanzati = pastiEsistenti.filter(
+    (p) => !intoccabili.has(p.fascia) && !servono.has(p.fascia),
+  )
+
+  if (avanzati.length > 0) {
+    await connessione.delete(giornataPasti).where(
+      inArray(
+        giornataPasti.id,
+        avanzati.map((p) => p.id),
+      ),
+    )
+  }
+
   for (const pasto of composto.pasti) {
     if (intoccabili.has(pasto.fascia)) continue
 
@@ -503,7 +570,7 @@ export async function generaGiornata(
       })
   }
 
-  return { id: giornata.id, ricetteUsate: composto.ricetteUsate }
+  return { id: giornata.id }
 }
 
 /**

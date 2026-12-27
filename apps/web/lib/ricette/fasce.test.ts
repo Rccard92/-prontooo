@@ -68,7 +68,7 @@ describe('cosa tiene il catalogo', () => {
 
   it('lascia fuori anche quello che un pasto non lo fa da solo', () => {
     assert.equal(daTenereInCatalogo(classifica('Antipasti', '').ruolo), false)
-    assert.equal(daTenereInCatalogo(classifica('Contorni', '').ruolo), false)
+    assert.equal(daTenereInCatalogo(classifica('Contorni', '').ruolo), true)
     assert.equal(daTenereInCatalogo(classifica('Bevande', '').ruolo), false)
     assert.equal(daTenereInCatalogo(null), false)
   })

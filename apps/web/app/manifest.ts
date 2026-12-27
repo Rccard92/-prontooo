@@ -16,9 +16,17 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: '/icona-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
       { src: '/icona-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
+    // "Condividi" da un sito di ricette porta il link qui dentro. GET, e la
+    // pagina non salva niente da sola: riempie il campo e aspetta il tocco.
+    share_target: {
+      action: '/importa',
+      method: 'GET',
+      enctype: 'application/x-www-form-urlencoded',
+      params: { title: 'titolo', text: 'testo', url: 'url' },
+    },
     shortcuts: [
       { name: 'La spesa', short_name: 'Spesa', url: '/spesa' },
-      { name: 'Gli ingredienti', short_name: 'Ingredienti', url: '/ingredienti' },
+      { name: 'La dispensa', short_name: 'Dispensa', url: '/dispensa' },
     ],
   }
 }

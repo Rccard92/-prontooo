@@ -203,6 +203,9 @@ export default async function Dispensa({
           <Link href="/dispensa/aggiungi" className="bottone flex-1 hover:bg-basilico-scuro">
             Aggiungi
           </Link>
+          <Link href="/dispensa/foto" className="bottone-chiaro flex-1">
+            Fotografa
+          </Link>
           {tutte.length > 0 ? (
             <Link href="/dispensa/cucina" className="bottone-chiaro flex-1">
               Cosa cucino

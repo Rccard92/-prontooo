@@ -87,7 +87,7 @@ def fonti() -> list[FonteVolantino]:
 # Un PDF che non e' il volantino: regolamenti, informative, moduli.
 NON_E_UN_VOLANTINO = re.compile(
     r"(privacy|cookie|informativ|regolament|condizioni|termini|modulo|contratt"
-    r"|bilancio|certificat|allergen|nutrizional|etica|sostenibil|lavora)",
+    r"|accessibilit|bilancio|certificat|allergen|nutrizional|etica|sostenibil|lavora)",
     re.IGNORECASE,
 )
 

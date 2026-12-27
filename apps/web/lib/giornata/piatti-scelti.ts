@@ -1,0 +1,462 @@
+import type { Alimento } from '@prontooo/db'
+
+import { type Nutrienti, nutrientiDi, sommaNutrienti } from '../lista/modello'
+import type { Etichettatura } from '../mazzo/etichette'
+import { vaBeneNel } from '../mazzo/stagioni'
+
+import { dosiRagionevoli } from './dosi'
+import type { Componente } from './modello'
+import { sposta } from './settimana'
+
+/**
+ * Quale piatto oggi, fra quelli che hai tenuto.
+ *
+ * Qui non c'e' il database: entrano i piatti gia' letti ed esce una scelta,
+ * cosi' le regole si provano una per una. Le regole sono di due specie.
+ * **Dure**: esclusioni, stagione, minuti, "non lo stesso piatto di ieri".
+ * **Morbide**, e pesano soltanto: quello che scade in casa, la proteina che
+ * non esce da un po', la tua salute. Una regola morbida non svuota mai il
+ * mazzo.
+ */
+export type Ingrediente = { alimento: Alimento; grammi: number }
+
+export type Piatto = {
+  /** `catalogo-12` o `combo-latte-cereali`. */
+  chiave: string
+  titolo: string
+  minuti: number | null
+  weekend: boolean
+  etichette: Etichettatura
+  /** L'hai tenuto nel mazzo, o e' una proposta dell'app. */
+  tuo: boolean
+  /** Gli ingredienti **per una porzione**. */
+  ingredienti: Ingrediente[]
+}
+
+/** Cosa hai mangiato, o mangerai, nei giorni intorno a questo. */
+export type Uso = { data: string; chiave: string | null; alimenti: number[] }
+
+export type Contesto = {
+  data: string
+  esclusioni: string[]
+  /** Le etichette da ridurre senza togliere: una fonte e non a tutti i pasti. */
+  riduci: string[]
+  usi: Uso[]
+  /** Alimento -> giorni alla scadenza, per quello che hai in casa. */
+  inCasa: Map<number, number | null>
+  /** Quanto spesso far uscire un alimento: salute, abitudini, offerte. */
+  pesi: Map<number, number>
+  settimaneSenzaRipetere: number
+  minuti: Record<string, number>
+}
+
+export function meseDi(data: string): number {
+  return Number(data.slice(5, 7))
+}
+
+/** 0 = lunedi', come nel profilo. */
+export function giornoDellaSettimana(data: string): number {
+  return (new Date(`${data}T00:00:00Z`).getUTCDay() + 6) % 7
+}
+
+export function eWeekend(data: string): boolean {
+  return giornoDellaSettimana(data) >= 5
+}
+
+function giorniFra(a: string, b: string): number {
+  return Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 864e5
+}
+
+const LEGGERE = ['colazione', 'spuntino', 'merenda']
+
+/** Un pasto leggero non e' cucina: sono due cose prese dalla dispensa. */
+export function eLeggera(fascia: string): boolean {
+  return LEGGERE.includes(fascia)
+}
+
+export function nutrientiDelPiatto(p: Pick<Piatto, 'ingredienti'>): Nutrienti {
+  return sommaNutrienti(p.ingredienti.map((i) => nutrientiDi(i.alimento, i.grammi)))
+}
+
+/** Tutto quello che non si discute, tranne la ripetizione. */
+export function ammissibile(p: Piatto, fascia: string, c: Contesto): boolean {
+  if (!(p.etichette.fasce as string[]).includes(fascia)) return false
+  if (!vaBeneNel(p.etichette.stagioni, meseDi(c.data))) return false
+  // Un contorno sta accanto, un dolce non e' una cena.
+  if (!eLeggera(fascia) && ['contorno', 'dolce'].includes(p.etichette.portata ?? '')) return false
+  if (p.weekend && !eWeekend(c.data)) return false
+  if (p.ingredienti.length === 0 || nutrientiDelPiatto(p).kcal <= 0) return false
+  if (p.ingredienti.some((i) => i.alimento.etichette.some((e) => c.esclusioni.includes(e)))) {
+    return false
+  }
+
+  // Il ragu' della domenica lo hai tenuto sapendo quanto ci vuole: nel
+  // weekend il tempo non conta, se il piatto e' tuo.
+  const tetto = c.minuti[fascia]
+
+  if (tetto !== undefined && p.minuti !== null && p.minuti > tetto) {
+    return p.tuo && eWeekend(c.data)
+  }
+
+  return true
+}
+
+/** Da quale gruppo arriva la proteina: e' quello che non deve ripetersi. */
+export function proteinaDi(ingredienti: Ingrediente[]): string | null {
+  const gruppi = ['carne', 'pesce', 'uova', 'legume', 'latticino']
+  const per = new Map<string, number>()
+
+  for (const i of ingredienti) {
+    if (!gruppi.includes(i.alimento.gruppo)) continue
+
+    const grammi = (Number(i.alimento.proteine ?? 0) * i.grammi) / 100
+
+    per.set(i.alimento.gruppo, (per.get(i.alimento.gruppo) ?? 0) + grammi)
+  }
+
+  return [...per.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+}
+
+/** Giorni dall'ultima volta, prima o dopo che sia. Null = non c'e' traccia. */
+export function ultimaVolta(chiave: string, c: Contesto): number | null {
+  const distanze = c.usi.filter((u) => u.chiave === chiave).map((u) => giorniFra(u.data, c.data))
+
+  return distanze.length === 0 ? null : Math.min(...distanze)
+}
+
+/** Sotto questi giorni, lo stesso piatto non torna finche' ce n'e' un altro. */
+export function troppoPresto(p: Piatto, fascia: string, c: Contesto): boolean {
+  const giorni = ultimaVolta(p.chiave, c)
+
+  if (giorni === null) return false
+
+  // A colazione si gira su otto cose: vietarle per tre settimane la
+  // svuoterebbe. Basta che non sia quella di ieri.
+  return eLeggera(fascia) ? giorni <= 1 : giorni < 7 * Math.max(1, c.settimaneSenzaRipetere)
+}
+
+/** Quanto conviene questo piatto oggi. Uno e' "ne' piu' ne' meno". */
+export function peso(
+  p: Piatto,
+  fascia: string,
+  c: Contesto,
+  oggiGia: Ingrediente[],
+  /** Il gruppo proteico di ogni alimento usato intorno, per contarli. */
+  gruppoDi: Map<number, string>,
+): number {
+  let voto = 1
+
+  // Quello che scade viene prima di tutto: e' cibo che altrimenti si butta.
+  for (const i of p.ingredienti) {
+    if (i.grammi < 15) continue
+
+    const giorni = c.inCasa.get(i.alimento.id)
+
+    if (giorni === undefined) continue
+
+    voto *= giorni === null ? 1.1 : giorni <= 2 ? 5 : giorni <= 5 ? 2.5 : 1.15
+  }
+
+  const medie = p.ingredienti.map((i) => c.pesi.get(i.alimento.id) ?? 1)
+  const media = medie.reduce((t, v) => t + v, 0) / Math.max(1, medie.length)
+
+  voto *= Math.min(1.8, Math.max(0.3, media))
+
+  if (eLeggera(fascia)) {
+    const giorni = ultimaVolta(p.chiave, c)
+
+    if (giorni !== null && giorni <= 3) voto *= 0.3
+  } else {
+    const proteina = proteinaDi(p.ingredienti)
+
+    if (proteina !== null) {
+      if (proteinaDi(oggiGia) === proteina) voto *= 0.15
+
+      const volte = c.usi.filter(
+        (u) =>
+          giorniFra(u.data, c.data) <= 6 && u.alimenti.some((id) => gruppoDi.get(id) === proteina),
+      ).length
+
+      // Pesce e legumi vanno spinti fino a due volte a settimana, il resto
+      // si dirada man mano che si ripete.
+      if (['pesce', 'legume'].includes(proteina) && volte < 2) voto *= 1.6
+      if (volte >= 2) voto *= 1 / volte
+    }
+
+    const rossa = (id: Ingrediente) => id.alimento.etichette.includes('carne_rossa')
+
+    if (p.ingredienti.some(rossa) && oggiGia.some(rossa)) voto *= 0.2
+
+    // Un piatto in cui piu' di meta' delle calorie e' grasso esce di meno.
+    const n = nutrientiDelPiatto(p)
+    const grassi = (n.grassi * 9) / n.kcal
+
+    if (grassi > 0.5) voto *= 0.4
+  }
+
+  for (const etichetta of c.riduci) {
+    const porta = (i: Ingrediente) => i.alimento.etichette.includes(etichetta)
+
+    if (p.ingredienti.some(porta) && oggiGia.some(porta)) voto *= 0.15
+  }
+
+  return voto
+}
+
+export function pesca<T>(voci: T[], pesi: number[], caso: () => number): T | null {
+  const totale = pesi.reduce((t, v) => t + v, 0)
+
+  if (voci.length === 0 || totale <= 0) return voci[0] ?? null
+
+  let tiro = caso() * totale
+
+  for (let i = 0; i < voci.length; i += 1) {
+    tiro -= pesi[i]!
+    if (tiro < 0) return voci[i]!
+  }
+
+  return voci[voci.length - 1]!
+}
+
+/**
+ * Quante carte tue servono per non cercare altrove quando si e' alle strette.
+ *
+ * Sotto, l'app aggiunge le sue proposte e lo dice. Sopra, gira solo sulle tue
+ * anche a costo di ripeterne una: a quel punto il mazzo l'hai fatto, e
+ * infilarci dentro altro sarebbe tradirlo.
+ */
+export const BASTANO = { leggera: 3, piatto: 8 }
+
+/**
+ * Sceglie il piatto di una fascia.
+ *
+ * Prima fra i tuoi che non hai mangiato da poco. Se non ce ne sono e il mazzo
+ * e' ancora corto, fra le proposte. Se il mazzo e' lungo, fra i tuoi lo
+ * stesso, dal meno recente.
+ */
+export function scegliPiatto(
+  fascia: string,
+  piatti: Piatto[],
+  c: Contesto,
+  oggiGia: Ingrediente[],
+  gruppoDi: Map<number, string>,
+  opzioni: { evita?: string[]; daPortare?: boolean; caso?: () => number } = {},
+): Piatto | null {
+  const evita = new Set(opzioni.evita ?? [])
+  const buoni = piatti.filter(
+    (p) =>
+      ammissibile(p, fascia, c) &&
+      !evita.has(p.chiave) &&
+      (!opzioni.daPortare || p.etichette.lavoro),
+  )
+  const tuoi = buoni.filter((p) => p.tuo)
+  const freschi = (elenco: Piatto[]) => elenco.filter((p) => !troppoPresto(p, fascia, c))
+  const soglia = eLeggera(fascia) ? BASTANO.leggera : BASTANO.piatto
+
+  let gara = freschi(tuoi)
+
+  if (gara.length === 0 && tuoi.length < soglia) gara = freschi(buoni.filter((p) => !p.tuo))
+
+  if (gara.length === 0) {
+    gara = [...(tuoi.length > 0 ? tuoi : buoni)]
+      .sort((a, b) => (ultimaVolta(b.chiave, c) ?? 999) - (ultimaVolta(a.chiave, c) ?? 999))
+      .slice(0, 5)
+  }
+
+  return pesca(
+    gara,
+    gara.map((p) => peso(p, fascia, c, oggiGia, gruppoDi)),
+    opzioni.caso ?? Math.random,
+  )
+}
+
+export function kcalComponenti(componenti: Componente[], per: Map<number, Alimento>): number {
+  return sommaNutrienti(
+    componenti.map((c) =>
+      nutrientiDi(c.alimentoId === null ? null : (per.get(c.alimentoId) ?? null), c.quantita),
+    ),
+  ).kcal
+}
+
+function comeComponenti(p: Piatto, fattore: number, da?: string): Componente[] {
+  return p.ingredienti.map((i) => ({
+    ruolo: i.alimento.ruoli[0] ?? 'base',
+    alimentoId: i.alimento.id,
+    nome: i.alimento.nome,
+    quantita: Math.max(5, Math.round((i.grammi * fattore) / 5) * 5),
+    unita: i.alimento.unita,
+    ...(da ? { da } : {}),
+  }))
+}
+
+/** Le verdure che bastano da sole accanto a un secondo, senza una ricetta. */
+export const CONTORNI_SEMPLICI = [
+  'Insalata mista',
+  'Finocchi',
+  'Carote',
+  'Zucchine',
+  'Fagiolini',
+  'Spinaci',
+  'Broccoli',
+  'Cavolfiore',
+  'Bietola',
+  'Cicoria',
+  'Pomodori',
+  'Radicchio',
+  'Asparagi',
+  'Carciofi',
+]
+
+/** Con cosa si accompagna un secondo, in ordine: il primo ammesso vince. */
+const ACCANTO = ['Pane comune', 'Pane senza glutine', 'Patate', 'Riso basmati']
+
+/**
+ * Il piatto servito: grammi tuoi, e quello che gli manca accanto.
+ *
+ * Una fettina e basta non e' una cena. Se nel piatto non c'e' verdura se ne
+ * mette, e se non c'e' niente da cui prendere energia si mette il pane. La
+ * ricetta non si tocca: quello che si aggiunge porta scritto `da`, e nella
+ * scheda sta sotto "Accanto".
+ */
+export function servi(
+  piatto: Piatto,
+  fascia: string,
+  bersaglio: number,
+  c: Contesto,
+  opzioni: {
+    vocabolario: Map<string, Alimento>
+    contorni: Piatto[]
+    glutineGia: boolean
+    caso?: () => number
+  },
+): Componente[] {
+  const { vocabolario, contorni, glutineGia } = opzioni
+  const caso = opzioni.caso ?? Math.random
+  const per = new Map([...vocabolario.values()].map((a) => [a.id, a]))
+  const uno = Math.max(1, nutrientiDelPiatto(piatto).kcal)
+
+  if (eLeggera(fascia)) {
+    return comeComponenti(piatto, Math.min(1.6, Math.max(0.6, bersaglio / uno)))
+  }
+
+  const accanto: Componente[] = []
+  const grammi = (gruppi: string[]) =>
+    piatto.ingredienti
+      .filter((i) => gruppi.includes(i.alimento.gruppo))
+      .reduce((t, i) => t + i.grammi, 0)
+  const ammesso = (a: Alimento | undefined): a is Alimento =>
+    a !== undefined &&
+    !a.etichette.some((e) => c.esclusioni.includes(e)) &&
+    !(glutineGia && c.riduci.includes('glutine') && a.etichette.includes('glutine'))
+
+  if (grammi(['verdura', 'legume']) < 90) {
+    const suoi = contorni.filter(
+      (k) =>
+        k.tuo &&
+        k.etichette.portata === 'contorno' &&
+        ammissibile({ ...k, etichette: { ...k.etichette, portata: null } }, fascia, c) &&
+        !troppoPresto(k, 'colazione', c),
+    )
+    const contorno = pesca(
+      suoi,
+      suoi.map((k) => peso(k, 'colazione', c, [], new Map())),
+      caso,
+    )
+
+    if (contorno) {
+      const kcal = nutrientiDelPiatto(contorno).kcal
+
+      accanto.push(...comeComponenti(contorno, Math.min(1, 200 / Math.max(1, kcal)), contorno.chiave))
+    } else {
+      const mese = meseDi(c.data)
+      const verdure = CONTORNI_SEMPLICI.map((n) => vocabolario.get(n)).filter(
+        (a): a is Alimento =>
+          ammesso(a) && (a.mesiStagione.length === 0 || a.mesiStagione.includes(mese)),
+      )
+      const usate = new Set(
+        c.usi.filter((u) => giorniFra(u.data, c.data) <= 2).flatMap((u) => u.alimenti),
+      )
+      const verdura = pesca(
+        verdure,
+        verdure.map((a) => {
+          const giorni = c.inCasa.get(a.id)
+
+          return (
+            (giorni === undefined ? 1 : giorni !== null && giorni <= 5 ? 6 : 2) *
+            (usate.has(a.id) ? 0.2 : 1) *
+            (c.pesi.get(a.id) ?? 1)
+          )
+        }),
+        caso,
+      )
+      const olio = vocabolario.get('Olio extravergine di oliva')
+
+      if (verdura) {
+        accanto.push({
+          ruolo: 'verdura',
+          alimentoId: verdura.id,
+          nome: verdura.nome,
+          quantita: 200,
+          unita: verdura.unita,
+          da: 'contorno',
+        })
+        if (olio) {
+          accanto.push({
+            ruolo: 'grasso',
+            alimentoId: olio.id,
+            nome: olio.nome,
+            quantita: 5,
+            unita: olio.unita,
+            da: 'contorno',
+          })
+        }
+      }
+    }
+  }
+
+  // Pane, pasta, patate: se il piatto non ne ha, la meta' del pasto manca.
+  const senzaBase = grammi(['cereale', 'pane']) < 35 && grammi(['tubero']) < 100
+  const pane = senzaBase
+    ? ACCANTO.map((n) => vocabolario.get(n)).find((a): a is Alimento => ammesso(a))
+    : undefined
+
+  if (pane) {
+    accanto.push({
+      ruolo: 'base',
+      alimentoId: pane.id,
+      nome: pane.nome,
+      quantita: pane.gruppo === 'tubero' ? 200 : 50,
+      unita: pane.unita,
+      da: 'pane',
+    })
+  }
+
+  const resta = Math.max(bersaglio * 0.45, bersaglio - kcalComponenti(accanto, per))
+  const fattore = Math.min(1.8, Math.max(0.45, resta / uno))
+  const componenti = [...dosiRagionevoli(comeComponenti(piatto, fattore), per), ...accanto]
+
+  // Il pane fa da resto: si allunga o si accorcia prima di toccare il piatto.
+  const base = componenti.find((k) => k.da === 'pane')
+
+  if (base && pane) {
+    const manca = bersaglio - kcalComponenti(componenti, per)
+    const alGrammo = Number(pane.kcal ?? 0) / 100
+    const [min, max] = pane.gruppo === 'tubero' ? [100, 350] : [30, 100]
+
+    if (alGrammo > 0) {
+      base.quantita = Math.min(
+        max!,
+        Math.max(min!, Math.round((base.quantita + manca / alGrammo) / 10) * 10),
+      )
+    }
+  }
+
+  return componenti
+}
+
+/** La finestra di giorni da guardare per non ripetersi. */
+export function finestra(data: string, settimane: number): { da: string; a: string } {
+  const giorni = Math.max(1, settimane) * 7
+
+  return { da: sposta(data, -giorni), a: sposta(data, giorni) }
+}

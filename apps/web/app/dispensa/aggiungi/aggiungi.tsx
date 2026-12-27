@@ -7,6 +7,8 @@ import { sposta } from '@/lib/giornata/settimana'
 
 import { aggiungiScorta, leggiCodice } from '../azioni'
 
+import { Scatta } from '../foto/scatta'
+
 import { Scanner, puoScansionare } from './scanner'
 
 type Voce = { id: number; nome: string; unita: string; luogo: Luogo }
@@ -339,6 +341,19 @@ export function Aggiungi({ vocabolario, oggi }: { vocabolario: Voce[]; oggi: str
             aria-label="Data"
             className={`cifre mt-2 ${campo}`}
           />
+          <Scatta
+            tipo="scadenza"
+            className="bottone-chiaro mt-2 w-full"
+            letta={(esito) => {
+              if (!esito.ok) setAvviso({ testo: esito.motivo, brutto: true })
+              else if (esito.tipo === 'scadenza') {
+                metti({ scadenza: esito.data, tipoScadenza: esito.tipoScadenza })
+                setAvviso({ testo: 'Data letta: ricontrollala prima di salvare.' })
+              }
+            }}
+          >
+            Fotografa la data
+          </Scatta>
           <div className="mt-2 flex flex-wrap gap-2">
             {DATE_RAPIDE.map((d) => (
               <button

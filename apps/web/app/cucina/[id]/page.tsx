@@ -1,17 +1,32 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, gt, inArray, lte } from 'drizzle-orm'
 
-import { db, giornataPasti, giornate } from '@prontooo/db'
+import { alimenti, db, giornataPasti, giornate } from '@prontooo/db'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { alternativeDei, chiaveComponente } from '@/lib/nutrizione/alternative'
 import { offertePerAlimenti } from '@/lib/offerte/archivio'
+import { kcalDeiPasti, oggi } from '@/lib/giornata/componi'
+import { chiaviTenute } from '@/lib/giornata/dalMazzo'
+import { sposta } from '@/lib/giornata/settimana'
+import { leggiProfilo } from '@/lib/profilo/leggi'
+import { conservazione, difficolta } from '@/lib/ricette/conserva'
 import { NOME_FASCIA, eFascia } from '@/lib/ricette/fasce'
 import { NOME_LIVELLO, SPIEGA_LIVELLO } from '@/lib/ricettario/modello'
 import { ricettaDelPasto } from '@/lib/ricettario/scelta'
+import { costoDi, inEuro } from '@/lib/spesa/costo'
+import { prezziPer } from '@/lib/spesa/prezzi'
 
-import { cambiaRicetta, sostituisciComponente, spuntaPasto } from '../../azioni-giornata'
+import {
+  cambiaRicetta,
+  mettiAvanzo,
+  ripetiPasto,
+  scartaPiatto,
+  sostituisciComponente,
+  spuntaPasto,
+  tieniPiatto,
+} from '../../azioni-giornata'
 import { Navigazione, durata } from '../../componenti/navigazione'
 
 import { AiutiCucina } from './cucina'
@@ -22,6 +37,12 @@ const stileLivello: Record<string, string> = {
   calza: 'bg-basilico-tenue text-basilico-scuro',
   vicina: 'bg-limone-tenue text-inchiostro',
   adattabile: 'bg-limone-tenue text-inchiostro',
+}
+
+const breve = new Intl.DateTimeFormat('it-IT', { weekday: 'long', timeZone: 'UTC' })
+
+function giornoBreve(data: string): string {
+  return breve.format(new Date(`${data}T00:00:00Z`))
 }
 
 export default async function Piatto({ params }: { params: Promise<{ id: string }> }) {
@@ -35,7 +56,7 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
   // e'. Senza questa giunzione bastava cambiare il numero nell'indirizzo per
   // aprire la cena di un altro: un id non e' una prova di proprieta'.
   const [riga] = await db()
-    .select({ pasto: giornataPasti })
+    .select({ pasto: giornataPasti, data: giornate.data })
     .from(giornataPasti)
     .innerJoin(giornate, eq(giornate.id, giornataPasti.giornataId))
     .where(and(eq(giornataPasti.id, id), eq(giornate.utenteId, utenteId)))
@@ -47,11 +68,54 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
 
   const ids = pasto.previsti.map((c) => c.alimentoId).filter((i): i is number => i !== null)
 
-  const [ricetta, alternative, offerte] = await Promise.all([
-    ricettaDelPasto(pasto.fascia, pasto.previsti, pasto.ricettaLibro),
-    alternativeDei(utenteId, [pasto]),
-    offertePerAlimenti(ids),
-  ])
+  const data = riga.data
+  const [ricetta, alternative, offerte, kcalPer, tenute, prezzi, suo, gruppi, copie] =
+    await Promise.all([
+      ricettaDelPasto(pasto.fascia, pasto.previsti, pasto.ricettaLibro),
+      alternativeDei(utenteId, [pasto]),
+      offertePerAlimenti(ids),
+      kcalDeiPasti([pasto]),
+      chiaviTenute(utenteId),
+      prezziPer(utenteId, ids),
+      leggiProfilo(utenteId),
+      ids.length === 0
+        ? Promise.resolve([])
+        : db().select({ gruppo: alimenti.gruppo }).from(alimenti).where(inArray(alimenti.id, ids)),
+      // Lo stesso piatto gia' messo nei prossimi giorni: si cucina adesso.
+      pasto.ricettaLibro === null
+        ? Promise.resolve([])
+        : db()
+            .select({ data: giornate.data, fascia: giornataPasti.fascia })
+            .from(giornataPasti)
+            .innerJoin(giornate, eq(giornate.id, giornataPasti.giornataId))
+            .where(
+              and(
+                eq(giornate.utenteId, utenteId),
+                eq(giornataPasti.ricettaLibro, pasto.ricettaLibro),
+                eq(giornataPasti.bloccato, true),
+                eq(giornataPasti.stato, 'previsto'),
+                gt(giornate.data, data),
+                lte(giornate.data, sposta(data, 4)),
+              ),
+            ),
+    ])
+
+  const kcal = kcalPer.get(pasto.id) ?? 0
+  const costo = costoDi(pasto.previsti, prezzi)
+  const persone = suo?.persone ?? 1
+  // Quello che va in pentola: le persone, e i giorni che ci mangi sopra.
+  const dosi = pasto.bloccato ? persone : persone * (1 + copie.length)
+  const tuo = pasto.ricettaLibro !== null && tenute.has(pasto.ricettaLibro)
+  const dura = conservazione(
+    ricetta?.titolo ?? '',
+    gruppi.map((g) => g.gruppo),
+  )
+  const principale = pasto.fascia === 'pranzo' || pasto.fascia === 'cena'
+  const altriPosti = principale
+    ? Array.from({ length: Math.max(1, dura.giorni) }, (_, i) => sposta(data, i + 1))
+        .filter((d) => d >= oggi())
+        .flatMap((d) => (['pranzo', 'cena'] as const).map((f) => ({ data: d, fascia: f })))
+    : []
 
   // Il segno "in offerta" stava sulla scheda di oggi insieme agli ingredienti,
   // e con loro si e' spostato qui. Solo le offerte certe: sotto la soglia di
@@ -63,10 +127,12 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
 
   return (
     <>
-
-      <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 py-6 sm:px-6">
-        <Link href="/" className="text-sm font-semibold text-fumo hover:text-basilico">
-          Torna a oggi
+      <main className="mx-auto flex max-w-3xl flex-col gap-5 px-4 pt-6 pb-28 sm:px-6">
+        <Link
+          href={data === oggi() ? '/' : `/?giorno=${data}`}
+          className="text-sm font-semibold text-fumo hover:text-basilico"
+        >
+          Torna alla giornata
         </Link>
 
         {!ricetta ? (
@@ -109,16 +175,37 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
               <div className="p-6">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="pillola bg-fondo text-fumo">{nomeFascia}</span>
-                <span className={`pillola ${stileLivello[ricetta.livello]}`}>
-                  {NOME_LIVELLO[ricetta.livello]}
+                {ricetta.stessa ? (
+                  tuo ? null : (
+                    <span className="pillola bg-limone-tenue text-inchiostro">Te la propongo io</span>
+                  )
+                ) : (
+                  <span className={`pillola ${stileLivello[ricetta.livello]}`}>
+                    {NOME_LIVELLO[ricetta.livello]}
+                  </span>
+                )}
+                <span className="cifre text-sm text-fumo">
+                  {[
+                    durata(ricetta.minuti),
+                    kcal > 0 ? `${kcal} kcal` : null,
+                    ricetta.passi.length > 0
+                      ? difficolta(ricetta.minuti, pasto.previsti.length, ricetta.passi.length)
+                      : null,
+                    costo.coperte > 0
+                      ? `${costo.coperte < costo.totali ? 'almeno ' : 'circa '}${inEuro(costo.euro)}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
-                <span className="cifre text-sm text-fumo">{durata(ricetta.minuti)}</span>
               </div>
 
               <h1 className="font-marchio mt-3 text-3xl leading-tight text-inchiostro sm:text-4xl">
                 {ricetta.titolo}
               </h1>
-              <p className="mt-1 text-fumo">{SPIEGA_LIVELLO[ricetta.livello]}</p>
+              {ricetta.stessa ? null : (
+                <p className="mt-1 text-fumo">{SPIEGA_LIVELLO[ricetta.livello]}</p>
+              )}
 
               {ricetta.mancanti.length > 0 ? (
                 <p className="rounded-controllo mt-4 bg-limone-tenue px-4 py-3 text-sm text-inchiostro">
@@ -133,13 +220,17 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
               ) : null}
 
               <div className="mt-5 flex flex-wrap gap-2">
-                <form action={spuntaPasto}>
-                  <input type="hidden" name="pasto" value={pasto.id} />
-                  <button type="submit" className="bottone hover:bg-basilico-scuro">
-                    L&rsquo;ho mangiato
-                  </button>
-                </form>
-                {ricetta.cambiabile ? (
+                {pasto.stato === 'previsto' ? (
+                  <form action={spuntaPasto}>
+                    <input type="hidden" name="pasto" value={pasto.id} />
+                    <button type="submit" className="bottone hover:bg-basilico-scuro">
+                      L&rsquo;ho mangiato
+                    </button>
+                  </form>
+                ) : (
+                  <span className="pillola bg-basilico-tenue text-basilico-scuro">Già registrato</span>
+                )}
+                {ricetta.cambiabile && pasto.stato === 'previsto' ? (
                   <form action={cambiaRicetta}>
                     <input type="hidden" name="pasto" value={pasto.id} />
                     <button
@@ -147,6 +238,25 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
                       className="bottone-chiaro hover:bg-basilico hover:text-bianco"
                     >
                       Cambia ricetta
+                    </button>
+                  </form>
+                ) : null}
+                {ricetta.stessa && !tuo ? (
+                  <form action={tieniPiatto}>
+                    <input type="hidden" name="pasto" value={pasto.id} />
+                    <button
+                      type="submit"
+                      className="bottone-chiaro hover:bg-basilico hover:text-bianco"
+                    >
+                      Tienila fra le mie
+                    </button>
+                  </form>
+                ) : null}
+                {ricetta.stessa && pasto.stato === 'previsto' ? (
+                  <form action={scartaPiatto}>
+                    <input type="hidden" name="pasto" value={pasto.id} />
+                    <button type="submit" className="px-3 py-2 text-sm font-semibold text-fumo">
+                      Non propormela più
                     </button>
                   </form>
                 ) : null}
@@ -184,15 +294,26 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
                 </p>
               ) : null}
 
+              {dosi > 1 ? (
+                <p className="rounded-controllo cifre mt-3 bg-basilico-tenue px-4 py-3 text-sm text-basilico-scuro">
+                  In pentola vanno {dosi} porzioni
+                  {copie.length > 0 && !pasto.bloccato
+                    ? `: ne mangi anche ${copie.map((c) => `${giornoBreve(c.data)} a ${c.fascia}`).join(' e ')}`
+                    : ''}
+                  . Accanto alla tua dose trovi il totale.
+                </p>
+              ) : null}
+
               <ul className="mt-4 divide-y divide-bordo border-y border-bordo">
                 {pasto.previsti.map((c, indice) => {
                   const cambi = alternative.get(chiaveComponente(pasto.id, indice)) ?? []
 
                   return (
-                    <li key={`${c.ruolo}-${c.nome}`} className="py-3">
+                    <li key={indice} className="py-3">
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="text-inchiostro">
                           {c.nome}
+                          {c.da ? <span className="text-sm text-fumo"> · accanto</span> : null}
                           {c.alimentoId !== null && inOfferta.has(c.alimentoId) ? (
                             <span className="pillola ml-2 bg-basilico-tenue text-basilico-scuro">
                               in offerta
@@ -206,10 +327,15 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
                         </span>
                         <span className="cifre shrink-0 font-semibold text-inchiostro">
                           {c.quantita === 0 ? 'q.b.' : `${c.quantita} ${c.unita}`}
+                          {dosi > 1 && c.quantita > 0 ? (
+                            <span className="block text-right text-xs font-normal text-fumo">
+                              in tutto {c.quantita * dosi} {c.unita}
+                            </span>
+                          ) : null}
                         </span>
                       </div>
 
-                      {cambi.length > 0 ? (
+                      {cambi.length > 0 && pasto.stato === 'previsto' ? (
                         <details className="mt-1">
                           <summary className="cursor-pointer text-sm text-fumo">
                             Non ce l&rsquo;ho
@@ -259,6 +385,9 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
 
               <p className="mt-3 text-sm text-fumo">
                 I grammi sono quelli del tuo pasto, non quelli della ricetta.
+                {costo.coperte > 0 && costo.coperte < costo.totali
+                  ? ` Il costo conta ${costo.coperte} cose su ${costo.totali}: delle altre non so il prezzo.`
+                  : ''}
               </p>
             </section>
 
@@ -290,6 +419,52 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
             ) : null}
 
             <AiutiCucina />
+
+            {principale ? (
+              <section className="scheda p-6">
+                <h2 className="font-marchio text-xl text-inchiostro">Se ne fai di più</h2>
+                <p className="mt-2 text-sm text-fumo">
+                  In frigo dura {dura.giorni === 1 ? 'un giorno' : `${dura.giorni} giorni`}
+                  {dura.congela ? ' e si congela bene' : ', e non è da congelare'}
+                  {dura.primaEmeglio ? '. Fatto il giorno prima viene anche meglio' : ''}. È una stima
+                  dagli ingredienti: guarda e annusa sempre.
+                </p>
+
+                {pasto.stato === 'previsto' && !pasto.bloccato && altriPosti.length > 0 ? (
+                  <form action={ripetiPasto} className="mt-4 flex flex-wrap items-end gap-2">
+                    <input type="hidden" name="pasto" value={pasto.id} />
+                    <label className="min-w-0 flex-1">
+                      <span className="block text-sm font-semibold text-inchiostro">
+                        Mangialo anche
+                      </span>
+                      <select
+                        name="dove"
+                        className="rounded-controllo mt-1.5 w-full border border-bordo bg-fondo px-3 py-2 text-base text-inchiostro outline-none focus:border-basilico"
+                      >
+                        {altriPosti.map((p) => (
+                          <option key={`${p.data}|${p.fascia}`} value={`${p.data}|${p.fascia}`}>
+                            {giornoBreve(p.data)} a {p.fascia}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button type="submit" className="bottone-chiaro">
+                      Cucina una volta sola
+                    </button>
+                  </form>
+                ) : null}
+
+                <form action={mettiAvanzo} className="mt-4">
+                  <input type="hidden" name="pasto" value={pasto.id} />
+                  <button
+                    type="submit"
+                    className="text-sm font-semibold text-basilico-scuro underline underline-offset-4"
+                  >
+                    È avanzato: mettilo in frigo con la data
+                  </button>
+                </form>
+              </section>
+            ) : null}
 
             {ricetta.nota ? (
               <p className="rounded-scheda bg-limone-tenue px-5 py-4 text-inchiostro">

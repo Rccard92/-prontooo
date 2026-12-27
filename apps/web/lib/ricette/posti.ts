@@ -72,6 +72,11 @@ export const POSTI_MASSIMI = 4
  */
 export const POSTI_MINIMI = 2
 
+/** Un contorno e' una verdura e un filo d'olio: un posto vero gli basta. */
+export function postiMinimi(ruolo: string | null): number {
+  return ruolo === 'contorno' ? 1 : POSTI_MINIMI
+}
+
 export type Conversione = {
   posti: PostoRicetta[]
   /** Le etichette di tutti gli ingredienti riconosciuti, messe insieme. */
@@ -97,7 +102,11 @@ export type Conversione = {
  * la pasta, non il pizzico di qualcos'altro. Il peso e' il criterio piu'
  * onesto che abbiamo, perche' e' quello che la fonte ha scritto davvero.
  */
-export function converti(ingredienti: IngredienteRiconosciuto[], titolo = ''): Conversione {
+export function converti(
+  ingredienti: IngredienteRiconosciuto[],
+  titolo = '',
+  minimi = POSTI_MINIMI,
+): Conversione {
   const alimenti = ingredienti.filter((i) => i.tipo === 'alimento' && i.ruolo !== null)
   const liberi = ingredienti.filter((i) => i.tipo === 'libero').map((i) => i.nome)
   const affidabile = !ingredienti.some((i) => i.tipo === 'sconosciuto')
@@ -138,7 +147,7 @@ export function converti(ingredienti: IngredienteRiconosciuto[], titolo = ''): C
   return {
     // Meno di due posti veri non e' una ricetta: e' un alimento con un titolo
     // sopra, e nel ricettario non ci deve entrare.
-    posti: obbligatori.length >= POSTI_MINIMI ? posti : [],
+    posti: obbligatori.length >= minimi ? posti : [],
     etichette: [...new Set(alimenti.flatMap((i) => i.etichette))].sort(),
     liberi,
     affidabile,

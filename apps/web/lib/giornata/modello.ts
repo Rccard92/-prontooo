@@ -39,6 +39,8 @@ export type Componente = {
    * prima che questo esistesse non ce l'hanno, e vanno lette lo stesso.
    */
   ridotto?: boolean
+  /** Sta accanto alla ricetta: 'pane', 'contorno', o la chiave di un contorno. */
+  da?: string
 }
 
 export type Consumato = {
