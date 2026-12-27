@@ -121,6 +121,8 @@ Il worker (`apps/worker/volantini.py`) chiede a `GET /api/interno/supermercati` 
 
 Il worker apre indirizzi trovati in pagine di altri: `solo_pubblici` ferma tutto quello che non e' https su un indirizzo pubblico, a ogni redirect, senno' una pagina potrebbe mandarlo sulla rete privata di Railway.
 
+**Una chiave che c'e' non e' una chiave che funziona.** A dicembre 2026 quella in produzione era stata revocata e non se n'era accorto nessuno: ogni pezzo falliva per conto suo dando la colpa a qualcos'altro. `lib/chiave.ts` lo chiede davvero, gratis, e tutto quello che legge col modello passa da li': `/offerte`, le foto e `/stato` dicono che la lettura e' ferma, e il worker riprova ogni due ore invece che il giorno dopo.
+
 Quando non trova niente i log dicono quali pagine ha aperto, e l'app dice "Il sito non me lo fa leggere": resta il caricamento a mano, PDF o foto.
 
 `daLettura` (`lettura.ts`) non si fida del modello: prezzo, prezzo pieno e prezzo al chilo devono tornare fra loro. Se non tornano l'offerta non si butta, resta **da verificare**.
@@ -186,7 +188,7 @@ Fase 0 chiusa: repo, Postgres con volume, web e worker in produzione, deploy aut
 
 Fatto: login multiutente, benvenuto a passi, scelta degli ingredienti per macro-categorie, volantini scaricati da soli, catalogo che si riempie da solo dalle sitemap, wizard, lista degli ingredienti (PDF del nutrizionista o scelta a mano), giornata ON/OFF con ricalibrazione, lista della spesa derivata, ricettario per componenti e modalita' cucina, volantini e offerte con soglia di confidenza, PWA installabile che regge senza rete, promemoria push, storico e peso, import manuale come attrezzo da officina.
 
-La chiave Anthropic c'e': a dicembre 2026 il catalogo era tutto normalizzato, 2526 ricette raccolte e 1674 utilizzabili nel piano.
+Il catalogo a dicembre 2026: 2575 ricette raccolte, 1674 utilizzabili nel piano. I contorni nuovi aspettano una chiave Anthropic valida (`/stato` dice se lo e').
 
 **Dicembre 2026, si riparte dalle ricette.** Da settembre l'app non l'aveva usata nessuno, e il motivo era il cuore: piatti che non tornavano, il tiramisu' a colazione. Rifatti: il **mazzo**, la **dispensa**, la **settimana dal mazzo**, la **casa condivisa**, il **costo**, le **ricette di casa**, le **foto**, i **supermercati** e tutto il **design** (tutte sotto). Quello che manca sta nella roadmap, sezione 13.
 

@@ -45,8 +45,16 @@ from pypdf import PdfReader, PdfWriter
 AGENTE = "Mozilla/5.0 (compatible; eProntoooBot/0.1; progetto personale)"
 
 ORE_FRA_I_CONTROLLI = 20
+
+# Con la chiave Anthropic ferma si riprova prima: appena la rinnovano deve
+# ripartire da solo, non il giorno dopo.
+ORE_SENZA_CHIAVE = 2
 VALIDI_INSIEME = 2
 PAGINE_MASSIME = int(os.environ.get("VOLANTINI_PAGINE", "32"))
+
+# Un PDF letto solo dal testo, a chiave ferma, porta questo davanti: quando la
+# chiave torna quel volantino e' ancora da leggere davvero.
+SOLO_TESTO = "testo:"
 
 # Quante pagine web aprire per un'insegna: il volantino sta a due passi dalla
 # home, oltre si girerebbe per il sito di qualcun altro senza motivo.
@@ -437,14 +445,18 @@ def guardata_da_poco(connessione: psycopg.Connection, radice: str) -> bool:
     return riga is not None
 
 
-def ancora_validi(connessione: psycopg.Connection, radice: str) -> int:
-    """Quanti volantini letti di quest'insegna valgono ancora."""
+def ancora_validi(connessione: psycopg.Connection, radice: str, lettura: bool) -> int:
+    """Quanti volantini letti di quest'insegna valgono ancora.
+
+    Con la chiave accesa quelli letti dal solo testo non occupano il posto.
+    """
     riga = connessione.execute(
         "select count(*) from volantini v where v.fonte = %s"
         " and coalesce(v.valido_al, (v.caricato_il + interval '10 days')::date)"
         "     >= (now() at time zone 'Europe/Rome')::date"
-        " and exists (select 1 from offerte o where o.volantino_id = v.id)",
-        (radice,),
+        " and exists (select 1 from offerte o where o.volantino_id = v.id)"
+        " and not (%s and starts_with(coalesce(v.chiave, ''), %s))",
+        (radice, lettura, SOLO_TESTO),
     ).fetchone()
 
     return int(riga[0]) if riga else 0
@@ -458,32 +470,43 @@ def gia_visti(connessione: psycopg.Connection, radice: str) -> set[str]:
     return {r[0] for r in righe}
 
 
-def segna(connessione: psycopg.Connection, fonte: Fonte, ancora_online: list[str]) -> None:
+def segna(
+    connessione: psycopg.Connection, fonte: Fonte, ancora_online: list[str], presto: bool = False
+) -> None:
     """Scrive che ci siamo passati, cosi' si torna domani e non fra mezz'ora.
 
     Il volantino ancora online si aggiorna; se non ce n'e' nessuno resta una
     riga vuota, sempre la stessa: e' lei a dire all'app "ci ho provato".
     """
     toccati = 0
+    # "Presto" si scrive spostando indietro l'orologio di quanto basta.
+    indietro = ORE_FRA_I_CONTROLLI - ORE_SENZA_CHIAVE if presto else 0
 
     if ancora_online:
         toccati = connessione.execute(
-            "update volantini set caricato_il = now() where fonte = %s and chiave = any(%s)",
-            (fonte.radice, ancora_online),
+            "update volantini set caricato_il = now() - make_interval(hours => %s)"
+            " where fonte = %s and chiave = any(%s)",
+            (indietro, fonte.radice, [*ancora_online, *(SOLO_TESTO + c for c in ancora_online)]),
         ).rowcount
     if toccati == 0:
         toccati = connessione.execute(
-            "update volantini set caricato_il = now() where fonte = %s and chiave is null",
-            (fonte.radice,),
+            "update volantini set caricato_il = now() - make_interval(hours => %s)"
+            " where fonte = %s and chiave is null",
+            (indietro, fonte.radice),
         ).rowcount
     if toccati == 0:
         connessione.execute(
-            "insert into volantini (insegna, punto_vendita, fonte) values (%s, %s, %s)",
-            (fonte.insegna, fonte.punto_vendita, fonte.radice),
+            "insert into volantini (insegna, punto_vendita, fonte, caricato_il)"
+            " values (%s, %s, %s, now() - make_interval(hours => %s))",
+            (fonte.insegna, fonte.punto_vendita, fonte.radice, indietro),
         )
 
 
 # --- Il web ------------------------------------------------------------------
+
+
+class ChiaveFerma(Exception):
+    """La chiave Anthropic non va: insistere con altre pagine non serve."""
 
 
 class Web:
@@ -493,16 +516,17 @@ class Web:
         self.base = base.rstrip("/")
         self.cliente = httpx.Client(headers={"x-segreto-interno": segreto}, timeout=60)
 
-    def cosa_serve(self) -> tuple[bool, list[Fonte]]:
+    def cosa_serve(self) -> tuple[str, list[Fonte]]:
+        """Lo stato della chiave ("buona", "manca", "rifiutata") e le insegne."""
         risposta = self.cliente.get(f"{self.base}/api/interno/supermercati")
         risposta.raise_for_status()
         dati = risposta.json()
 
-        return bool(dati["lettura"]), [
+        return str(dati["chiave"]), [
             Fonte(f["insegna"], f["radice"], f.get("puntoVendita")) for f in dati["fonti"]
         ]
 
-    def manda(self, fonte: Fonte, volantino: Volantino, campo: str, pagine: list[Pagina]) -> int:
+    def manda(self, fonte: Fonte, chiave: str, campo: str, pagine: list[Pagina]) -> int:
         """Torna quante offerte ne sono uscite. Leggerle dura minuti."""
         risposta = self.cliente.post(
             f"{self.base}/api/interno/volantino",
@@ -510,12 +534,15 @@ class Web:
             data={
                 "insegna": fonte.insegna,
                 "puntoVendita": fonte.punto_vendita or "",
-                "nomeFile": volantino.chiave.rsplit("/", 1)[-1][:120],
+                "nomeFile": chiave.rsplit("/", 1)[-1][:120],
                 "fonte": fonte.radice,
-                "chiave": volantino.chiave,
+                "chiave": chiave,
             },
             timeout=25 * 60,
         )
+
+        if risposta.status_code == 503:
+            raise ChiaveFerma(risposta.json().get("motivo", "lettura ferma"))
 
         # 422: arrivato, ma dentro non c'era niente di leggibile.
         if risposta.status_code != 422:
@@ -535,7 +562,12 @@ def leggi(cliente: httpx.Client, web: Web, fonte: Fonte, volantino: Volantino, l
         if not dati.startswith(b"%PDF"):
             return f"{volantino.pdf} non e' un PDF"
 
-        quante = web.manda(fonte, volantino, "volantino", [Pagina("volantino.pdf", dati, "application/pdf")])
+        quante = web.manda(
+            fonte,
+            SOLO_TESTO + volantino.chiave,
+            "volantino",
+            [Pagina("volantino.pdf", dati, "application/pdf")],
+        )
 
         return f"{quante} offerte dal testo del PDF"
 
@@ -543,7 +575,7 @@ def leggi(cliente: httpx.Client, web: Web, fonte: Fonte, volantino: Volantino, l
 
     for gruppo in blocchi(cliente, volantino):
         try:
-            offerte += web.manda(fonte, volantino, "pagina", gruppo)
+            offerte += web.manda(fonte, volantino.chiave, "pagina", gruppo)
             mandati += 1
         except httpx.HTTPError as errore:
             falliti += 1
@@ -565,8 +597,12 @@ def raccogli_volantini(url_db: str) -> list[str]:
         return ["saltati: manca la configurazione"]
 
     web = Web(base, segreto)
-    lettura, fonti = web.cosa_serve()
+    chiave, fonti = web.cosa_serve()
+    lettura = chiave == "buona"
     righe: list[str] = []
+
+    if fonti and not lettura:
+        righe.append(f"la chiave Anthropic e' {chiave}: le immagini non si leggono, provo coi PDF")
 
     with (
         httpx.Client(
@@ -584,13 +620,18 @@ def raccogli_volantini(url_db: str) -> list[str]:
                 continue
 
             online: list[str] = []
+            ferma = not lettura
 
             try:
                 trovati = cerca(cliente, fonte.radice)
                 online = [v.chiave for v in trovati.volantini]
                 visti = gia_visti(connessione, fonte.radice)
-                posti = VALIDI_INSIEME - ancora_validi(connessione, fonte.radice)
-                nuovi = [v for v in trovati.volantini if v.chiave not in visti][: max(0, posti)]
+                posti = VALIDI_INSIEME - ancora_validi(connessione, fonte.radice, lettura)
+                nuovi = [
+                    v
+                    for v in trovati.volantini
+                    if v.chiave not in visti and (lettura or SOLO_TESTO + v.chiave not in visti)
+                ][: max(0, posti)]
 
                 righe.append(
                     f"{fonte.insegna}: aperte {len(trovati.viste)} pagine,"
@@ -603,9 +644,19 @@ def raccogli_volantini(url_db: str) -> list[str]:
                 for volantino in nuovi:
                     righe.append(f"{fonte.insegna}: {volantino.chiave}")
                     righe.append(f"{fonte.insegna}: {leggi(cliente, web, fonte, volantino, lettura)}")
+
+                    # Letto per bene: la versione dal solo testo non serve piu'.
+                    if lettura:
+                        connessione.execute(
+                            "delete from volantini where fonte = %s and chiave = %s",
+                            (fonte.radice, SOLO_TESTO + volantino.chiave),
+                        )
+            except ChiaveFerma as errore:
+                ferma = True
+                righe.append(f"{fonte.insegna}: {errore}")
             except Exception as errore:  # un'insegna rotta non ferma le altre
                 righe.append(f"{fonte.insegna}: {type(errore).__name__}: {errore}")
 
-            segna(connessione, fonte, online)
+            segna(connessione, fonte, online, presto=ferma)
 
     return righe

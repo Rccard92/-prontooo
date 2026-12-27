@@ -15,10 +15,6 @@ import type { OffertaLetta } from './lettura'
  */
 const MODELLO = process.env.MODELLO_VOLANTINI?.trim() || 'claude-opus-5-6'
 
-export function leggePagine(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY?.trim())
-}
-
 export type Pagina = {
   dati: string
   tipo: 'image/jpeg' | 'image/png' | 'image/webp' | 'application/pdf'

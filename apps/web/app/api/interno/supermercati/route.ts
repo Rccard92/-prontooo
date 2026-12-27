@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 
+import { statoChiave } from '@/lib/chiave'
 import { fontiDaGuardare } from '@/lib/offerte/archivio'
-import { leggePagine } from '@/lib/offerte/leggi-pagine'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,5 +21,7 @@ export async function GET(richiesta: Request) {
     return NextResponse.json({ ok: false, motivo: 'non autorizzato' }, { status: 401 })
   }
 
-  return NextResponse.json({ ok: true, lettura: leggePagine(), fonti: await fontiDaGuardare() })
+  const [chiave, fonti] = await Promise.all([statoChiave(), fontiDaGuardare()])
+
+  return NextResponse.json({ ok: true, lettura: chiave === 'buona', chiave, fonti })
 }

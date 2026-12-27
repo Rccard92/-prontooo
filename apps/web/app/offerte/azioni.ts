@@ -10,10 +10,11 @@ import { after } from 'next/server'
 import { db, lettureFoto, offerte, volantini } from '@prontooo/db'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
+import { statoChiave } from '@/lib/chiave'
 import { eData } from '@/lib/giornata/settimana'
 import { importaPagine, importaVolantino } from '@/lib/offerte/archivio'
 import { insegnaDi } from '@/lib/offerte/insegne'
-import { type Pagina, leggePagine } from '@/lib/offerte/leggi-pagine'
+import type { Pagina } from '@/lib/offerte/leggi-pagine'
 
 const TIPI = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
 
@@ -45,8 +46,8 @@ export async function caricaVolantino(dati: FormData) {
   const pdf = file.find((f) => f.type === 'application/pdf')
   const meta = { insegna, puntoVendita: null, validoDal: null, validoAl, nomeFile: file[0]!.name }
 
-  if (!leggePagine()) {
-    if (!pdf) errore('Le foto adesso non le posso leggere. Prova col PDF.')
+  if ((await statoChiave()) !== 'buona') {
+    if (!pdf) errore('La lettura delle foto adesso è ferma. Prova col PDF.')
 
     const esito = await importaVolantino(await pdf.arrayBuffer(), meta)
 

@@ -1,4 +1,5 @@
 import { utenteConProfilo } from '@/lib/accesso/sessione'
+import { statoChiave } from '@/lib/chiave'
 import { daVerificare, supermercatiDi, volantiniCaricati } from '@/lib/offerte/archivio'
 import { INSEGNE, insegnaDi } from '@/lib/offerte/insegne'
 import { inEuro } from '@/lib/spesa/costo'
@@ -48,6 +49,7 @@ export default async function Offerte({
     console.error('lettura dei volantini fallita:', errore)
   }
 
+  const letturaFerma = (await statoChiave()) !== 'buona'
   const letti = volantini.filter((v) => v.quante > 0)
   const stati: Stato[] = scelti.map((s) => {
     const suoi = volantini.filter((v) => v.insegna === s.insegna)
@@ -66,7 +68,13 @@ export default async function Offerte({
     }
 
     return suoi.length > 0
-      ? { ...base, tono: 'manca', dice: 'Il sito non me lo fa leggere: caricalo tu qui sotto' }
+      ? {
+          ...base,
+          tono: 'manca',
+          dice: letturaFerma
+            ? 'Aspetta che la lettura riparta'
+            : 'Il sito non me lo fa leggere: caricalo tu qui sotto',
+        }
       : { ...base, tono: 'attesa', dice: 'Lo cerco nelle prossime ore' }
   })
 
@@ -88,6 +96,13 @@ export default async function Offerte({
           {caricato === 'dopo'
             ? 'Lo sto leggendo, pagina per pagina: ci vuole qualche minuto. Le offerte compaiono qui da sole.'
             : `Fatto: ${caricato} offerte lette.`}
+        </Avviso>
+      ) : null}
+
+      {letturaFerma ? (
+        <Avviso tono="giallo" className="mt-5">
+          La lettura dei volantini è ferma: la chiave Anthropic non funziona. Va rinnovata fra le
+          variabili di Railway, poi riparte da sola.
         </Avviso>
       ) : null}
 

@@ -9,7 +9,7 @@ import {
   rimettiInCoda,
   statoCatalogo,
 } from '@/lib/ricette/archivio'
-import { chiaveConfigurata } from '@/lib/ricette/normalizza'
+import { statoChiave } from '@/lib/chiave'
 
 export const dynamic = 'force-dynamic'
 
@@ -123,9 +123,12 @@ export async function POST(richiesta: Request) {
   // Qui e non piu' in alto: la chiave serve a leggere le ricette, non a
   // contarle ne' a rimetterle in coda. Tenendo il controllo in cima, un giorno
   // senza chiave avrebbe spento anche il modo di sapere a che punto siamo.
-  if (!chiaveConfigurata()) {
+  // Una chiave rifiutata farebbe fallire venti ricette una per una.
+  const chiave = await statoChiave()
+
+  if (chiave !== 'buona') {
     return NextResponse.json(
-      { ok: false, motivo: 'ANTHROPIC_API_KEY non configurata', restanti: await daNormalizzare() },
+      { ok: false, motivo: `ANTHROPIC_API_KEY ${chiave}`, restanti: await daNormalizzare() },
       { status: 503 },
     )
   }

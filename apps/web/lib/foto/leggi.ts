@@ -3,6 +3,7 @@ import { and, eq, gte, sql } from 'drizzle-orm'
 
 import { alimenti, db, lettureFoto } from '@prontooo/db'
 
+import { statoChiave } from '../chiave'
 import { oggi } from '../giornata/componi'
 
 import {
@@ -92,8 +93,11 @@ export async function leggiFoto(
   tipo: TipoFoto,
   immagine: Immagine,
 ): Promise<EsitoFoto> {
-  if (!process.env.ANTHROPIC_API_KEY?.trim()) {
-    return { ok: false, motivo: 'La lettura delle foto non è accesa.' }
+  if ((await statoChiave()) !== 'buona') {
+    return {
+      ok: false,
+      motivo: 'La lettura delle foto è ferma: la chiave Anthropic non funziona. Per ora scrivi a mano.',
+    }
   }
   if (await finitoIlConto(utenteId)) {
     return { ok: false, motivo: `Per oggi basta: ${FOTO_AL_GIORNO} foto in un giorno.` }

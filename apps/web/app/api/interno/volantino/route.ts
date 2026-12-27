@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 
+import { eLaChiave, statoChiave } from '@/lib/chiave'
 import { importaPagine, importaVolantino } from '@/lib/offerte/archivio'
-import { type Pagina, leggePagine } from '@/lib/offerte/leggi-pagine'
+import type { Pagina } from '@/lib/offerte/leggi-pagine'
 
 export const dynamic = 'force-dynamic'
 
@@ -63,8 +64,10 @@ export async function POST(richiesta: Request) {
   const pagine = modulo.getAll('pagina').filter((f): f is File => f instanceof File && f.size > 0)
 
   if (pagine.length > 0) {
-    if (!leggePagine()) {
-      return NextResponse.json({ ok: false, motivo: 'manca la chiave' }, { status: 503 })
+    const chiave = await statoChiave()
+
+    if (chiave !== 'buona') {
+      return NextResponse.json({ ok: false, motivo: `chiave Anthropic: ${chiave}` }, { status: 503 })
     }
 
     const buone = pagine.filter((f) => (TIPI as string[]).includes(f.type))
@@ -91,7 +94,10 @@ export async function POST(richiesta: Request) {
     } catch (errore) {
       console.error('lettura delle pagine fallita:', errore)
 
-      return NextResponse.json({ ok: false, motivo: 'lettura fallita' }, { status: 502 })
+      return NextResponse.json(
+        { ok: false, motivo: eLaChiave(errore) ? 'chiave rifiutata' : 'lettura fallita' },
+        { status: eLaChiave(errore) ? 503 : 502 },
+      )
     }
   }
 

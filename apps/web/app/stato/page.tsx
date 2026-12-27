@@ -2,6 +2,8 @@ import { count, desc } from 'drizzle-orm'
 
 import { allergeni, battiti, db } from '@prontooo/db'
 
+import { type StatoChiave, statoChiave } from '@/lib/chiave'
+
 import type { NomeIcona } from '../componenti/icone'
 import { Bollo, Pagina, Testata } from '../componenti/ui'
 
@@ -78,8 +80,19 @@ function Riga({ voce }: { voce: Voce }) {
   )
 }
 
+const CHIAVE: Record<StatoChiave, Voce> = {
+  buona: { nome: 'Lettura con Anthropic', valore: 'accesa', esito: 'ok' },
+  manca: { nome: 'Lettura con Anthropic', valore: 'spenta, manca la chiave', esito: 'attesa' },
+  rifiutata: {
+    nome: 'Lettura con Anthropic',
+    valore: 'chiave rifiutata: niente foto, volantini e ricette nuove',
+    esito: 'rotto',
+  },
+}
+
 export default async function Stato() {
-  const stato = await leggiStato()
+  const [voci, chiave] = await Promise.all([leggiStato(), statoChiave()])
+  const stato = [...voci, CHIAVE[chiave]]
 
   return (
     <Pagina>
