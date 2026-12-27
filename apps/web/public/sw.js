@@ -9,8 +9,8 @@
  * Quello che non si tocca mai: le POST. Le azioni del server scrivono sul
  * database, e una POST rigiocata dalla copia scriverebbe due volte.
  */
-const VERSIONE = 'eprontooo-v1'
-const GUSCIO = ['/', '/spesa', '/offerte', '/ingredienti', '/icona-192.png', '/icona-512.png']
+const VERSIONE = 'eprontooo-v2'
+const GUSCIO = ['/', '/spesa', '/dispensa', '/offerte', '/ingredienti', '/icona-192.png', '/icona-512.png']
 
 self.addEventListener('install', (evento) => {
   evento.waitUntil(

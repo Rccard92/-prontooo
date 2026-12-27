@@ -85,6 +85,22 @@ Il primo che si iscrive entra senza invito. Dal secondo in poi serve `CODICE_INV
 - Un match offerta ↔ ingrediente sotto soglia di confidenza si mostra come "da verificare", mai come certo
 - Conad varia per cooperativa regionale e punto vendita: va usato sempre il volantino del punto vendita configurato
 
+## La dispensa
+
+`apps/web/lib/dispensa/` e `app/dispensa/`. Una riga della tabella e' **una confezione**, non un totale per alimento: due mozzarelle comprate in giorni diversi scadono in giorni diversi. Il totale si ricava sommando (`quantitaInCasa`), ed e' quello che la spesa sottrae.
+
+- **`entro` e `preferibile` sono due cose diverse.** Dopo la scadenza vera non si mangia, e quella confezione non conta piu' ne' per la spesa ne' per le ricette. Dopo il "preferibilmente entro" si controlla e di solito si mangia: conta ancora
+- **Una data che non c'e' non si inventa.** Resta "senza data", e si vede
+- **Una riga chiusa non si cancella**: `finito` o `buttato`, ed e' da li' che esce quanto sprechi. "Era un errore" invece la cancella, perche' non e' ne' l'uno ne' l'altro
+- **Mangiare svuota la dispensa**, prima dalla confezione che scade prima. `giornata_pasti.prelievi` tiene da dove si e' tolto, cosi' "Annulla" rimette tutto a posto
+- **I pezzi non si sottraggono**: sei uova non sono sei grammi. Solo g e ml, trattati uguali
+
+Il codice a barre lo legge il `BarcodeDetector` di Chrome su Android, senza librerie. Su iPhone non c'e' e resta il campo per scriverlo. Il prodotto si chiede una volta a Open Food Facts e si salva in `prodotti`, condivisa fra tutti; quello che li' manca lo scrivi tu e da quel momento si sa. L'aggancio al vocabolario e' quello dei volantini, con la stessa `SOGLIA_CERTA`: sotto, lo scegli tu.
+
+"Cosa cucino" (`cucina.ts`) usa solo ricette del catalogo con tutti gli ingredienti capiti, rispetta le esclusioni e non ripropone quelle scartate nel mazzo. Guarda che gli ingredienti ci siano, non che bastino, e la pagina lo dice.
+
+Nella spesa le voci scritte a mano stanno in `spesa_spuntati.voce_libera` (`lib/spesa/libere.ts`). La lista del piano resta derivata.
+
 ## I volantini
 
 Stanno in `apps/web/lib/offerte/`. Un volantino non e' un documento, e' un manifesto: il testo che ne esce e' a pezzi, senza un ordine affidabile, col prezzo che a volte precede il prodotto e a volte lo segue. Quindi non si cerca una struttura - non c'e' - si cerca **il prezzo**, e intorno al prezzo si guarda cosa c'e'. Le righe senza prezzo sono slogan, orari, indirizzi, e si buttano.
@@ -105,7 +121,7 @@ Conad non sta nel codice ma in `VOLANTINO_CONAD_URL`, e non e' pigrizia: e' una 
 
 `apps/web/public/sw.js` e `app/manifest.ts`. Il caso vero non e' "sono offline", e' il supermercato sottoterra con la lista della spesa aperta: le pagine si prendono dalla rete quando c'e' - i dati cambiano, e una lista vecchia e' peggio di nessuna lista - e dalla copia quando la rete non risponde. Le POST non si toccano mai: le azioni del server scrivono sul database, e una POST rigiocata dalla copia scriverebbe due volte.
 
-I promemoria sono due e devono restare due: la sera se non hai registrato niente, il giovedi' per fare la settimana in tempo per la spesa. Un'app che notifica di continuo la spegni, e allora non serve piu'. Prima di mandare si guarda se serve: un promemoria che dice una cosa gia' fatta e' rumore.
+I promemoria sono due e devono restare due: la sera se non hai registrato niente o se qualcosa in dispensa scade entro domani (stesso promemoria, testo diverso, una notifica sola), il giovedi' per fare la settimana in tempo per la spesa. Un'app che notifica di continuo la spegni, e allora non serve piu'. Prima di mandare si guarda se serve: un promemoria che dice una cosa gia' fatta e' rumore.
 
 Chi decide **se** e **quando** e' il web, in `lib/promemoria/manda.ts`, che ha davanti il database e sa che ore sono a Roma. Il worker bussa e basta a `POST /api/interno/promemoria` una volta per giro, perche' e' l'unica cosa che gira sempre. Senza le chiavi VAPID non si manda niente e non e' un errore: i promemoria sono un di piu'.
 
@@ -160,7 +176,7 @@ Fatto: login multiutente, benvenuto a passi, scelta degli ingredienti per macro-
 
 La chiave Anthropic c'e': a dicembre 2026 il catalogo era tutto normalizzato, 2526 ricette raccolte e 1674 utilizzabili nel piano.
 
-**Dicembre 2026, si riparte dalle ricette.** Da settembre l'app non l'aveva usata nessuno, e il motivo era il cuore: piatti che non tornavano, il tiramisu' a colazione. Il primo pezzo rifatto e' il **mazzo** (sotto). Il prossimo e' il pianificatore che pesca **solo** dal mazzo.
+**Dicembre 2026, si riparte dalle ricette.** Da settembre l'app non l'aveva usata nessuno, e il motivo era il cuore: piatti che non tornavano, il tiramisu' a colazione. Il primo pezzo rifatto e' il **mazzo** (sotto). Il secondo e' la **dispensa**. Il prossimo e' il pianificatore che pesca **solo** dal mazzo, dando la precedenza a quello che scade. L'ordine intero sta nella roadmap, sezione 10 bis.
 
 ## Il mazzo: le ricette le sceglie chi le mangia
 

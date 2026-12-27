@@ -315,6 +315,57 @@ nutrizionista dentro, senza peso quel resoconto è monco. Decisione dell'utente.
 
 ---
 
+## 10 bis. La seconda metà: dispensa e settimana (da dicembre 2026)
+
+I riferimenti sono due app: **NoWaste** (cosa hai in casa e quando scade) e **NeatEat** (la
+settimana di pasti con la spesa e il suo costo). Nessuna delle due fa tutte e due le cose, ed è
+lì che stiamo noi: il piano parte da quello che hai in casa, e quello che mangi esce dalla
+dispensa. Le loro funzioni sono prese da schede e siti letti attraverso la ricerca, non provando
+le app.
+
+| Funzione | NoWaste | NeatEat | Qui |
+|---|---|---|---|
+| Frigo, freezer, dispensa con scadenze | Sì | No | **Fase 8** |
+| Codice a barre | Sì | No | **Fase 8** |
+| Avviso di scadenza | A pagamento | No | **Fase 8**, dentro il promemoria della sera |
+| Quanto butti | Sì | No | **Fase 8**, anche in euro |
+| Ricette con quello che hai | In parte | Dalla foto del frigo | **Fase 8**, da quello che scade |
+| "Preferibilmente entro" distinto dalla scadenza | Non risulta | No | **Fase 8** |
+| La dispensa si svuota quando mangi | Non risulta | Non risulta | **Fase 8** |
+| Piano della settimana sui tuoi gusti | A pagamento | Sì | Fase 9 |
+| Calorie e macro del giorno | No | Sì | C'è |
+| Casa condivisa con codice invito | Sì | Sì | Fase 10 |
+| Budget e costo della spesa | Prezzi, a pagamento | Sì | Fase 11 |
+| Importare ricette da siti e social, raccolte | No | Sì | Fase 12 (dai siti c'è) |
+| Cucinare una volta per più giorni | No | Sì | Fase 12 |
+| Foto di scontrino e frigo | Sì | Il frigo | Fase 13 |
+| Offerte dei volantini, dove conviene andare | No | No | C'è |
+| Condizioni di salute, lista del nutrizionista | No | No | C'è |
+
+**Fase 8 — La dispensa.** Una riga per confezione, con luogo, data e prezzo. Si aggiunge col
+codice a barre, si chiude con "finito" o "buttato". Le voci a mano nella spesa, e la spesa presa
+che passa in dispensa con un tocco. *Fatto quando:* torni dal supermercato, metti via tutto dal
+telefono, e il giorno dopo l'app ti fa cucinare quello che scade.
+
+**Fase 9 — La settimana dal mazzo.** Il pianificatore nuovo pesca **solo** dalle carte tenute,
+nelle fasce e nelle stagioni scritte lì, e a parità di piatto sceglie quello che usa la roba che
+scade. Proteine distribuite sulla settimana, nessun piatto ripetuto per due o tre settimane.
+
+**Fase 10 — La casa.** Chi abita insieme divide dispensa e spesa; porzioni, peso e salute restano
+di ognuno. Si entra con un codice.
+
+**Fase 11 — Quanto costa.** Costo stimato di un pasto e della settimana dai prezzi pagati e dai
+volantini, con un tetto di spesa. Dove il prezzo non si sa si dice, invece di sommare zero: il
+budget che non torna è la lamentela più frequente su NeatEat.
+
+**Fase 12 — Ricette tue e batch.** Import dal menu Condividi del telefono, raccolte, cucinare una
+volta e mangiare due o tre giorni, gli avanzi che tornano in dispensa con la loro data.
+
+**Fase 13 — Le foto.** Scontrino, frigo e data sulla confezione letti dalla fotocamera. Costa una
+chiamata al modello per foto, quindi arriva quando il resto si usa. Sempre con conferma.
+
+---
+
 ## 11. Le regole che non si violano
 
 - **L'app non è un medico.** Non inventa diete, non stabilisce fabbisogni, non dà consigli
@@ -331,8 +382,8 @@ nutrizionista dentro, senza peso quel resoconto è monco. Decisione dell'utente.
 
 ## 12. Fuori scope
 
-Multiutente, ruoli e permessi, app native, integrazione con la spesa online, riconoscimento
-delle foto dei piatti, condivisione social.
+Ruoli e permessi, app native, integrazione con la spesa online, riconoscimento delle foto dei
+piatti per contarne le calorie, condivisione social.
 
 ---
 
@@ -346,6 +397,12 @@ Fase 4  Ricette al servizio   →  fatta col ricettario, senza chiave
 Fase 5  Volantini e offerte   →  fatta a mano; la raccolta automatica no
 Fase 6  Uso reale             →  fatta
 Fase 7  Resoconto e ingegno   →  fatta
+Fase 8  La dispensa            →  scritta, da mettere in produzione e provare
+Fase 9  La settimana dal mazzo →  la prossima
+Fase 10 La casa condivisa
+Fase 11 Quanto costa
+Fase 12 Ricette tue e batch
+Fase 13 Le foto
 
 Resta fuori, e sta scritto dove: la normalizzazione delle ricette del catalogo (serve
 ANTHROPIC_API_KEY) e la raccolta automatica dei volantini (gli indirizzi cambiano ogni

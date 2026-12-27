@@ -597,6 +597,14 @@ export default async function Profilo({
             tua - qui sono a casa loro. */}
         <div className="scheda mt-6 divide-y divide-bordo">
           <Link
+            href="/storico"
+            className="flex items-center justify-between px-5 py-4 text-base font-semibold text-inchiostro"
+          >
+            Storico e peso
+            <span className="text-sm font-normal text-fumo">E i promemoria</span>
+          </Link>
+
+          <Link
             href="/ingredienti"
             className="flex items-center justify-between px-5 py-4 text-base font-semibold text-inchiostro"
           >

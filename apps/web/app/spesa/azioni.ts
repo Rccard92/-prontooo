@@ -2,12 +2,22 @@
 
 import { and, eq } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 
-import { db, dispensa, giornate, spesaSpuntati } from '@prontooo/db'
+import { alimenti, db, giornate, spesaSpuntati } from '@prontooo/db'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { generaGiornata } from '@/lib/giornata/componi'
+import { eData } from '@/lib/giornata/settimana'
+import { aggiungi } from '@/lib/dispensa/archivio'
+import { luogoPerReparto } from '@/lib/dispensa/modello'
 import { lunediDi } from '@/lib/spesa/calcola'
+import {
+  aggiungiVociLibere,
+  portaACasa,
+  spuntaLibera,
+  togliLibera,
+} from '@/lib/spesa/libere'
 
 export async function spunta(dati: FormData) {
   const utenteId = await utenteObbligatorio()
@@ -45,30 +55,65 @@ export async function spunta(dati: FormData) {
   revalidatePath('/spesa')
 }
 
+/** "Ce l'ho gia'": entra in dispensa, e la lista la salta da sola. */
 export async function aggiungiInDispensa(dati: FormData) {
   const utenteId = await utenteObbligatorio()
   const alimentoId = Number(dati.get('alimento'))
   const quantita = Number(String(dati.get('quantita')).replace(',', '.'))
 
-  if (!Number.isInteger(alimentoId) || !Number.isFinite(quantita) || quantita < 0) return
+  if (!Number.isInteger(alimentoId) || !Number.isFinite(quantita) || quantita <= 0) return
 
-  const connessione = db()
+  const [alimento] = await db().select().from(alimenti).where(eq(alimenti.id, alimentoId)).limit(1)
 
-  if (quantita === 0) {
-    await connessione
-      .delete(dispensa)
-      .where(and(eq(dispensa.utenteId, utenteId), eq(dispensa.alimentoId, alimentoId)))
-  } else {
-    await connessione
-      .insert(dispensa)
-      .values({ utenteId, alimentoId, quantita: String(quantita), aggiornatoIl: new Date() })
-      .onConflictDoUpdate({
-        target: [dispensa.utenteId, dispensa.alimentoId],
-        set: { quantita: String(quantita), aggiornatoIl: new Date() },
-      })
-  }
+  if (!alimento) return
+
+  await aggiungi(utenteId, [
+    {
+      alimentoId,
+      nome: alimento.nome,
+      luogo: luogoPerReparto(alimento.reparto),
+      quantita,
+      unita: alimento.unita === 'ml' ? 'ml' : 'g',
+      scadenza: null,
+      tipoScadenza: 'entro',
+    },
+  ])
 
   revalidatePath('/spesa')
+  revalidatePath('/dispensa')
+}
+
+export async function scriviVoce(dati: FormData) {
+  await aggiungiVociLibere(await utenteObbligatorio(), [String(dati.get('nome') ?? '')])
+  revalidatePath('/spesa')
+}
+
+export async function spuntaVoceLibera(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const id = Number(dati.get('id'))
+
+  if (Number.isInteger(id)) await spuntaLibera(utenteId, id, dati.get('spuntato') !== 'si')
+  revalidatePath('/spesa')
+}
+
+export async function togliVoceLibera(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const id = Number(dati.get('id'))
+
+  if (Number.isInteger(id)) await togliLibera(utenteId, id)
+  revalidatePath('/spesa')
+}
+
+/** La spesa e' fatta: le cose spuntate passano in dispensa. */
+export async function mettiViaLaSpesa(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const chiesta = dati.get('settimana')
+  const quante = await portaACasa(utenteId, eData(chiesta) ? chiesta : lunediDi())
+
+  revalidatePath('/spesa')
+  revalidatePath('/dispensa')
+
+  if (quante > 0) redirect('/dispensa')
 }
 
 /** Prepara le sette giornate della settimana, cosi' la lista ha cosa sommare. */

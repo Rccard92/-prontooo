@@ -2,12 +2,18 @@ import { and, count, eq, gte, lte, ne, sql } from 'drizzle-orm'
 
 import { db, giornataPasti, giornate, iscrizioniPush, promemoriaMandati } from '@prontooo/db'
 
+import { inCasa } from '../dispensa/archivio'
+
 /**
  * Due promemoria, e due soltanto.
  *
  * Un'app che notifica di continuo la spegni, e allora non ti serve piu' a
  * niente. Quindi: la sera, se non hai registrato niente. Il giovedi', per
  * fare la settimana in tempo per la spesa. Basta.
+ *
+ * Le scadenze della dispensa non sono un terzo promemoria: stanno dentro
+ * quello della sera, che parte anche a giornata registrata se qualcosa scade
+ * entro domani. Sempre una notifica sola.
  */
 export const GENERI = ['sera', 'settimana'] as const
 export type Genere = (typeof GENERI)[number]
@@ -57,6 +63,26 @@ function piuGiorni(data: string, quanti: number): string {
   return new Date(Date.UTC(a ?? 2026, (m ?? 1) - 1, (g ?? 1) + quanti)).toISOString().slice(0, 10)
 }
 
+/** Quello che scade domani o stasera, e che si fa ancora in tempo a salvare. */
+async function inScadenza(utenteId: number, data: string): Promise<string[]> {
+  return (await inCasa(utenteId))
+    .filter((s) => s.scadenza !== null && s.tipoScadenza === 'entro')
+    .filter((s) => s.scadenza! >= data && s.scadenza! <= piuGiorni(data, 1))
+    .map((s) => s.nome)
+}
+
+/** Il testo della sera quando c'e' roba da salvare: prima tre nomi, poi il conto. */
+export function testoScadenze(nomi: string[]): Promemoria {
+  const altre = nomi.length - 3
+
+  return {
+    titolo: nomi.length === 1 ? 'Una cosa scade entro domani' : `${nomi.length} cose scadono entro domani`,
+    testo: `${nomi.slice(0, 3).join(', ')}${altre > 0 ? ` e ${altre === 1 ? 'un’altra' : `altre ${altre}`}` : ''}. Guarda cosa ci cucini.`,
+    via: '/dispensa/cucina',
+    tag: 'sera',
+  }
+}
+
 /**
  * Quale promemoria va mandato adesso, se ne va mandato uno.
  *
@@ -103,8 +129,10 @@ export async function promemoriaDovuto(
     if ((quante?.quanti ?? 0) < 5) return 'settimana'
   }
 
-  // La sera, e solo se la giornata e' rimasta in bianco.
+  // La sera, se la giornata e' rimasta in bianco o se qualcosa sta scadendo.
   if (ora >= 21 && ora < 23 && !(await giaMandato('sera', data))) {
+    if ((await inScadenza(utenteId, data)).length > 0) return 'sera'
+
     const [registrati] = await connessione
       .select({ quanti: count() })
       .from(giornataPasti)
@@ -170,7 +198,8 @@ export async function mandaPromemoria(quando = new Date()): Promise<EsitoInvio> 
 
     if (!genere) continue
 
-    const corpo = JSON.stringify(TESTI[genere])
+    const scadono = genere === 'sera' ? await inScadenza(utenteId, data) : []
+    const corpo = JSON.stringify(scadono.length > 0 ? testoScadenze(scadono) : TESTI[genere])
     let almenoUno = false
 
     for (const iscritto of suoi) {

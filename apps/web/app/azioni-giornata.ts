@@ -1,6 +1,6 @@
 'use server'
 
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, ne } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 
 import { alimenti, db, giornataPasti, giornate } from '@prontooo/db'
@@ -21,6 +21,7 @@ import { ricettaDelPasto, ricettaSuccessiva } from '@/lib/ricettario/scelta'
 import { numeroDiRicetta, pastiDalleRicette, scalaRicetta } from '@/lib/giornata/daRicetta'
 import { dosiRagionevoli } from '@/lib/giornata/dosi'
 import { leggiProfilo } from '@/lib/profilo/leggi'
+import { preleva, rimetti } from '@/lib/dispensa/archivio'
 import { attive, senzaLeEscluse } from '@/lib/nutrizione/attenuazioni'
 
 /**
@@ -245,13 +246,25 @@ export async function spuntaPasto(dati: FormData) {
 
   const consumati = await consumatiDaComponenti(pasto.previsti)
 
-  await db()
+  // La condizione sullo stato sta nella query e non prima: due tocchi vicini
+  // arrivano insieme, e solo uno dei due deve togliere la roba dal frigo.
+  const [segnato] = await db()
     .update(giornataPasti)
     .set({ stato: 'mangiato', consumati, registratoIl: new Date() })
-    .where(eq(giornataPasti.id, id))
+    .where(and(eq(giornataPasti.id, id), eq(giornataPasti.stato, 'previsto')))
+    .returning({ id: giornataPasti.id })
+
+  if (!segnato) return
+
+  const prelievi = await preleva(utenteId, pasto.previsti, oggi())
+
+  if (prelievi.length > 0) {
+    await db().update(giornataPasti).set({ prelievi }).where(eq(giornataPasti.id, id))
+  }
 
   await applicaRicalibrazione(utenteId)
   revalidatePath('/')
+  revalidatePath('/dispensa')
 }
 
 export async function saltaPasto(dati: FormData) {
@@ -308,15 +321,24 @@ export async function annullaRegistrazione(dati: FormData) {
   const utenteId = await utenteObbligatorio()
   const id = Number(dati.get('pasto'))
 
-  if (!Number.isInteger(id) || !(await pastoDi(utenteId, id))) return
+  if (!Number.isInteger(id)) return
 
-  await db()
+  const pasto = await pastoDi(utenteId, id)
+
+  if (!pasto) return
+
+  const [annullato] = await db()
     .update(giornataPasti)
-    .set({ stato: 'previsto', consumati: [], registratoIl: null })
-    .where(eq(giornataPasti.id, id))
+    .set({ stato: 'previsto', consumati: [], registratoIl: null, prelievi: [] })
+    .where(and(eq(giornataPasti.id, id), ne(giornataPasti.stato, 'previsto')))
+    .returning({ id: giornataPasti.id })
 
+  if (!annullato) return
+
+  await rimetti(utenteId, pasto.prelievi)
   await applicaRicalibrazione(utenteId)
   revalidatePath('/')
+  revalidatePath('/dispensa')
 }
 
 async function consumatiDaComponenti(componenti: typeof giornataPasti.$inferSelect.previsti) {

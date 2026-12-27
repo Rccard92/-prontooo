@@ -238,7 +238,7 @@ export default async function Storico() {
           </>
         )}
       </main>
-      <Navigazione attiva="storico" />
+      <Navigazione attiva="profilo" />
     </div>
   )
 }

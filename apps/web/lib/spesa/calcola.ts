@@ -4,12 +4,13 @@ import {
   type Alimento,
   alimenti,
   db,
-  dispensa,
   giornataPasti,
   giornate,
   spesaSpuntati,
 } from '@prontooo/db'
 import { NOME_REPARTO, type Reparto } from '@prontooo/db/alimenti'
+
+import { quantitaInCasa } from '../dispensa/archivio'
 
 /**
  * La lista della spesa e' **derivata**, non salvata.
@@ -54,6 +55,11 @@ export function lunediDi(data = new Date()): string {
   romana.setDate(romana.getDate() - giorno)
 
   return `${romana.getFullYear()}-${String(romana.getMonth() + 1).padStart(2, '0')}-${String(romana.getDate()).padStart(2, '0')}`
+}
+
+/** Oggi a Roma. `en-CA` scrive le date come le vuole il database. */
+function oggiARoma(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date())
 }
 
 function piuGiorni(data: string, quanti: number): string {
@@ -107,10 +113,7 @@ export async function listaSpesa(
 
   const [voci, inCasa, spuntati] = await Promise.all([
     connessione.select().from(alimenti).where(inArray(alimenti.id, ids)),
-    connessione
-      .select()
-      .from(dispensa)
-      .where(and(eq(dispensa.utenteId, utenteId), inArray(dispensa.alimentoId, ids))),
+    quantitaInCasa(utenteId, oggiARoma()),
     connessione
       .select()
       .from(spesaSpuntati)
@@ -120,7 +123,6 @@ export async function listaSpesa(
   ])
 
   const perId = new Map<number, Alimento>(voci.map((a) => [a.id, a]))
-  const dispensaPer = new Map(inCasa.map((d) => [d.alimentoId, Number(d.quantita)]))
   const spuntatoPer = new Map(
     spuntati.filter((s) => s.alimentoId !== null).map((s) => [s.alimentoId!, s.spuntato]),
   )
@@ -139,7 +141,7 @@ export async function listaSpesa(
     if (!alimento) continue
 
     const reparto = (alimento.reparto as Reparto) ?? 'dispensa'
-    const inDispensa = dispensaPer.get(alimentoId) ?? 0
+    const inDispensa = inCasa.get(alimentoId) ?? 0
     const netto = Math.max(0, quantita - inDispensa)
 
     if (netto === 0) continue

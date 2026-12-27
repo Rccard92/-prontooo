@@ -2,11 +2,20 @@ import Link from 'next/link'
 
 import { utenteConProfilo } from '@/lib/accesso/sessione'
 import { lunediDi } from '@/lib/spesa/calcola'
+import { type VoceLibera, vociLibere } from '@/lib/spesa/libere'
 import { type ConsiglioSpesa, spesaConOfferte } from '@/lib/spesa/offerte'
 
 import { Navigazione } from '../componenti/navigazione'
 
-import { aggiungiInDispensa, preparaSettimana, spunta } from './azioni'
+import {
+  aggiungiInDispensa,
+  mettiViaLaSpesa,
+  preparaSettimana,
+  scriviVoce,
+  spunta,
+  spuntaVoceLibera,
+  togliVoceLibera,
+} from './azioni'
 
 export const dynamic = 'force-dynamic'
 
@@ -33,16 +42,25 @@ export default async function Spesa() {
   }
 
   let consiglio = vuota
+  let libere: VoceLibera[] = []
+
+  const utenteId = await utenteConProfilo()
 
   try {
-    consiglio = await spesaConOfferte(await utenteConProfilo(), settimana)
+    ;[consiglio, libere] = await Promise.all([
+      spesaConOfferte(utenteId, settimana),
+      vociLibere(utenteId, settimana),
+    ])
   } catch (errore) {
     console.error('calcolo della lista fallito:', errore)
   }
 
   const { gruppi, tappe } = consiglio
-  const totale = gruppi.reduce((t, g) => t + g.voci.length, 0)
-  const presi = gruppi.reduce((t, g) => t + g.voci.filter((v) => v.spuntato).length, 0)
+  const delPiano = gruppi.reduce((t, g) => t + g.voci.length, 0)
+  const totale = delPiano + libere.length
+  const presi =
+    gruppi.reduce((t, g) => t + g.voci.filter((v) => v.spuntato).length, 0) +
+    libere.filter((v) => v.spuntato).length
 
   return (
     <div className="min-h-dvh bg-fondo">
@@ -53,10 +71,73 @@ export default async function Spesa() {
           {totale > 0 ? ` · ${presi} su ${totale} presi` : ''}
         </p>
 
-        {totale === 0 ? (
+        <section className="scheda mt-6 p-5">
+          <form action={scriviVoce} key={libere.length} className="flex gap-2">
+            <input
+              name="nome"
+              autoComplete="off"
+              maxLength={80}
+              placeholder="Caffè, carta forno…"
+              aria-label="Aggiungi alla lista"
+              className="rounded-controllo min-w-0 flex-1 border border-bordo bg-bianco px-3 py-2 text-base text-inchiostro outline-none focus:border-basilico"
+            />
+            <button type="submit" className="bottone-chiaro shrink-0">
+              Aggiungi
+            </button>
+          </form>
+
+          {libere.length > 0 ? (
+            <ul className="mt-3 flex flex-col gap-1.5">
+              {libere.map((v) => (
+                <li
+                  key={v.id}
+                  className={`rounded-controllo flex items-center gap-2 px-3 py-2 ${
+                    v.spuntato ? 'bg-basilico-tenue' : 'bg-fondo'
+                  }`}
+                >
+                  <form action={spuntaVoceLibera} className="min-w-0 flex-1">
+                    <input type="hidden" name="id" value={v.id} />
+                    <input type="hidden" name="spuntato" value={v.spuntato ? 'si' : 'no'} />
+                    <button type="submit" className="flex w-full items-center gap-3 text-left">
+                      <span
+                        className={`size-5 shrink-0 rounded-full border-2 ${
+                          v.spuntato ? 'border-basilico bg-basilico' : 'border-bordo bg-bianco'
+                        }`}
+                      />
+                      <span
+                        className={`min-w-0 flex-1 text-base ${
+                          v.spuntato ? 'text-fumo line-through' : 'text-inchiostro'
+                        }`}
+                      >
+                        {v.nome}
+                      </span>
+                    </button>
+                  </form>
+                  <form action={togliVoceLibera}>
+                    <input type="hidden" name="id" value={v.id} />
+                    <button type="submit" className="text-sm font-semibold text-fumo">
+                      Togli
+                    </button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+
+        {presi > 0 ? (
+          <form action={mettiViaLaSpesa} className="mt-4">
+            <input type="hidden" name="settimana" value={settimana} />
+            <button type="submit" className="bottone w-full hover:bg-basilico-scuro">
+              {presi === 1 ? 'Metti in dispensa la cosa presa' : `Metti in dispensa le ${presi} cose prese`}
+            </button>
+          </form>
+        ) : null}
+
+        {delPiano === 0 ? (
           <form action={preparaSettimana} className="scheda mt-6 px-6 py-12 text-center">
             <input type="hidden" name="settimana" value={settimana} />
-            <h2 className="font-marchio text-2xl text-inchiostro">Niente da comprare</h2>
+            <h2 className="font-marchio text-2xl text-inchiostro">Dal piano non serve niente</h2>
             <p className="mx-auto mt-2 max-w-md text-base text-fumo">
               La lista nasce dai pasti della settimana. Preparo i sette giorni e la lista esce da
               sola: cambi un pasto e cambia anche lei.
@@ -161,17 +242,18 @@ export default async function Spesa() {
                         <form action={aggiungiInDispensa} className="flex items-center gap-1">
                           <input type="hidden" name="alimento" value={voce.alimentoId} />
                           <input
+                            key={voce.daComprare}
                             type="number"
                             name="quantita"
                             id={`disp-${voce.alimentoId}`}
-                            min={0}
-                            step={10}
-                            defaultValue={voce.inDispensa}
+                            min={1}
+                            step="any"
+                            defaultValue={voce.daComprare}
                             className="cifre w-16 rounded-controllo border border-bordo bg-bianco px-2 py-1 text-right text-xs text-inchiostro outline-none focus:border-basilico"
-                            aria-label="Quanto ne hai in dispensa"
+                            aria-label="Quanta ne hai già in casa"
                           />
                           <button type="submit" className="pillola bg-bianco text-fumo">
-                            In casa
+                            Ce l&rsquo;ho
                           </button>
                         </form>
                       </div>

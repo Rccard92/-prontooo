@@ -13,7 +13,7 @@ import Link from 'next/link'
  * sbaglia. Gli ingredienti e l'uscita stanno nel profilo - la lista la scrivi
  * una volta, l'uscita la usi quasi mai, e tutte e due sono roba tua.
  */
-type Voce = 'oggi' | 'spesa' | 'ricette' | 'offerte' | 'storico' | 'profilo'
+type Voce = 'oggi' | 'dispensa' | 'spesa' | 'ricette' | 'offerte' | 'profilo'
 
 const VOCI: { href: string; nome: string; chiave: Voce; disegno: string[] }[] = [
   // I disegni sono tracciati a mano qui dentro invece di arrivare da una
@@ -24,6 +24,14 @@ const VOCI: { href: string; nome: string; chiave: Voce; disegno: string[] }[] = 
     nome: 'Oggi',
     chiave: 'oggi',
     disegno: ['M4 11h16a8 8 0 0 1-16 0Z', 'M2 20h20', 'M12 3v4'],
+  },
+  // La dispensa ha preso il posto dello storico: si apre ogni volta che apri
+  // il frigo, lo storico una volta ogni tanto - e quello sta nel profilo.
+  {
+    href: '/dispensa',
+    nome: 'Dispensa',
+    chiave: 'dispensa',
+    disegno: ['M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z', 'M5 10h14', 'M9 6v1.5', 'M9 13v3'],
   },
   {
     href: '/spesa',
@@ -41,12 +49,6 @@ const VOCI: { href: string; nome: string; chiave: Voce; disegno: string[] }[] = 
       'M4 19.5A2.5 2.5 0 0 1 6.5 17H20',
       'M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z',
     ],
-  },
-  {
-    href: '/storico',
-    nome: 'Storico',
-    chiave: 'storico',
-    disegno: ['M6 20v-5', 'M12 20V7', 'M18 20v-9', 'M3 20h18'],
   },
   {
     href: '/profilo',

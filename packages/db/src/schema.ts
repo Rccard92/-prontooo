@@ -477,6 +477,10 @@ export const giornataPasti = pgTable(
     // testo dentro apps/web/lib/ricettario/libro.ts. Qui si salva solo quale
     // hai scelto, perche' "cambia ricetta" non deve ricomporre il pasto.
     ricettaLibro: text('ricetta_libro'),
+    // Cosa ha tolto dalla dispensa questo pasto quando l'hai mangiato. Serve
+    // ad "Annulla": senza, disfare un tocco sbagliato non rimetterebbe a posto
+    // il frigo.
+    prelievi: jsonb('prelievi').$type<{ id: number; quantita: number }[]>().notNull().default([]),
     registratoIl: timestamp('registrato_il', { withTimezone: true }),
   },
   (t) => [uniqueIndex('giornata_pasti_posto_idx').on(t.giornataId, t.fascia)],
@@ -484,23 +488,77 @@ export const giornataPasti = pgTable(
 
 export type GiornataPasto = typeof giornataPasti.$inferSelect
 
-/** Cosa c'e' gia' in casa: viene sottratto dalla lista della spesa. */
+/**
+ * Una cosa che hai in casa: **una confezione**, non un totale per alimento.
+ *
+ * Prima qui c'era un numero solo per alimento, e bastava a sottrarre dalla
+ * lista della spesa. Ma due mozzarelle comprate in giorni diversi scadono in
+ * giorni diversi, e un totale non puo' avere una scadenza. Il totale si
+ * ricava sommando; il contrario non si puo' fare.
+ *
+ * Una riga chiusa non si cancella: `stato` dice se l'hai finita o buttata, ed
+ * e' da li' che esce quanto cibo sprechi.
+ */
 export const dispensa = pgTable(
   'dispensa',
   {
     id: serial('id').primaryKey(),
     utenteId: integer('utente_id').references(() => utenti.id, { onDelete: 'cascade' }),
-    alimentoId: integer('alimento_id')
-      .notNull()
-      .references(() => alimenti.id, { onDelete: 'cascade' }),
+    // Nullo quando quello che hai in casa non e' un alimento del vocabolario:
+    // il dado, la birra. Scade lo stesso, solo che il piano non lo sa usare.
+    alimentoId: integer('alimento_id').references(() => alimenti.id, { onDelete: 'cascade' }),
+    // Come lo chiami tu, o come lo chiama la confezione. Vuoto nelle righe
+    // nate prima dei nomi: li' vale il nome dell'alimento.
+    nome: text('nome').notNull().default(''),
+    marca: text('marca'),
+    codice: text('codice'),
+    immagineUrl: text('immagine_url'),
+    // frigo, freezer, dispensa
+    luogo: text('luogo').notNull().default('dispensa'),
     quantita: numeric('quantita', { precision: 8, scale: 2 }).notNull(),
+    // g, ml, pz
     unita: text('unita').notNull().default('g'),
+    scadenza: date('scadenza'),
+    // 'entro' e' la data di scadenza vera, dopo non si mangia. 'preferibile'
+    // e' il "preferibilmente entro": dopo si guarda, si annusa, e di solito
+    // si mangia. Confonderle fa buttare roba buona.
+    tipoScadenza: text('tipo_scadenza').notNull().default('entro'),
+    prezzo: numeric('prezzo', { precision: 8, scale: 2 }),
+    // in_casa, finito, buttato
+    stato: text('stato').notNull().default('in_casa'),
+    chiusoIl: timestamp('chiuso_il', { withTimezone: true }),
+    aggiuntoIl: timestamp('aggiunto_il', { withTimezone: true }).notNull().defaultNow(),
     aggiornatoIl: timestamp('aggiornato_il', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex('dispensa_alimento_idx').on(t.utenteId, t.alimentoId)],
+  (t) => [
+    index('dispensa_utente_idx').on(t.utenteId, t.stato, t.scadenza),
+    index('dispensa_utente_alimento_idx').on(t.utenteId, t.alimentoId),
+  ],
 )
 
 export type VoceDispensa = typeof dispensa.$inferSelect
+
+/**
+ * Quello che sappiamo di un codice a barre. Condiviso fra tutti, come il
+ * vocabolario: un barattolo di ceci e' lo stesso in ogni casa.
+ *
+ * La prima volta il codice si chiede a Open Food Facts e la risposta si salva.
+ * Se li' non c'e', il nome lo scrivi tu e dalla volta dopo lo sa anche l'app.
+ */
+export const prodotti = pgTable('prodotti', {
+  codice: text('codice').primaryKey(),
+  nome: text('nome').notNull(),
+  marca: text('marca'),
+  quantita: numeric('quantita', { precision: 8, scale: 2 }),
+  unita: text('unita'),
+  immagineUrl: text('immagine_url'),
+  alimentoId: integer('alimento_id').references(() => alimenti.id, { onDelete: 'set null' }),
+  // 'openfoodfacts' oppure 'mano'
+  origine: text('origine').notNull(),
+  aggiornatoIl: timestamp('aggiornato_il', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export type Prodotto = typeof prodotti.$inferSelect
 
 /**
  * La lista della spesa e' derivata dal piano e non si salva. Si salva solo
