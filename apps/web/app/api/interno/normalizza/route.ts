@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server'
 import {
   daNormalizzare,
   normalizzaProssime,
+  qualitaCatalogo,
   riclassifica,
   ricostruisciPosti,
   rimettiInCoda,
@@ -68,6 +69,12 @@ export async function POST(richiesta: Request) {
   // freno ferma la spesa, non deve fermare anche il modo di sapere a che punto
   // siamo - e' una query, non costa niente.
   if (soloStato) {
+    // Nei log del web, una riga per ruolo: e' da li' che si legge senza dover
+    // aprire il database.
+    for (const { ruolo, ...conti } of await qualitaCatalogo()) {
+      console.log(`qualita' catalogo | ${ruolo}: ${JSON.stringify(conti)}`)
+    }
+
     return NextResponse.json({ ok: true, catalogo: await statoCatalogo() })
   }
 

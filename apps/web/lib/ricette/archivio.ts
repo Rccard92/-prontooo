@@ -248,6 +248,57 @@ export async function statoCatalogo(): Promise<{
   return riga ?? { raccolte: 0, daPiano: 0, lette: 0, nelPiano: 0 }
 }
 
+export type QualitaCatalogo = {
+  ruolo: string
+  utilizzabili: number
+  foto: number
+  procedimento: number
+  tempo: number
+  porzioni: number
+  calorie: number
+  /** Calorie per porzione fuori da 150-1200: quasi sempre un peso letto male. */
+  calorieStrane: number
+  /** Con tutto: foto, procedimento, tempo, porzioni e calorie credibili. */
+  complete: number
+}
+
+/**
+ * Di quello che il piano sa usare, quanto e' completo davvero.
+ *
+ * `statoCatalogo` dice quante ricette entrano nel piano, non se sono buone da
+ * mettere davanti a qualcuno: una ricetta senza foto o senza porzioni ci entra
+ * lo stesso. Qui si conta campo per campo, ruolo per ruolo. Sola lettura.
+ */
+export async function qualitaCatalogo(): Promise<QualitaCatalogo[]> {
+  const conta = (condizione: ReturnType<typeof sql>) =>
+    sql<number>`(count(*) filter (where ${condizione}))::int`
+
+  const foto = sql`coalesce(${ricette.immagineUrl}, '') <> ''`
+  const procedimento = sql`jsonb_array_length(${ricette.passaggi}) > 0`
+  const tempo = sql`${ricette.minutiTotali} > 0`
+  const porzioni = sql`${ricette.porzioni} > 0`
+  const calorie = sql`${ricette.kcal} > 0`
+  // `nullif` perche' Postgres non promette in che ordine valuta gli `and`.
+  const credibili = sql`coalesce(${ricette.kcal} / nullif(${ricette.porzioni}, 0) between 150 and 1200, false)`
+
+  return db()
+    .select({
+      ruolo: sql<string>`coalesce(${ricette.ruolo}, 'senza ruolo')`,
+      utilizzabili: sql<number>`count(*)::int`,
+      foto: conta(foto),
+      procedimento: conta(procedimento),
+      tempo: conta(tempo),
+      porzioni: conta(porzioni),
+      calorie: conta(calorie),
+      calorieStrane: conta(sql`${calorie} and ${porzioni} and not ${credibili}`),
+      complete: conta(sql`${foto} and ${procedimento} and ${tempo} and ${credibili}`),
+    })
+    .from(ricette)
+    .where(sql`jsonb_array_length(${ricette.posti}) > 0`)
+    .groupBy(ricette.ruolo)
+    .orderBy(sql`count(*) desc`)
+}
+
 /**
  * I nutrienti di una ricetta, sommati dai suoi ingredienti riconosciuti.
  *
