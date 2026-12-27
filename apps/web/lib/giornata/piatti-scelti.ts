@@ -451,6 +451,32 @@ export function servi(
     }
   }
 
+  // Chi ha bisogno di tanto non lo si accontenta col triplo della pasta: le
+  // dosi restano quelle di un piatto, e quello che manca lo fa il pane.
+  if (!pane) {
+    const manca = bersaglio - kcalComponenti(componenti, per)
+    const glutineNelPiatto = piatto.ingredienti.some((i) => i.alimento.etichette.includes('glutine'))
+    const fetta = ACCANTO.slice(0, 2)
+      .map((n) => vocabolario.get(n))
+      .find(
+        (a): a is Alimento =>
+          ammesso(a) &&
+          !(glutineNelPiatto && c.riduci.includes('glutine') && a.etichette.includes('glutine')),
+      )
+    const alGrammo = Number(fetta?.kcal ?? 0) / 100
+
+    if (fetta && alGrammo > 0 && manca > bersaglio * 0.12 && manca > 100) {
+      componenti.push({
+        ruolo: 'base',
+        alimentoId: fetta.id,
+        nome: fetta.nome,
+        quantita: Math.min(100, Math.round(manca / alGrammo / 10) * 10),
+        unita: fetta.unita,
+        da: 'pane',
+      })
+    }
+  }
+
   return componenti
 }
 

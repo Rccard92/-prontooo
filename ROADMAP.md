@@ -332,13 +332,13 @@ le app.
 | Ricette con quello che hai | In parte | Dalla foto del frigo | **Fase 8**, da quello che scade |
 | "Preferibilmente entro" distinto dalla scadenza | Non risulta | No | **Fase 8** |
 | La dispensa si svuota quando mangi | Non risulta | Non risulta | **Fase 8** |
-| Piano della settimana sui tuoi gusti | A pagamento | Sì | Fase 9 |
+| Piano della settimana sui tuoi gusti | A pagamento | Sì | **Fase 9** |
 | Calorie e macro del giorno | No | Sì | C'è |
-| Casa condivisa con codice invito | Sì | Sì | Fase 10 |
-| Budget e costo della spesa | Prezzi, a pagamento | Sì | Fase 11 |
-| Importare ricette da siti e social, raccolte | No | Sì | Fase 12 (dai siti c'è) |
-| Cucinare una volta per più giorni | No | Sì | Fase 12 |
-| Foto di scontrino e frigo | Sì | Il frigo | Fase 13 |
+| Casa condivisa con codice invito | Sì | Sì | **Fase 10** |
+| Budget e costo della spesa | Prezzi, a pagamento | Sì | **Fase 11** |
+| Importare ricette da siti e social, raccolte | No | Sì | **Fase 12**: dai siti e scritte a mano. Dai social e le raccolte no |
+| Cucinare una volta per più giorni | No | Sì | **Fase 12** |
+| Foto di scontrino e frigo | Sì | Il frigo | **Fase 13**, più la data sulla confezione |
 | Offerte dei volantini, dove conviene andare | No | No | C'è |
 | Condizioni di salute, lista del nutrizionista | No | No | C'è |
 
@@ -347,8 +347,8 @@ codice a barre, si chiude con "finito" o "buttato". Le voci a mano nella spesa, 
 che passa in dispensa con un tocco. *Fatto quando:* torni dal supermercato, metti via tutto dal
 telefono, e il giorno dopo l'app ti fa cucinare quello che scade.
 
-**Fase 9 — La settimana dal mazzo.** Il pianificatore nuovo pesca **solo** dalle carte tenute,
-nelle fasce e nelle stagioni scritte lì, e a parità di piatto sceglie quello che usa la roba che
+**Fase 9 — La settimana dal mazzo.** Il pianificatore nuovo pesca dalle carte tenute - dove non
+bastano ci mette una proposta, e la dichiara - nelle fasce e nelle stagioni scritte lì, e a parità di piatto sceglie quello che usa la roba che
 scade. Proteine distribuite sulla settimana, nessun piatto ripetuto per due o tre settimane.
 
 **Fase 10 — La casa.** Chi abita insieme divide dispensa e spesa; porzioni, peso e salute restano
@@ -397,16 +397,16 @@ Fase 4  Ricette al servizio   →  fatta col ricettario, senza chiave
 Fase 5  Volantini e offerte   →  fatta a mano; la raccolta automatica no
 Fase 6  Uso reale             →  fatta
 Fase 7  Resoconto e ingegno   →  fatta
-Fase 8  La dispensa            →  scritta, da mettere in produzione e provare
-Fase 9  La settimana dal mazzo →  la prossima
-Fase 10 La casa condivisa
-Fase 11 Quanto costa
-Fase 12 Ricette tue e batch
-Fase 13 Le foto
+Fase 8  La dispensa            →  fatta
+Fase 9  La settimana dal mazzo →  fatta
+Fase 10 La casa condivisa      →  fatta
+Fase 11 Quanto costa           →  fatta
+Fase 12 Ricette tue e batch    →  fatta, senza raccolte e senza import dai social
+Fase 13 Le foto                →  fatta, da provare con foto vere
 
-Resta fuori, e sta scritto dove: la normalizzazione delle ricette del catalogo (serve
-ANTHROPIC_API_KEY) e la raccolta automatica dei volantini (gli indirizzi cambiano ogni
-settimana, e un raccoglitore che non si può provare è peggio di nessun raccoglitore).
+Le fasi 9-13 sono state scritte insieme, su richiesta esplicita, e provate col modello finto e
+il telefono simulato. Restano da provare sul telefono vero: la fotocamera, la lettura delle foto
+dal vivo, il menu Condividi, le notifiche.
 ```
 
 Una fase finisce **in produzione e funzionante** prima che cominci la successiva.

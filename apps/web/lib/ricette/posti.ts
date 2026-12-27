@@ -72,9 +72,13 @@ export const POSTI_MASSIMI = 4
  */
 export const POSTI_MINIMI = 2
 
-/** Un contorno e' una verdura e un filo d'olio: un posto vero gli basta. */
-export function postiMinimi(ruolo: string | null): number {
-  return ruolo === 'contorno' ? 1 : POSTI_MINIMI
+/**
+ * Un contorno e' una verdura e un filo d'olio: un posto vero gli basta. E a
+ * una ricetta scritta in casa pure: se i ceci della nonna sono solo ceci, lo
+ * sa chi l'ha scritta.
+ */
+export function postiMinimi(ruolo: string | null, diCasa = false): number {
+  return diCasa || ruolo === 'contorno' ? 1 : POSTI_MINIMI
 }
 
 export type Conversione = {

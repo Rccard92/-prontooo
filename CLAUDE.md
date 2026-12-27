@@ -176,13 +176,15 @@ Fatto: login multiutente, benvenuto a passi, scelta degli ingredienti per macro-
 
 La chiave Anthropic c'e': a dicembre 2026 il catalogo era tutto normalizzato, 2526 ricette raccolte e 1674 utilizzabili nel piano.
 
-**Dicembre 2026, si riparte dalle ricette.** Da settembre l'app non l'aveva usata nessuno, e il motivo era il cuore: piatti che non tornavano, il tiramisu' a colazione. Il primo pezzo rifatto e' il **mazzo** (sotto). Il secondo e' la **dispensa**. Il prossimo e' il pianificatore che pesca **solo** dal mazzo, dando la precedenza a quello che scade. L'ordine intero sta nella roadmap, sezione 10 bis.
+**Dicembre 2026, si riparte dalle ricette.** Da settembre l'app non l'aveva usata nessuno, e il motivo era il cuore: piatti che non tornavano, il tiramisu' a colazione. Rifatti: il **mazzo**, la **dispensa**, la **settimana dal mazzo**, la **casa condivisa**, il **costo**, le **ricette di casa** e le **foto** (tutte sotto). Quello che manca sta nella roadmap, sezione 13.
+
+`/ricomincia` cancella i dati di chi e' in sessione e lo riporta al primo avvio. Non tocca gli altri, il catalogo ne' le letture delle foto, che sono il freno alla spesa. Una tabella personale nuova va aggiunta a `lib/accesso/ricomincia.ts`.
 
 ## Il mazzo: le ricette le sceglie chi le mangia
 
 `apps/web/lib/mazzo/` e `app/mazzo/`. Si sfoglia come Tinder: a destra la tieni, a sinistra la scarti, e prima di tenerla correggi con un tocco **quando** la mangi (colazione, meta' mattina, pranzo, pomeriggio, cena), **cos'e'** (primo, secondo, piatto unico, contorno, dolce) e se **si porta in ufficio**. Le decisioni stanno in `scelte_piatti`, per utente.
 
-Nasce dal tiramisu' a colazione, che non era un caso sfortunato: `fasce.ts` diceva `dolce: ['colazione', 'merenda']`, e "dolce" lo decideva una lista di parole sul titolo. Due errori: la conoscenza era **indovinata**, e quello che non era vietato era **permesso**. Il mazzo li rovescia tutti e due. Nel piano deve entrare solo quello che ha una riga con `voluta` vero, e solo nelle fasce scritte li'.
+Nasce dal tiramisu' a colazione, che non era un caso sfortunato: `fasce.ts` diceva `dolce: ['colazione', 'merenda']`, e "dolce" lo decideva una lista di parole sul titolo. Due errori: la conoscenza era **indovinata**, e quello che non era vietato era **permesso**. Il mazzo li rovescia tutti e due. Nel piano entra quello che ha una riga con `voluta` vero, e solo nelle fasce scritte li'; dove non basta, una proposta dichiarata.
 
 Due mazzi, perche' sono due problemi:
 
@@ -195,7 +197,39 @@ Ogni carta arriva con una **proposta** (`propostaPerRicetta`), perche' confermar
 
 Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in mano, cosi' non si aspetta mai. "Riporta l'ultima" aspetta che il salvataggio sia arrivato prima di cancellarlo, altrimenti arriverebbe dopo e la carta resterebbe decisa.
 
+## La settimana dal mazzo
+
+`lib/giornata/piatti-scelti.ts` ha le regole, senza database, e si prova da solo. `dalMazzo.ts` legge e scrive. Chi ha caricato il PDF del nutrizionista resta sul compositore descritto sotto: quella dieta e' prescritta e il mazzo non la scavalca.
+
+- **Regole dure**: esclusioni, fascia, stagione, minuti (nel weekend il tuo piatto lungo passa), niente contorno da solo. **Regole morbide**: quello che scade in casa, la proteina che non esce da un po', salute, abitudini, offerte. Una regola morbida pesa e basta, non svuota mai il mazzo
+- **Le proposte si dichiarano.** Finche' il mazzo e' corto (`BASTANO`) il buco lo riempie una ricetta del catalogo, con scritto "Te la propongo io" e il modo di tenerla o scartarla da li'
+- **Quello che si aggiunge a un piatto porta `da`**: il pane, la verdura o un contorno tuo. La ricetta non si riscrive, si accompagna
+- **`preparaGiorni` riempie solo i giorni vuoti**, da oggi in poi. Un pasto `bloccato` (cucinato una volta per due giorni) non lo cambia nessuno
+- Le calorie sono di chi mangia; `profilo.persone` moltiplica **solo** la spesa, la pentola e quello che esce dalla dispensa
+
+## La casa condivisa
+
+`lib/casa/archivio.ts`. `conviventi(utenteId)` da' gli id di chi abita insieme, e mai una lista vuota. Si usa **solo** per dispensa, spesa, prezzi e ricette di casa: corpo, salute, mazzo e giornate restano filtrati per utente. Le righe restano firmate da chi le ha messe; uscendo, la dispensa va a chi resta.
+
+## Quanto costa
+
+`lib/spesa/costo.ts`. Due fonti di prezzo e nessun'altra: offerte certe e quello che hai pagato (`prezzi`, scritta dalla dispensa, dallo scontrino o a mano dalla spesa). **Un prezzo che manca si dice e non vale zero**: finche' ne manca uno il totale si legge "almeno".
+
+## Le ricette di casa e il catalogo
+
+`ricette.creataDa` nullo = catalogo di tutti; pieno = la vede solo la casa di chi l'ha scritta. Ogni pagina che apre una ricetta per id passa da `laVede`, ogni elenco da `visibili`. Le correzioni a mano degli ingredienti valgono solo sulle ricette di casa: sul catalogo cambierebbero gli allergeni che vedono gli altri.
+
+`/importa` riceve anche il menu Condividi (`share_target`, GET): riempie il campo e aspetta il tocco. Quello che porta dentro una persona puo' essere di qualunque ruolo e si legge subito con `normalizzaUna`; il worker continua a raccogliere solo `RUOLI_IN_CATALOGO`. I contorni hanno un traguardo loro nel worker, `CONTORNI_OBIETTIVO`, perche' il catalogo era gia' pieno quando sono rientrati.
+
+Difficolta' e conservazione (`lib/ricette/conserva.ts`) sono stime da titolo e ingredienti, e la pagina lo dice.
+
+## Le foto
+
+`lib/foto/`. Scontrino, frigo aperto, data sulla confezione. Il modello **trascrive e basta**: i nomi si agganciano al vocabolario con la stessa `SOGLIA_CERTA` dei volantini, e in dispensa entra solo quello che confermi. La foto si rimpicciolisce sul telefono, passa da Anthropic e qui non si salva. `MODELLO_FOTO` cambia modello, `FOTO_AL_GIORNO` e' il tetto a testa: ogni foto costa qualche centesimo.
+
 ## Come si compone un pasto
+
+Vale per chi ha la lista del nutrizionista; per gli altri i pasti vengono dal mazzo. Dosi, stagioni, fabbisogno ed esclusioni sono in comune.
 
 Questa e' la parte che regge l'app, ed e' stata rifatta dopo che il primo piano generava tiramisu' a colazione. Il problema non era un filtro tarato male: era prendere una ricetta intera raccattata da un sito e infilarla in una casella. Una ricetta cosi' non ha pesi, la sua fascia e' indovinata da una parola, e non si sa cosa contiene - quindi nessuna regola nutrizionale e' applicabile.
 
@@ -294,9 +328,9 @@ Una ricetta del catalogo non ancora normalizzata, o normalizzata ma con una riga
 
 ### Il benvenuto a passi
 
-`apps/web/app/benvenuto/[passo]` e i passi in `apps/web/lib/benvenuto/passi.ts`. Chi si iscrive non trova una colonna di schede da compilare - quella la chiudi - ma una domanda per volta: **corpo**, **movimento**, **come stai**, **cosa non mangi**, e in fondo la spunta degli ingredienti, che e' l'ultimo passo anche se vive su `/ingredienti/gusti`. Per questo la barra conta `PASSI_TOTALI`, cioe' uno in piu' dei passi del benvenuto.
+`apps/web/app/benvenuto/[passo]` e i passi in `apps/web/lib/benvenuto/passi.ts`. Chi si iscrive non trova una colonna di schede da compilare - quella la chiudi - ma una domanda per volta: **corpo**, **movimento**, **come stai**, **cosa non mangi**, **i tuoi pasti** (quali, per quanti, in quanto tempo) e in fondo **le ricette**: si sfoglia il mazzo e si preparano i primi giorni. La spunta degli ingredienti su `/ingredienti/gusti` resta raggiungibile dal profilo.
 
-Ogni passo **scrive subito** invece di tenere tutto in memoria fino alla fine. Serve a due cose: se chiudi il telefono a meta' non ricominci da capo, e soprattutto il passo dopo puo' leggere quello che hai appena scelto. E' cosi' che chi al quarto passo toglie il pesce, al quinto non se lo trova fra le caselle da spuntare - l'esclusione e' gia' nel database quando la schermata degli ingredienti fa la sua query. Una domanda che dipende da una risposta ancora in un campo nascosto non sarebbe personalizzata, sarebbe indovinata.
+Ogni passo **scrive subito** invece di tenere tutto in memoria fino alla fine. Serve a due cose: se chiudi il telefono a meta' non ricominci da capo, e soprattutto il passo dopo puo' leggere quello che hai appena scelto. E' cosi' che chi al quarto passo toglie il pesce, al sesto non se lo trova fra le carte da sfogliare - l'esclusione e' gia' nel database quando il mazzo fa la sua query. Una domanda che dipende da una risposta ancora in un campo nascosto non sarebbe personalizzata, sarebbe indovinata.
 
 L'ordine dei passi segue la stessa logica: **la salute viene prima di cosa togliere**, perche' una condizione puo' proporre un'esclusione - il glutine con Hashimoto - e `esclusioniSuggeriteDa` la mostra accanto alla sua casella, in giallo, col motivo e il nome della condizione che la propone. Proposta, mai spuntata: la condizione inclina le porzioni da sola, il divieto lo accendi tu. Una proposta che arrivasse dopo la domanda non servirebbe a niente.
 
@@ -315,7 +349,7 @@ Perche' esistono: fra l'allergia e il niente c'e' il caso piu' comune di tutti -
 
 `profilo.alimentiScelti` sono gli ingredienti spuntati su `/ingredienti/gusti`: la stessa spunta che costruisce la lista, e che serve poi a pesare le alternative e a proporre le sostituzioni.
 
-Due regole che restano finche' manca la chiave:
+Due regole che restano:
 
 - Finche' `ricette.normalizzataIl` e' nulla, l'app **non** sa gli allergeni di quella ricetta e deve dirlo. Mai "senza allergeni" su una ricetta non normalizzata
 - Le esclusioni valgono sugli **alimenti**, non sulle ricette suggerite. La UI lo dichiara: chi ha un'allergia vera non deve fidarsi di un suggerimento di ricetta

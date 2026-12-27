@@ -107,9 +107,13 @@ export function propostaPerRicetta(
  * Arriva da un form, quindi si pulisce: una fascia che il mazzo non offre o
  * una portata inventata non si salvano.
  */
-export function pulisci(tipo: TipoMazzo, grezze: Etichettatura): Etichettatura {
+export function pulisci(
+  tipo: TipoMazzo,
+  grezze: Etichettatura,
+  ammesse: readonly FasciaMazzo[] = MAZZI[tipo].fasce,
+): Etichettatura {
   const mazzo = MAZZI[tipo]
-  const fasce = FASCE_MAZZO.filter((f) => grezze.fasce.includes(f) && mazzo.fasce.includes(f))
+  const fasce = FASCE_MAZZO.filter((f) => grezze.fasce.includes(f) && ammesse.includes(f))
   const portata =
     grezze.portata !== null && mazzo.portate.includes(grezze.portata) ? grezze.portata : null
 

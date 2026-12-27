@@ -44,6 +44,17 @@ export async function visibili(utenteId: number) {
   return or(isNull(ricette.creataDa), inArray(ricette.creataDa, await conviventi(utenteId)))
 }
 
+/** Questa ricetta la puo' vedere? Un id nell'indirizzo non e' un permesso. */
+export async function laVede(utenteId: number, id: number): Promise<boolean> {
+  const [riga] = await db()
+    .select({ id: ricette.id })
+    .from(ricette)
+    .where(and(eq(ricette.id, id), await visibili(utenteId)))
+    .limit(1)
+
+  return riga !== undefined
+}
+
 export async function scriviRicetta(utenteId: number, r: RicettaScritta): Promise<number> {
   const [salvata] = await db()
     .insert(ricette)

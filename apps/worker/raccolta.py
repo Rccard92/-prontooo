@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import random
+import re
 import time
 import xml.etree.ElementTree as ET
 from urllib.parse import urlparse
@@ -34,6 +35,26 @@ PAUSA = float(os.environ.get("PAUSA_FRA_RICETTE", "0.8"))
 CATALOGO_OBIETTIVO = int(os.environ.get("CATALOGO_OBIETTIVO", "400"))
 # Quante sotto-sitemap aprire per fonte: sono tante, ne bastano poche.
 SOTTO_SITEMAP = int(os.environ.get("SOTTO_SITEMAP", "12"))
+
+# I contorni sono rientrati dopo, a catalogo gia' pieno: hanno un traguardo
+# loro, altrimenti "obiettivo raggiunto" li terrebbe fuori per sempre.
+CONTORNI_OBIETTIVO = int(os.environ.get("CONTORNI_OBIETTIVO", "150"))
+CONTORNI_PER_GIRO = int(os.environ.get("CONTORNI_PER_GIRO", "60"))
+
+# Dall'indirizzo si capisce quasi sempre se e' un contorno. Chi decide davvero
+# resta il web, che legge la categoria: questo serve solo a non aprire duemila
+# pagine di lasagne per trovare le zucchine trifolate.
+SEMBRA_UN_CONTORNO = re.compile(
+    r"contorn|insalata|verdur|grigliat|trifolat|gratinat|in-padella|al-forno|al-vapore"
+    r"|zucchin|melanzan|peperon|carciof|finocch|broccol|cavolfior|cavol|verza|spinac"
+    r"|biet|cicori|fagiolin|asparag|carot|zucca|patat|radicchi|scarol|funghi|pisell",
+    re.IGNORECASE,
+)
+
+# Quello che si e' gia' provato da quando il processo e' vivo. Una pagina che
+# il web ha rifiutato non e' in database, e senza questo tornerebbe a ogni giro.
+_PROVATI: set[str] = set()
+_CONTORNI: list[str] | None = None
 
 
 def sitemap_dichiarate(cliente: httpx.Client, fonte: Fonte) -> list[str]:
@@ -155,6 +176,47 @@ def importa(cliente: httpx.Client, base: str, segreto: str, url: str) -> bool:
     return False
 
 
+def raccogli_contorni(base: str, segreto: str, conosciuti: set[str], mancano: int) -> int:
+    """Un blocco di contorni. Le sitemap si leggono una volta per processo."""
+    global _CONTORNI
+
+    importate = 0
+
+    with httpx.Client(headers={"user-agent": AGENTE}, follow_redirects=True) as cliente:
+        if _CONTORNI is None:
+            trovati = [u for fonte in FONTI for u in raccogli_indirizzi(cliente, fonte)]
+            _CONTORNI = [u for u in dict.fromkeys(trovati) if SEMBRA_UN_CONTORNO.search(urlparse(u).path)]
+            random.shuffle(_CONTORNI)
+
+        da_fare = [u for u in _CONTORNI if u not in conosciuti and u not in _PROVATI]
+
+        for url in da_fare[:CONTORNI_PER_GIRO]:
+            if importate >= mancano:
+                break
+
+            _PROVATI.add(url)
+
+            if importa(cliente, base, segreto, url):
+                importate += 1
+            time.sleep(PAUSA)
+
+    print(
+        f"contorni: {importate} pagine tenute, {max(0, len(da_fare) - CONTORNI_PER_GIRO)} ancora da provare",
+        flush=True,
+    )
+
+    return importate
+
+
+def quanti_contorni(connessione: psycopg.Connection) -> int:
+    with connessione.cursor() as cursore:
+        cursore.execute(
+            "select count(*) from ricette where ruolo = 'contorno' and creata_da is null"
+        )
+        riga = cursore.fetchone()
+        return int(riga[0]) if riga else 0
+
+
 def raccogli(url_db: str) -> int:
     base = os.environ.get("URL_WEB_INTERNO")
     segreto = os.environ.get("SEGRETO_INTERNO")
@@ -165,12 +227,16 @@ def raccogli(url_db: str) -> int:
 
     with psycopg.connect(url_db, connect_timeout=15) as connessione:
         gia_presenti = quante_ricette(connessione)
+        contorni = quanti_contorni(connessione)
+        conosciuti = gia_in_catalogo(connessione)
 
-        if gia_presenti >= CATALOGO_OBIETTIVO:
-            print(f"catalogo a {gia_presenti} ricette: obiettivo raggiunto.", flush=True)
+    if gia_presenti >= CATALOGO_OBIETTIVO:
+        print(f"catalogo a {gia_presenti} ricette: obiettivo raggiunto.", flush=True)
+
+        if contorni >= CONTORNI_OBIETTIVO:
             return 0
 
-        conosciuti = gia_in_catalogo(connessione)
+        return raccogli_contorni(base, segreto, conosciuti, CONTORNI_OBIETTIVO - contorni)
 
     nuovi: list[str] = []
     quota = TETTO_PER_GIRO // len(FONTI) + 1

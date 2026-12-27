@@ -1,7 +1,7 @@
 import Link from 'next/link'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
-import { type Conteggio, type Scelta, conteggio, scelteVolute } from '@/lib/mazzo/archivio'
+import { type Conteggio, PREFISSO_CATALOGO, type Scelta, conteggio, scelteVolute } from '@/lib/mazzo/archivio'
 import {
   type FasciaMazzo,
   MAZZI,
@@ -50,9 +50,21 @@ export default async function LeTueRicette() {
       <main className="mx-auto w-full max-w-md px-4 py-8">
         <h1 className="font-marchio text-3xl text-inchiostro">Le tue ricette</h1>
         <p className="mt-2 text-fumo">
-          Nel piano entra solo quello che hai tenuto, e solo nei pasti che gli hai dato. Sfoglia le
-          carte: a destra la tieni, a sinistra la scarti.
+          Il piano pesca da qui, e solo nei pasti che gli hai dato. Dove non bastano ci metto una
+          proposta, e te lo scrivo. A destra la tieni, a sinistra la scarti.
         </p>
+
+        <div className="mt-4 grid grid-cols-3 gap-2 text-center text-sm font-semibold text-basilico-scuro">
+          {[
+            { href: '/ricette', nome: 'Cerca' },
+            { href: '/importa', nome: 'Da un link' },
+            { href: '/ricette/nuova', nome: 'Scrivila tu' },
+          ].map((v) => (
+            <Link key={v.href} href={v.href} className="rounded-controllo bg-basilico-tenue px-2 py-3">
+              {v.nome}
+            </Link>
+          ))}
+        </div>
 
         <Mazzo tipo="leggeri" conto={leggeri} />
         <Mazzo tipo="piatti" conto={piatti} />
@@ -133,7 +145,16 @@ function Elenco({ titolo, scelte }: { titolo: string; scelte: Scelta[] }) {
         {scelte.map((s) => (
           <li key={s.chiave} className="flex items-center gap-3 px-4 py-3">
             <div className="min-w-0 flex-1">
-              <p className="leading-snug font-semibold text-inchiostro">{s.titolo}</p>
+              {s.chiave.startsWith(PREFISSO_CATALOGO) ? (
+                <Link
+                  href={`/ricette/${s.chiave.slice(PREFISSO_CATALOGO.length)}`}
+                  className="leading-snug font-semibold text-inchiostro"
+                >
+                  {s.titolo}
+                </Link>
+              ) : (
+                <p className="leading-snug font-semibold text-inchiostro">{s.titolo}</p>
+              )}
               <p className="mt-0.5 text-sm text-fumo">
                 {[
                   ...s.fasce.map((f) => NOME_FASCIA[f as FasciaMazzo] ?? f),

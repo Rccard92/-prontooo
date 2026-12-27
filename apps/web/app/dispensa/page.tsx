@@ -200,14 +200,14 @@ export default async function Dispensa({
         </p>
 
         <div className="mt-5 flex gap-2">
-          <Link href="/dispensa/aggiungi" className="bottone flex-1 hover:bg-basilico-scuro">
+          <Link href="/dispensa/aggiungi" className="bottone flex-1 px-3 whitespace-nowrap hover:bg-basilico-scuro">
             Aggiungi
           </Link>
-          <Link href="/dispensa/foto" className="bottone-chiaro flex-1">
+          <Link href="/dispensa/foto" className="bottone-chiaro flex flex-1 items-center justify-center px-3 whitespace-nowrap">
             Fotografa
           </Link>
           {tutte.length > 0 ? (
-            <Link href="/dispensa/cucina" className="bottone-chiaro flex-1">
+            <Link href="/dispensa/cucina" className="bottone-chiaro flex flex-1 items-center justify-center px-3 whitespace-nowrap">
               Cosa cucino
             </Link>
           ) : null}

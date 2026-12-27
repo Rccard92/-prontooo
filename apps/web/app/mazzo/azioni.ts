@@ -1,10 +1,19 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
-import { type Carta, decidi, dimentica, prossimeCarte } from '@/lib/mazzo/archivio'
-import { type Etichettatura, eTipoMazzo } from '@/lib/mazzo/etichette'
+import {
+  type Carta,
+  PREFISSO_CATALOGO,
+  decidi,
+  dimentica,
+  prossimeCarte,
+} from '@/lib/mazzo/archivio'
+import { type Etichettatura, FASCE_MAZZO, PORTATE, eTipoMazzo } from '@/lib/mazzo/etichette'
+import { STAGIONI_ANNO } from '@/lib/mazzo/stagioni'
+import { laVede } from '@/lib/ricette/mie'
 
 /** Quante carte si chiedono per volta: abbastanza da non far mai aspettare. */
 const PER_VOLTA = 12
@@ -64,4 +73,49 @@ export async function togliScelta(dati: FormData): Promise<void> {
 
   await dimentica(utenteId, chiave)
   revalidatePath('/mazzo')
+}
+
+/** Dalla scheda di una ricetta: la tieni nei pasti che dici tu. */
+export async function tieniDallaScheda(dati: FormData): Promise<void> {
+  const utenteId = await utenteObbligatorio()
+  const id = Number(dati.get('ricetta'))
+
+  if (!Number.isInteger(id) || id <= 0 || !(await laVede(utenteId, id))) return
+
+  const fasce = FASCE_MAZZO.filter((f) => dati.get(`fascia-${f}`) === 'si')
+
+  if (fasce.length === 0) redirect(`/ricette/${id}?manca=1`)
+
+  await decidi(
+    utenteId,
+    'piatti',
+    {
+      chiave: `${PREFISSO_CATALOGO}${id}`,
+      voluta: true,
+      etichette: {
+        fasce,
+        portata: PORTATE.find((p) => p === dati.get('portata')) ?? null,
+        lavoro: dati.get('lavoro') === 'si',
+        stagioni: STAGIONI_ANNO.filter((s) => dati.get(`stagione-${s}`) === 'si'),
+      },
+    },
+    true,
+  )
+  revalidatePath('/mazzo')
+  redirect(`/ricette/${id}?tenuta=1`)
+}
+
+export async function scartaDallaScheda(dati: FormData): Promise<void> {
+  const utenteId = await utenteObbligatorio()
+  const id = Number(dati.get('ricetta'))
+
+  if (!Number.isInteger(id) || id <= 0) return
+
+  await decidi(utenteId, 'piatti', {
+    chiave: `${PREFISSO_CATALOGO}${id}`,
+    voluta: false,
+    etichette: { fasce: [], portata: null, lavoro: false, stagioni: [] },
+  })
+  revalidatePath('/mazzo')
+  redirect(`/ricette/${id}`)
 }

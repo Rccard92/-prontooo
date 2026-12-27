@@ -6,6 +6,7 @@ import { SENZA_LATTOSIO } from '@prontooo/db/alimenti'
 import { COMBINAZIONI, PREFISSO_COMBO, combinazioneDa } from './combinazioni'
 import {
   type Etichettatura,
+  FASCE_MAZZO,
   type FasciaMazzo,
   type TipoMazzo,
   propostaPerRicetta,
@@ -102,14 +103,17 @@ async function combinazioniVietate(esclusioni: string[]): Promise<string[]> {
   )
 }
 
-/** Le ricette che il mazzo dei piatti mostra a questa persona. */
-function nelMazzo(esclusioni: string[], casa: number[]) {
+/**
+ * Il filtro delle esclusioni sulle ricette.
+ *
+ * Vale solo su quelle capite per intero: `posti` vuoto vuol dire che una riga
+ * non si sa cos'e', e di quella ricetta non si puo' giurare niente.
+ */
+export function senzaEsclusi(esclusioni: string[]) {
   const rigide = esclusioni.filter((e) => e !== 'lattosio')
 
   return [
     sql`jsonb_array_length(${ricette.posti}) > 0`,
-    inArray(ricette.ruolo, RUOLI_NEL_MAZZO),
-    or(isNull(ricette.creataDa), inArray(ricette.creataDa, casa)),
     ...(rigide.length > 0
       ? [sql`not (${ricette.etichette} ?| ${sql.param(`{${rigide.join(',')}}`)}::text[])`]
       : []),
@@ -125,6 +129,15 @@ function nelMazzo(esclusioni: string[], casa: number[]) {
           )`,
         ]
       : []),
+  ]
+}
+
+/** Le ricette che il mazzo dei piatti mostra a questa persona. */
+function nelMazzo(esclusioni: string[], casa: number[]) {
+  return [
+    inArray(ricette.ruolo, RUOLI_NEL_MAZZO),
+    or(isNull(ricette.creataDa), inArray(ricette.creataDa, casa)),
+    ...senzaEsclusi(esclusioni),
   ]
 }
 
@@ -224,7 +237,7 @@ type RigaCarta = {
 }
 
 /** Le carte di ricette precise. */
-async function carteDi(ids: number[]): Promise<Carta[]> {
+export async function carteDi(ids: number[]): Promise<Carta[]> {
   const buoni = ids.filter((n) => Number.isInteger(n) && n > 0)
 
   if (buoni.length === 0) return []
@@ -257,7 +270,7 @@ async function carte(righe: RigaCarta[]): Promise<Carta[]> {
     const gruppi = sue.map((i) => i.gruppo).filter((g): g is string => g !== null)
     const tempo = durata(r.minutiTotali)
     const kcal = Number(r.kcal ?? 0)
-    const aTesta = kcal > 0 ? Math.round(kcal / porzioniVere(r.porzioni, kcal) / 10) * 10 : 0
+    const aTesta = kcal > 0 ? Math.round(kcal / porzioniVere(r.porzioni, kcal, r.ruolo) / 10) * 10 : 0
 
     return {
       chiave: PREFISSO_CATALOGO + r.id,
@@ -305,10 +318,16 @@ export type Decisione = { chiave: string; voluta: boolean; etichette: Etichettat
  * saprebbe dove andare, e una ricetta "si'" che non esce mai e' un "si'" che
  * mente.
  */
-export async function decidi(utenteId: number, tipo: TipoMazzo, d: Decisione): Promise<boolean> {
+export async function decidi(
+  utenteId: number,
+  tipo: TipoMazzo,
+  d: Decisione,
+  /** Dalla scheda della ricetta ogni pasto e' lecito: il dolce lo metti tu dove vuoi. */
+  ovunque = false,
+): Promise<boolean> {
   if (!(await chiaveValida(tipo, d.chiave))) return false
 
-  const etichette = pulisci(tipo, d.etichette)
+  const etichette = pulisci(tipo, d.etichette, ovunque ? FASCE_MAZZO : undefined)
   const voluta = d.voluta && etichette.fasce.length > 0
   const valori = {
     voluta,
@@ -459,4 +478,15 @@ export async function scelteVolute(utenteId: number, tipo: TipoMazzo): Promise<S
   return scelte
     .filter((s) => titoli.has(s.chiave))
     .map((s) => ({ ...s, titolo: titoli.get(s.chiave)! }))
+}
+
+/** Cosa hai deciso di una ricetta, se l'hai decisa. */
+export async function laScelta(utenteId: number, chiave: string) {
+  const [riga] = await db()
+    .select()
+    .from(sceltePiatti)
+    .where(and(eq(sceltePiatti.utenteId, utenteId), eq(sceltePiatti.chiave, chiave)))
+    .limit(1)
+
+  return riga ?? null
 }

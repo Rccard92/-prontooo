@@ -18,12 +18,14 @@ import {
   datiCompleti,
   fabbisognoDi,
 } from '@/lib/nutrizione/fabbisogno'
+import { laCasa } from '@/lib/casa/archivio'
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { GIORNI, PROFILO_PREDEFINITO, leggiAlimenti, leggiProfilo } from '@/lib/profilo/leggi'
 
 import { Condizioni, CosaTogliere } from '../componenti/salute'
 import { Navigazione } from '../componenti/navigazione'
 import { esciDallApp } from '../entra/azioni'
+import { CasaCondivisa } from './casa'
 import { CodiceInvito } from './codice'
 
 export const dynamic = 'force-dynamic'
@@ -113,9 +115,7 @@ async function salva(dati: FormData) {
     // Il profilo porta l'id dell'utente: uno e uno solo per pannello.
     id: utenteId,
     utenteId,
-    adulti: numero(dati, 'adulti', 2),
-    bambini: numero(dati, 'bambini', 0),
-    porzioniDefault: numero(dati, 'porzioni', 2),
+    persone: Math.min(8, Math.max(1, numero(dati, 'persone', 1))),
     fasceAttive: (fasceAttive.length > 0 ? [...fasceAttive] : ['pranzo', 'cena']) as string[],
     giorniFuoriPranzo,
     minutiMassimi,
@@ -212,10 +212,11 @@ const NOME_GRUPPO: Record<string, string> = {
 export default async function Profilo({
   searchParams,
 }: {
-  searchParams: Promise<{ errore?: string; salvato?: string }>
+  searchParams: Promise<{ errore?: string; salvato?: string; casa?: string }>
 }) {
-  const { errore, salvato: appenaSalvato } = await searchParams
+  const { errore, salvato: appenaSalvato, casa: erroreCasa } = await searchParams
   const utenteId = await utenteObbligatorio()
+  const casa = await laCasa(utenteId)
   const salvato = await leggiProfilo(utenteId)
   const p = salvato ?? {
     ...PROFILO_PREDEFINITO,
@@ -250,7 +251,7 @@ export default async function Profilo({
 
   return (
     <div className="min-h-dvh bg-fondo">
-      <main className="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
+      <main className="mx-auto w-full max-w-2xl px-4 pt-8 pb-28 sm:px-6 sm:pt-12">
         <h1 className="font-marchio text-3xl text-inchiostro sm:text-4xl">
           {primaVolta ? 'Prima di cominciare' : 'Il tuo profilo'}
         </h1>
@@ -375,12 +376,11 @@ export default async function Profilo({
               </p>
             </div>
           </Sezione>
-          <Sezione titolo="Chi mangia">
-            <div className="grid grid-cols-3 gap-4">
-              <Numero nome="adulti" etichetta="Adulti" valore={p.adulti} />
-              <Numero nome="bambini" etichetta="Bambini" valore={p.bambini} />
-              <Numero nome="porzioni" etichetta="Porzioni" valore={p.porzioniDefault} />
-            </div>
+          <Sezione
+            titolo="Per quanti cucini"
+            spiega="Conta te e chi mangia le stesse cose. Le calorie restano le tue: si moltiplicano la spesa e quello che va in pentola. Chi ha il suo pannello nella tua casa non contarlo: il suo piano si somma da solo."
+          >
+            <Numero nome="persone" etichetta="Persone" valore={p.persone} max={8} />
           </Sezione>
 
           <Sezione
@@ -431,8 +431,8 @@ export default async function Profilo({
           </Sezione>
 
           <Sezione
-            titolo="Quando sei fuori a pranzo"
-            spiega="Quei pranzi non entrano nel piano e non finiscono nella lista della spesa."
+            titolo="Quando porti il pranzo con te"
+            spiega="In quei giorni pesco prima fra i piatti che hai segnato per l'ufficio. Se non ce ne sono, ne scelgo un altro."
           >
             <div className="flex flex-wrap gap-2">
               {GIORNI.map((giorno, i) => (
@@ -467,9 +467,9 @@ export default async function Profilo({
             />
 
             <p className="rounded-controllo bg-limone-tenue mt-4 px-4 py-3 text-sm text-inchiostro">
-              Queste valgono sugli alimenti, quindi sono affidabili. Sulle <em>ricette</em> del
-              catalogo no: lì gli ingredienti non sono ancora normalizzati. Se hai un&rsquo;allergia
-              vera, non fidarti di un suggerimento di ricetta.
+              Valgono sugli ingredienti, e nel piano entrano solo ricette di cui li ho capiti tutti.
+              Ma li legge una macchina, e le tracce sull&rsquo;etichetta non le vede: se hai
+              un&rsquo;allergia vera, ricontrolla sempre la ricetta e le confezioni.
             </p>
           </Sezione>
 
@@ -514,7 +514,7 @@ export default async function Profilo({
 
           <Sezione
             titolo="Gli ingredienti che vuoi usare"
-            spiega="Spunta quello che ti va di mangiare: il piano pesca prima da qui. Se non spunti niente pesco da tutto."
+            spiega="Servono per proporti i cambi quando in casa manca qualcosa. I piatti li scegli da Ricette."
           >
             <div className="flex flex-col gap-5">
               {[...perGruppo.entries()].map(([gruppo, voci]) => (
@@ -559,9 +559,11 @@ export default async function Profilo({
           </Sezione>
 
           <button type="submit" className="bottone w-full hover:bg-basilico-scuro">
-            {salvato ? 'Salva le preferenze' : 'Salva e genera la settimana'}
+            Salva le preferenze
           </button>
         </form>
+
+        <CasaCondivisa casa={casa} errore={erroreCasa === '1'} />
 
         {/* Il codice per far entrare qualcun altro. Sta qui e non su Railway
             perche' e' una cosa che si passa a voce o in chat, e andare a
@@ -609,15 +611,31 @@ export default async function Profilo({
             className="flex items-center justify-between px-5 py-4 text-base font-semibold text-inchiostro"
           >
             I tuoi ingredienti
-            <span className="text-sm font-normal text-fumo">Cosa puoi mangiare</span>
+            <span className="text-sm font-normal text-fumo">E la dieta in PDF</span>
           </Link>
 
           <Link
             href="/ricette"
             className="flex items-center justify-between px-5 py-4 text-base font-semibold text-inchiostro"
           >
-            Sfoglia le ricette
+            Cerca una ricetta
             <span className="text-sm font-normal text-fumo">Tutto il catalogo</span>
+          </Link>
+
+          <Link
+            href="/offerte"
+            className="flex items-center justify-between px-5 py-4 text-base font-semibold text-inchiostro"
+          >
+            Offerte e volantini
+            <span className="text-sm font-normal text-fumo">Questa settimana</span>
+          </Link>
+
+          <Link
+            href="/ricomincia"
+            className="flex items-center justify-between px-5 py-4 text-base font-semibold text-inchiostro"
+          >
+            Ricomincia da zero
+            <span className="text-sm font-normal text-fumo">Cancella i tuoi dati</span>
           </Link>
 
           <form action={esciDallApp}>

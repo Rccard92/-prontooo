@@ -353,7 +353,7 @@ export async function ricostruisciPosti(): Promise<number> {
   const connessione = db()
 
   const daRifare = await connessione
-    .select({ id: ricette.id, titolo: ricette.titolo, ruolo: ricette.ruolo })
+    .select({ id: ricette.id, titolo: ricette.titolo, ruolo: ricette.ruolo, creataDa: ricette.creataDa })
     .from(ricette)
     .where(and(isNotNull(ricette.normalizzataIl), sql`jsonb_array_length(${ricette.posti}) > 0`))
 
@@ -412,7 +412,7 @@ export async function ricostruisciPosti(): Promise<number> {
 
     if (!letti || letti.length === 0) continue
 
-    const esito = converti(letti, ricetta.titolo, postiMinimi(ricetta.ruolo))
+    const esito = converti(letti, ricetta.titolo, postiMinimi(ricetta.ruolo, ricetta.creataDa !== null))
 
     await connessione
       .update(ricette)
@@ -457,7 +457,7 @@ type Vocaboli = Awaited<ReturnType<typeof vocabolario>>
  * Legge una ricetta e scrive quello che ha capito. Nullo se non ha righe.
  */
 async function leggiESalva(
-  ricetta: { id: number; titolo: string; ruolo: string | null },
+  ricetta: { id: number; titolo: string; ruolo: string | null; creataDa: number | null },
   vocaboli: Vocaboli,
 ) {
   const connessione = db()
@@ -482,7 +482,7 @@ async function leggiESalva(
     righe.map((r) => r.rigaGrezza),
     vocaboli,
   )
-  const esito = converti(letti, ricetta.titolo, postiMinimi(ricetta.ruolo))
+  const esito = converti(letti, ricetta.titolo, postiMinimi(ricetta.ruolo, ricetta.creataDa !== null))
 
   for (const [i, riga] of righe.entries()) {
     const letto = letti[i]
@@ -536,7 +536,7 @@ export async function normalizzaUna(id: number): Promise<EsitoLettura> {
   if (!chiaveConfigurata()) throw new Error('ANTHROPIC_API_KEY non configurata')
 
   const [ricetta] = await db()
-    .select({ id: ricette.id, titolo: ricette.titolo, ruolo: ricette.ruolo })
+    .select({ id: ricette.id, titolo: ricette.titolo, ruolo: ricette.ruolo, creataDa: ricette.creataDa })
     .from(ricette)
     .where(eq(ricette.id, id))
     .limit(1)
@@ -559,7 +559,7 @@ export async function normalizzaUna(id: number): Promise<EsitoLettura> {
  */
 export async function rifaiPosti(id: number): Promise<EsitoLettura> {
   const [ricetta] = await db()
-    .select({ titolo: ricette.titolo, ruolo: ricette.ruolo })
+    .select({ titolo: ricette.titolo, ruolo: ricette.ruolo, creataDa: ricette.creataDa })
     .from(ricette)
     .where(eq(ricette.id, id))
     .limit(1)
@@ -585,7 +585,7 @@ export async function rifaiPosti(id: number): Promise<EsitoLettura> {
       tipo: r.alimento ? ('alimento' as const) : ('libero' as const),
     })),
     ricetta?.titolo ?? '',
-    postiMinimi(ricetta?.ruolo ?? null),
+    postiMinimi(ricetta?.ruolo ?? null, ricetta?.creataDa != null),
   )
 
   await db()
@@ -622,7 +622,7 @@ export async function normalizzaProssime(quante: number): Promise<EsitoNormalizz
   const connessione = db()
 
   const daFare = await connessione
-    .select({ id: ricette.id, titolo: ricette.titolo, ruolo: ricette.ruolo })
+    .select({ id: ricette.id, titolo: ricette.titolo, ruolo: ricette.ruolo, creataDa: ricette.creataDa })
     .from(ricette)
     .where(DA_LEGGERE)
     .orderBy(asc(ricette.id))

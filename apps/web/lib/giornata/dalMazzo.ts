@@ -115,7 +115,7 @@ async function comePiatti(
     const chiave = PREFISSO_CATALOGO + r.id
     const scelta = scelte.get(chiave)
     const tutti = per.get(r.id) ?? []
-    const porzioni = porzioniVere(r.porzioni, Number(r.kcal ?? 0))
+    const porzioni = porzioniVere(r.porzioni, Number(r.kcal ?? 0), r.ruolo)
 
     return {
       chiave,
@@ -369,10 +369,12 @@ export async function componiDalMazzo(utenteId: number, data: string, tipoGiorno
 
   const componi = (fascia: string, bersaglio: number) => {
     const daPortare = fascia === 'pranzo' && fuori
-    const piatto = scegliPiatto(fascia, piatti, contesto, mangiati, gruppoDi, {
-      evita: pasti.map((x) => x.ricetta).filter((x): x is string => x !== null),
-      daPortare,
-    })
+    const evita = pasti.map((x) => x.ricetta).filter((x): x is string => x !== null)
+    const scelta = (daPortare: boolean) =>
+      scegliPiatto(fascia, piatti, contesto, mangiati, gruppoDi, { evita, daPortare })
+    // Finche' non hai segnato niente "da ufficio" un pranzo qualunque e' meglio
+    // di nessun pranzo.
+    const piatto = (daPortare ? scelta(true) : null) ?? scelta(false)
 
     if (!piatto) return false
 

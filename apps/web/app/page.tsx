@@ -280,7 +280,10 @@ function SchedaPasto({
             <div className="flex items-stretch gap-2">
               <form action={spuntaPasto} className="flex-1">
                 <input type="hidden" name="pasto" value={pasto.id} />
-                <button type="submit" className="bottone w-full hover:bg-basilico-scuro">
+                <button
+                  type="submit"
+                  className="bottone w-full px-3 whitespace-nowrap hover:bg-basilico-scuro"
+                >
                   L&rsquo;ho mangiato
                 </button>
               </form>
@@ -292,7 +295,7 @@ function SchedaPasto({
                   scheda il menu dei piatti non ci starebbe. */}
               <label
                 htmlFor={`fuori-${pasto.id}`}
-                className="bottone-chiaro flex flex-1 cursor-pointer items-center justify-center text-center"
+                className="bottone-chiaro flex flex-1 cursor-pointer items-center justify-center px-3 text-center whitespace-nowrap"
               >
                 Ho mangiato fuori
               </label>
