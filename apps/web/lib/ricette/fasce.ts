@@ -71,7 +71,14 @@ const INDIZI: [RegExp, Ruolo][] = [
     // sfoglia" e "pasta di zucchero" sono impasti, non piatti. Erano loro a
     // trascinare in catalogo le calze della befana e le crostate: la parola
     // "pasta" vinceva prima che "crostata" potesse dire la sua.
-    /primi piatti|\bprimi\b|paste\b|\bpasta\b(?!\s+(?:frolla|sfoglia|bris|matta|madre|choux|fillo|kataifi|biscotto|di zucchero|di mandorle))|risott|zupp(?!a inglese)|minestr|gnocchi|lasagne|vellutat|spaghett|penne|rigatoni|paccheri|tagliatelle|fusilli|orecchiette|ravioli|tortell|cannelloni|couscous|farro|orzott/,
+    /primi piatti|\bprimi\b|paste\b|\bpasta\b(?!\s+(?:frolla|sfoglia|bris|matta|madre|choux|fillo|kataifi|biscotto|di zucchero|di mandorle))|risott|zupp(?!a inglese)|minestr|gnocchi|lasagne|vellutat|spaghett|penne|rigatoni|paccheri|tagliatelle|fusilli|orecchiette|ravioli|tortell|cannelloni|couscous|cous cous|farro|orzott/,
+    'primo',
+  ],
+  // I formati che mancavano. "Linguine alle vongole" senza "linguine" in
+  // elenco diventava un secondo per via delle vongole, e un secondo va a cena:
+  // e' cosi' che la pasta arrivava la sera.
+  [
+    /linguine|bucatini|\btrofie\b|cavatell|strozzapreti|\bpici\b|pappardell|tagliolin|fettuccin|maccheron|bigoli|mezze maniche|conchiglion|farfalle|cas[ae]recc|vermicell|\bziti\b|calamarata|malloreddus|fregola|cappellett|agnolott|culurgion|passatelli|canederli|timball|lasagn|cannellon|noodle|\bramen\b|\budon\b|\bsoba\b|insalata di riso|\briso (?:venere|basmati|pilaf|alla cantonese)/,
     'primo',
   ],
   [
@@ -145,6 +152,38 @@ export function classifica(
   }
 
   return { ruolo: null, fasce: [] }
+}
+
+/** Pasta e gnocchi, non gli impasti: la sfoglia di una torta salata non e' un primo. */
+const PASTA = /^(?:pasta(?! (?:sfoglia|fillo|bris|frolla|matta|kataifi|di mandorle|di zucchero|di acciughe))|gnocch|lasagn|raviol|tortell|noodle|spaghett|fregola|cannellon)/i
+const CHICCHI = /^(?:riso|farro|orzo|cous cous|quinoa|polenta|bulgur|miglio|amaranto|grano saraceno)/i
+
+/** Grammi a porzione oltre i quali pasta o riso fanno il piatto, non il contorno. */
+const FANNO_IL_PIATTO = 40
+
+/**
+ * Il ruolo ricontrollato con quello che c'e' dentro.
+ *
+ * Il titolo a volte non basta: "Pollo al curry" con ottanta grammi di riso e'
+ * un piatto unico, e chi la sera non vuole primi non vuole nemmeno quello.
+ */
+export function ruoloDaIngredienti(
+  ruolo: Ruolo | null,
+  aPorzione: { nome: string; grammi: number }[],
+): Ruolo | null {
+  if (ruolo !== 'secondo' && ruolo !== 'contorno') return ruolo
+
+  const quanti = (quali: RegExp) =>
+    aPorzione.filter((i) => quali.test(i.nome)).reduce((t, i) => t + i.grammi, 0)
+
+  if (quanti(PASTA) >= FANNO_IL_PIATTO) return 'primo'
+
+  return quanti(CHICCHI) >= FANNO_IL_PIATTO ? 'piatto_unico' : ruolo
+}
+
+/** Le fasce di un ruolo gia' deciso. */
+export function fascePerRuolo(ruolo: Ruolo | null): Fascia[] {
+  return ruolo === null ? [] : FASCE_PER_RUOLO[ruolo]
 }
 
 function percorso(url: string): string {

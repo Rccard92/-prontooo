@@ -21,8 +21,10 @@ import { ricalibra } from '@/lib/giornata/ricalibra'
 import { nutrientiDi } from '@/lib/lista/modello'
 import { eStessa, ricettaDelPasto } from '@/lib/ricettario/scelta'
 import { cambiaPiatto } from '@/lib/giornata/cambia'
+import { daSistemare, togliFuoriPosto } from '@/lib/giornata/controllo'
 import { nonPiace, piace } from '@/lib/gusti/archivio'
-import { decidiDalPasto } from '@/lib/mazzo/archivio'
+import { correggiScelta, decidiDalPasto } from '@/lib/mazzo/archivio'
+import { PORTATE, ePastoGrande } from '@/lib/mazzo/etichette'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 import { aggiungi, preleva, rimetti } from '@/lib/dispensa/archivio'
 import { conservazione } from '@/lib/ricette/conserva'
@@ -59,6 +61,16 @@ function giornoDaComporre(dati: FormData): string {
   const chiesto = dati.get('data')
 
   return eData(chiesto) && chiesto >= oggi() ? chiesto : oggi()
+}
+
+async function dataDi(giornataId: number): Promise<string> {
+  const [riga] = await db()
+    .select({ data: giornate.data })
+    .from(giornate)
+    .where(eq(giornate.id, giornataId))
+    .limit(1)
+
+  return riga?.data ?? oggi()
 }
 
 export async function generaGiorno(dati: FormData) {
@@ -113,6 +125,49 @@ export async function cambiaRicetta(dati: FormData) {
   revalidatePath('/')
   revalidatePath('/spesa')
   revalidatePath(`/cucina/${id}`)
+}
+
+/**
+ * "Questa la voglio solo a pranzo", detto dal pasto.
+ *
+ * Si salva sulla ricetta, quindi vale da qui in avanti, e dove adesso e' fuori
+ * posto ne arriva subito un'altra: in questo pasto e nei prossimi.
+ */
+export async function spostaPiatto(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const pasto = await pastoDi(utenteId, Number(dati.get('pasto')))
+  const quando = String(dati.get('quando') ?? '')
+  const fasce = quando === 'tutti' ? (['pranzo', 'cena'] as const) : ePastoGrande(quando) ? [quando] : null
+
+  if (!pasto?.ricettaLibro || pasto.stato !== 'previsto' || !fasce) return
+
+  const portata = PORTATE.find((p) => p === dati.get('portata'))
+
+  if (!(await correggiScelta(utenteId, pasto.ricettaLibro, [...fasce], portata))) return
+
+  const data = await dataDi(pasto.giornataId)
+  const esito = await togliFuoriPosto(utenteId, pasto.id)
+
+  revalidatePath('/')
+  revalidatePath('/spesa')
+  revalidatePath('/mazzo')
+
+  if (esito === 'resta') redirect(`/cucina/${pasto.id}?salvato=1`)
+
+  const ricetta = pasto.ricettaLibro.replace(/^\D+/, '')
+
+  redirect(`/?giorno=${data}&${esito === 'cambiato' ? 'spostata' : 'ferma'}=${ricetta}&pasto=${pasto.id}#pasto-${pasto.id}`)
+}
+
+/** Cambia in un colpo i pasti in arrivo che non tornano: fuori posto, o troppo pesanti. */
+export async function sistemaPasti() {
+  const utenteId = await utenteObbligatorio()
+
+  // Uno alla volta: ognuno guarda i piatti che ha intorno per non ripeterli.
+  for (const p of await daSistemare(utenteId)) await cambiaPiatto(utenteId, p.id)
+
+  revalidatePath('/')
+  revalidatePath('/spesa')
 }
 
 /** Tiene nel mazzo una proposta che ti e' piaciuta, dove te l'ho messa. */

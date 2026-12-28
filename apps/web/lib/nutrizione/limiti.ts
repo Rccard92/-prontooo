@@ -92,3 +92,27 @@ export function troppoGrasso(n: { kcal: number; grassi: number }): boolean {
 
   return n.kcal > PORZIONE_LEGGERA.kcal || n.grassi > PORZIONE_LEGGERA.grassi
 }
+
+/**
+ * Quello che rende pesante un piatto senza farsi vedere nella quota.
+ *
+ * Una pasta con la panna ha tanta pasta, quindi in percentuale i grassi
+ * sembrano normali: una carbonara da 650 calorie passava. Olio e burro non
+ * sono in elenco perche' al momento di servire hanno gia' il loro tetto.
+ */
+export const PESANTI =
+  '^(panna|mascarpone|besciamella|gorgonzola|brie|pancetta|guanciale|salsiccia|mortadella|salame|cotechino|nduja|pasta (sfoglia|bris))'
+
+/** Grammi di grassi a porzione che possono arrivare da li'. */
+export const GRASSI_PESANTI = 10
+
+export function troppoPesante(
+  ingredienti: { alimento: { nome: string; grassi: string | null }; grammi: number }[],
+): boolean {
+  const pesante = new RegExp(PESANTI, 'i')
+  const grassi = ingredienti
+    .filter((i) => pesante.test(i.alimento.nome))
+    .reduce((t, i) => t + (Number(i.alimento.grassi ?? 0) * i.grammi) / 100, 0)
+
+  return grassi > GRASSI_PESANTI
+}

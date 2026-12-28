@@ -120,6 +120,10 @@ export async function POST(richiesta: Request) {
     return NextResponse.json({ ok: true, riclassificate, rimesseInCoda: rimesse })
   }
 
+  // A ogni giro: non costa niente, e una regola corretta arriva da sola su
+  // tutto il catalogo invece di aspettare che qualcuno se ne ricordi.
+  await riclassifica()
+
   // Qui e non piu' in alto: la chiave serve a leggere le ricette, non a
   // contarle ne' a rimetterle in coda. Tenendo il controllo in cima, un giorno
   // senza chiave avrebbe spento anche il modo di sapere a che punto siamo.

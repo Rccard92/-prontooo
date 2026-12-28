@@ -6,7 +6,7 @@ import { type Nutrienti, nutrientiDi, sommaNutrienti } from '../lista/modello'
 import type { Etichettatura } from '../mazzo/etichette'
 import { vaBeneNel } from '../mazzo/stagioni'
 import { ammesso } from '../nutrizione/esclusioni'
-import { type Limiti, troppoGrasso } from '../nutrizione/limiti'
+import { type Limiti, troppoGrasso, troppoPesante } from '../nutrizione/limiti'
 
 import { dosiRagionevoli } from './dosi'
 import type { Componente } from './modello'
@@ -130,12 +130,12 @@ export function ammissibile(p: Piatto, fascia: string, c: Contesto): boolean {
 }
 
 /** Un piatto che chi vuole perdere peso puo' mangiare in un giorno qualunque. */
-export function adattoAlPeso(p: Piatto, fascia: string, c: Contesto): boolean {
+export function adattoAlPeso(p: Piatto, fascia: string, c: Pick<Contesto, 'strumenti'>): boolean {
   if (restaFritto(p.cotture, c.strumenti)) return false
   if (p.ingredienti.some((i) => i.alimento.etichette.includes('fritto'))) return false
   if (eLeggera(fascia)) return !p.ingredienti.some((i) => eOccasionale(i.alimento.nome))
 
-  return !troppoGrasso(nutrientiDelPiatto(p))
+  return !troppoGrasso(nutrientiDelPiatto(p)) && !troppoPesante(p.ingredienti)
 }
 
 /** Da quale gruppo arriva la proteina: e' quello che non deve ripetersi. */
@@ -325,6 +325,14 @@ export function scegliPiatto(
   let gara = freschi(tuoi)
 
   if (gara.length === 0 && tuoi.length < soglia) gara = freschi(buoni.filter((p) => !p.tuo))
+
+  // "Solo se non c'e' di meglio" vale anche contro le proposte: se dei tuoi
+  // restano solo quelli pesanti, per chi vuole perdere peso ne esce una mia.
+  if (c.dimagrire && !eLeggera(fascia) && !gara.some((p) => adattoAlPeso(p, fascia, c))) {
+    const leggere = freschi(buoni.filter((p) => !p.tuo))
+
+    if (leggere.length > 0) gara = leggere
+  }
 
   if (gara.length === 0) {
     gara = [...(tuoi.length > 0 ? tuoi : buoni)]

@@ -1,10 +1,11 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 
-import { alimenti, db, ricettaIngredienti, ricette } from '@prontooo/db'
+import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@prontooo/db'
 
-import { RUOLI_IN_CATALOGO, classifica } from './fasce'
+import { RUOLI_IN_CATALOGO, classifica, fascePerRuolo, ruoloDaIngredienti } from './fasce'
 import { cercaNel, chiaveConfigurata, leggiIngredienti } from './normalizza'
 import { comeAlimento, descriviRighe, eAroma } from './nuovi-alimenti'
+import { porzioniVere } from './porzioni'
 import { type IngredienteRiconosciuto, converti, postiMinimi } from './posti'
 import { nutrientiDi, sommaNutrienti } from '../lista/modello'
 
@@ -175,30 +176,77 @@ const DA_LEGGERE = and(
 export async function riclassifica(): Promise<number> {
   const connessione = db()
 
-  const tutte = await connessione
-    .select({
-      id: ricette.id,
-      titolo: ricette.titolo,
-      categoriaFonte: ricette.categoriaFonte,
-      fonteUrl: ricette.fonteUrl,
-      ruolo: ricette.ruolo,
-    })
-    .from(ricette)
-    // Una ricetta scritta in casa il ruolo ce l'ha da chi l'ha scritta.
-    .where(isNull(ricette.creataDa))
+  const [tutte, righe] = await Promise.all([
+    connessione
+      .select({
+        id: ricette.id,
+        titolo: ricette.titolo,
+        categoriaFonte: ricette.categoriaFonte,
+        fonteUrl: ricette.fonteUrl,
+        ruolo: ricette.ruolo,
+        porzioni: ricette.porzioni,
+        kcal: ricette.kcal,
+      })
+      .from(ricette)
+      // Una ricetta scritta in casa il ruolo ce l'ha da chi l'ha scritta.
+      .where(isNull(ricette.creataDa)),
+    connessione
+      .select({
+        id: ricettaIngredienti.ricettaId,
+        nome: alimenti.nome,
+        grammi: ricettaIngredienti.grammi,
+      })
+      .from(ricettaIngredienti)
+      .innerJoin(alimenti, eq(alimenti.id, ricettaIngredienti.alimentoId))
+      .where(eq(alimenti.gruppo, 'cereale')),
+  ])
+  const cereali = new Map<number, { nome: string; grammi: number }[]>()
 
-  let cambiate = 0
-
-  for (const r of tutte) {
-    const { ruolo, fasce } = classifica(r.categoriaFonte, r.fonteUrl, r.titolo)
-
-    if (ruolo === r.ruolo) continue
-
-    await connessione.update(ricette).set({ ruolo, fasce }).where(eq(ricette.id, r.id))
-    cambiate += 1
+  for (const r of righe) {
+    cereali.set(r.id, [...(cereali.get(r.id) ?? []), { nome: r.nome, grammi: Number(r.grammi ?? 0) }])
   }
 
-  return cambiate
+  const cambiate: string[] = []
+
+  for (const r of tutte) {
+    const daTitolo = classifica(r.categoriaFonte, r.fonteUrl, r.titolo).ruolo
+    const porzioni = porzioniVere(r.porzioni, Number(r.kcal ?? 0), daTitolo)
+    const ruolo = ruoloDaIngredienti(
+      daTitolo,
+      (cereali.get(r.id) ?? []).map((i) => ({ ...i, grammi: i.grammi / porzioni })),
+    )
+
+    // Non capirla piu' non e' una correzione: resta il ruolo che aveva.
+    if (ruolo === null || ruolo === r.ruolo) continue
+
+    await connessione
+      .update(ricette)
+      .set({ ruolo, fasce: fascePerRuolo(ruolo) })
+      .where(eq(ricette.id, r.id))
+    cambiate.push(`${r.titolo} (${r.ruolo ?? 'niente'}, ora ${ruolo})`)
+
+    // Chi l'aveva tenuta ha confermato la nostra proposta sbagliata: "secondo,
+    // a cena". Si corregge una volta sola, adesso che la ricetta cambia, e
+    // solo dove la portata e' ancora quella che avevamo scritto noi.
+    if ((r.ruolo === 'secondo' || r.ruolo === 'contorno') && (ruolo === 'primo' || ruolo === 'piatto_unico')) {
+      await connessione
+        .update(sceltePiatti)
+        .set({ portata: ruolo, fasce: ['pranzo'] })
+        .where(
+          and(
+            eq(sceltePiatti.chiave, `catalogo-${r.id}`),
+            eq(sceltePiatti.voluta, true),
+            eq(sceltePiatti.portata, r.ruolo),
+          ),
+        )
+    }
+  }
+
+  if (cambiate.length > 0) {
+    console.log(`ruoli corretti: ${cambiate.length}, per esempio ${cambiate.slice(0, 40).join(' | ')}`)
+  }
+
+  return cambiate.length
 }
 
 /**

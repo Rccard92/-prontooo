@@ -413,6 +413,8 @@ Fase 15 Strumenti e peso       →  fatta: con cosa cucini, porzioni sul corpo, 
 Fase 16 Cosa non ti piace       →  fatta: ingrediente per ingrediente, nel primo avvio e nel profilo
 Fase 17 Ti piace?              →  fatta: allergie divise dai gusti, domanda sugli ingredienti nuovi,
                                   ingredienti fuori elenco stimati, pranzi e cene sfogliati separati
+Fase 18 Correggi dal pasto     →  fatta: "solo a pranzo" in un tocco, i primi letti male tornano primi,
+                                  panna e salumi contano per chi vuole perdere peso, pasti da sistemare
 
 Le fasi 9-13 sono state scritte insieme, su richiesta esplicita, e provate col modello finto e
 il telefono simulato. Restano da provare sul telefono vero: la fotocamera, la lettura delle foto

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { RUOLI_IN_CATALOGO, classifica, daTenereInCatalogo } from './fasce'
+import { RUOLI_IN_CATALOGO, classifica, daTenereInCatalogo, ruoloDaIngredienti } from './fasce'
 
 describe('classifica', () => {
   it('riconosce i primi e li mette a pranzo e a cena', () => {
@@ -236,5 +236,40 @@ describe('un participio non fa un dolce', () => {
   it('ma la glassa vera resta un dolce', () => {
     assert.equal(daTenereInCatalogo(classifica(null, '', 'Glassa reale per biscotti').ruolo), false)
     assert.equal(daTenereInCatalogo(classifica(null, '', 'Glassatura al cioccolato').ruolo), false)
+  })
+})
+
+describe('la pasta e’ un primo anche quando il sugo parla d’altro', () => {
+  it('dal nome del formato', () => {
+    for (const titolo of [
+      'Linguine alle vongole',
+      'Bucatini con guanciale e pecorino',
+      'Trofie al salmone',
+      'Calamarata di mare',
+      'Pappardelle al cinghiale',
+      'Cous cous di pesce',
+      'Insalata di riso',
+    ]) {
+      assert.equal(classifica(null, 'https://x.it/ricetta/1.html', titolo).ruolo, 'primo', titolo)
+    }
+  })
+
+  it('senza toccare i secondi e i dolci', () => {
+    assert.equal(classifica(null, '', 'Calamari ripieni').ruolo, 'secondo')
+    assert.equal(classifica(null, '', 'Pollo alla cacciatora').ruolo, 'secondo')
+    assert.equal(classifica(null, '', 'Farfalle al cacao').ruolo, 'dolce')
+  })
+
+  it('e da quello che c’e’ dentro', () => {
+    const con = (nome: string, grammi: number) => ruoloDaIngredienti('secondo', [{ nome, grammi }])
+
+    assert.equal(con('Pasta di semola', 80), 'primo')
+    assert.equal(con("Pasta all'uovo", 80), 'primo')
+    assert.equal(con('Riso basmati', 70), 'piatto_unico')
+    assert.equal(con('Riso basmati', 15), 'secondo')
+    assert.equal(con('Pasta sfoglia', 80), 'secondo')
+    assert.equal(con('Pasta brisee', 80), 'secondo')
+    assert.equal(con('Pangrattato', 60), 'secondo')
+    assert.equal(ruoloDaIngredienti('dolce', [{ nome: 'Riso Carnaroli', grammi: 80 }]), 'dolce')
   })
 })

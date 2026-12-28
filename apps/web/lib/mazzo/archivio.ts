@@ -10,6 +10,7 @@ import {
   FASCE_MAZZO,
   type FasciaMazzo,
   type PastoGrande,
+  type Portata,
   type TipoMazzo,
   propostaPerRicetta,
   pulisci,
@@ -21,7 +22,7 @@ import { type MieiStrumenti, impossibiliCon, senzaFriggere } from '../cucina/str
 import { noti, stimati } from '../gusti/noti'
 import { daChiedere } from '../gusti/nuovi'
 import { ammesso, categorie, nonMangia, singoli } from '../nutrizione/esclusioni'
-import { PORZIONE_LEGGERA, QUOTA_GRASSI, vuoleDimagrire } from '../nutrizione/limiti'
+import { GRASSI_PESANTI, PESANTI, PORZIONE_LEGGERA, QUOTA_GRASSI, vuoleDimagrire } from '../nutrizione/limiti'
 import { leggiProfilo } from '../profilo/leggi'
 import { porzioniVere } from '../ricette/porzioni'
 
@@ -182,8 +183,8 @@ export function conQuestiStrumenti(strumenti: MieiStrumenti) {
 }
 
 /**
- * Quelle che vanno bene a chi vuole perdere peso: gli stessi due criteri di
- * `troppoGrasso`, scritti per il database.
+ * Quelle che vanno bene a chi vuole perdere peso: gli stessi criteri di
+ * `troppoGrasso` e `troppoPesante`, scritti per il database.
  */
 export function perIlPeso(strumenti: MieiStrumenti) {
   const aTesta = sql`coalesce(nullif(${ricette.porzioni}, 0), 4)`
@@ -200,6 +201,11 @@ export function perIlPeso(strumenti: MieiStrumenti) {
     sql`(${ricette.kcal} is null or ${ricette.grassi} is null or ${cotture} ? 'fritto'
       or ${ricette.grassi} * 9 <= ${ricette.kcal} * ${QUOTA_GRASSI}::numeric
       or (${ricette.kcal} / ${aTesta} <= ${PORZIONE_LEGGERA.kcal} and ${ricette.grassi} / ${aTesta} <= ${PORZIONE_LEGGERA.grassi}))`,
+    sql`coalesce((
+      select sum(${ricettaIngredienti.grammi} * ${alimenti.grassi} / 100) from ${ricettaIngredienti}
+      join ${alimenti} on ${alimenti.id} = ${ricettaIngredienti.alimentoId}
+      where ${ricettaIngredienti.ricettaId} = ${ricette.id} and ${alimenti.nome} ~* ${PESANTI}
+    ), 0) <= ${GRASSI_PESANTI} * ${aTesta}`,
   ]
 }
 
@@ -490,6 +496,42 @@ export async function decidiDalPasto(
   const fasce = [...carta.proposta.fasce, ...(fascia ? [fascia as FasciaMazzo] : [])]
 
   await decidi(utenteId, tipo, { chiave, voluta, etichette: { ...carta.proposta, fasce } })
+}
+
+/**
+ * Cambia quando si mangia una ricetta, dal pasto in cui l'hai trovata.
+ *
+ * Il resto di quello che avevi scelto - stagioni, ufficio - non si tocca. Se
+ * era una proposta diventa tua: hai appena detto quando la vuoi.
+ */
+export async function correggiScelta(
+  utenteId: number,
+  chiave: string,
+  fasce: PastoGrande[],
+  portata?: Portata,
+): Promise<boolean> {
+  if (!chiave.startsWith(PREFISSO_CATALOGO) || fasce.length === 0) return false
+
+  const [sua, [carta]] = await Promise.all([
+    laScelta(utenteId, chiave),
+    carteDi([Number(chiave.slice(PREFISSO_CATALOGO.length))]),
+  ])
+
+  if (!carta) return false
+
+  const base = sua?.voluta
+    ? {
+        portata: sua.portata as Portata | null,
+        lavoro: sua.lavoro,
+        stagioni: sua.stagioni as Etichettatura['stagioni'],
+      }
+    : carta.proposta
+
+  return decidi(utenteId, 'piatti', {
+    chiave,
+    voluta: true,
+    etichette: { ...base, fasce, portata: portata ?? base.portata },
+  })
 }
 
 /** Toglie la decisione: la carta torna nel mazzo. */

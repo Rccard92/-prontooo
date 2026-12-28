@@ -162,8 +162,18 @@ export function dosiRagionevoli(
 
   // Olio, burro e pesto nello stesso piatto stanno ognuno nel suo tetto e
   // insieme fanno tre condimenti: per chi ha un limite conta la somma.
-  const condimenti = righe.filter((r) => r.alimento?.gruppo === 'grasso' && r.kcalPerGrammo > 5)
-  const insieme = condimenti.reduce((t, r) => t + r.quantita, 0)
+  // La panna e la besciamella sono condimento anche loro, e contano per i
+  // grassi che portano: trenta grammi di panna valgono dieci d'olio.
+  const comeOlio = (r: Riga) =>
+    r.alimento?.gruppo === 'grasso'
+      ? r.kcalPerGrammo > 5
+        ? 1
+        : 0
+      : r.alimento?.gruppo === 'latticino' && r.alimento.ruoli?.[0] === 'grasso'
+        ? Number(r.alimento.grassi ?? 0) / 100
+        : 0
+  const condimenti = righe.filter((r) => comeOlio(r) > 0)
+  const insieme = condimenti.reduce((t, r) => t + r.quantita * comeOlio(r), 0)
 
   if (limiti.condimento !== undefined && insieme > limiti.condimento) {
     for (const riga of condimenti) {
@@ -205,6 +215,8 @@ export function dosiRagionevoli(
       (r) =>
         r.alimento !== null &&
         !STRETTI.has(r.alimento.gruppo) &&
+        // La panna appena tolta non rientra da qui.
+        !(limiti.condimento !== undefined && comeOlio(r) > 0) &&
         r.tetto !== null &&
         r.quantita < r.tetto &&
         r.quantita > 0 &&

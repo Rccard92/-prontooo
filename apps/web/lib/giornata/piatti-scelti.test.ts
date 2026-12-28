@@ -215,3 +215,19 @@ test('per perdere peso niente proposte fritte, e un tuo fritto esce di rado', ()
   assert.equal(ammissibile(fritto, 'cena', magro), true)
   assert.ok(peso(fritto, 'cena', magro, [], new Map()) < 0.1 * peso(liscio, 'cena', magro, [], new Map()))
 })
+
+test('per perdere peso una pasta alla panna tua cede a una proposta leggera', () => {
+  const panna = alimento('Panna fresca', 'latticino', 337, { grassi: '35' })
+  const pesante = piatto('catalogo-901', [[pasta, 80], [panna, 60]])
+  const leggera = piatto('catalogo-902', [[merluzzo, 200]], { tuo: false })
+  const scelto = (dimagrire: boolean) =>
+    scegliPiatto('cena', [pesante, leggera], { ...contesto, dimagrire }, [], nessuno, { caso: () => 0 })?.chiave
+
+  assert.equal(scelto(false), 'catalogo-901')
+  assert.equal(scelto(true), 'catalogo-902')
+  assert.equal(
+    scegliPiatto('cena', [pesante], { ...contesto, dimagrire: true }, [], nessuno)?.chiave,
+    'catalogo-901',
+    'se non c’e’ altro resta il tuo',
+  )
+})

@@ -229,6 +229,14 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 - **`preparaGiorni` riempie solo i giorni vuoti**, da oggi in poi. Un pasto `bloccato` (cucinato una volta per due giorni) non lo cambia nessuno
 - Le calorie sono di chi mangia; `profilo.persone` moltiplica **solo** la spesa, la pentola e quello che esce dalla dispensa
 
+### Correggere una ricetta dal pasto
+
+"Mettila solo a pranzo" sta nei tre puntini della scheda, e "Quando la mangi" dentro la ricetta. `spostaPiatto` salva la scelta (`correggiScelta`), poi `togliFuoriPosto` cambia quel pasto e i prossimi con la stessa ricetta nella fascia sbagliata.
+
+`daSistemare` (`lib/giornata/controllo.ts`) riguarda i pasti gia' pronti con le regole di adesso: fuori fascia, o troppo grassi per chi vuole perdere peso. La pagina di oggi li elenca per nome e li cambia in un tocco, ma solo se lo tocchi.
+
+**Il ruolo si ricontrolla con gli ingredienti** (`ruoloDaIngredienti`): "Linguine alle vongole" era un secondo per via delle vongole, e la pasta finiva a cena. `riclassifica` gira a ogni bussata del worker e, quando un secondo torna primo, corregge anche la scelta di chi l'aveva tenuto con la nostra proposta sbagliata.
+
 ## Con cosa cucini
 
 `ricette.cotture` dice come si cuoce un piatto (forno, fritto, griglia...). Esce da una tabella di parole, `packages/db/src/ricette/cotture.ts`, e il seed la ricalcola a ogni deploy: corretta la tabella, si corregge il catalogo. Nel log c'e' un campione dei fritti, che sono quelli che si sbagliano.
@@ -241,7 +249,8 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 
 - **Le porzioni hanno un tetto che segue il fabbisogno di chi mangia**, per tutti: chi consuma 1600 kcal e chi 2800 non hanno davanti lo stesso piatto. Chi vuole perdere peso ha meno base, 10 g di condimento grasso **in tutto il piatto** e piu' posto per proteina e verdura. La strada del nutrizionista tiene i tetti larghi di `dosi.ts`: quelle dosi sono prescritte
 - **Fra le proposte e nel mazzo** niente fritti, tranne quelli che vengono in friggitrice ad aria a chi ce l'ha, e niente piatti oltre il 42% di calorie dai grassi, a meno che la porzione sia piccola (il salmone passa). La stessa regola sta in SQL, `perIlPeso` in `mazzo/archivio.ts`: se ne cambi una cambia l'altra
-- **Un piatto tuo non sparisce**: pesa pochissimo ed esce solo se non c'e' di meglio
+- **La quota non basta** (`troppoPesante`): una pasta con la panna ha tanta pasta, e in percentuale sembra normale. Panna, besciamella, salumi, formaggi grassi e sfoglia non possono portare più di 10 g di grassi a porzione. Panna e besciamella contano anche nel tetto del condimento
+- **Un piatto tuo non sparisce**: pesa pochissimo ed esce solo se non c'e' di meglio, proposte comprese
 - **Le calorie del giorno devono tornare lo stesso.** Quello che i tetti tolgono lo riempie un frutto, poi una fetta di pane
 - Le calorie di un fritto non si mostrano sulla scheda: l'olio scritto e' quello della padella
 

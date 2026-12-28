@@ -78,7 +78,7 @@ type RigaRicetta = {
   etichette: string[]
 }
 
-const CAMPI_RICETTA = {
+export const CAMPI_RICETTA = {
   id: ricette.id,
   titolo: ricette.titolo,
   minuti: ricette.minutiTotali,
@@ -90,7 +90,7 @@ const CAMPI_RICETTA = {
 }
 
 /** Da righe del catalogo a piatti per una porzione, con una query sola. */
-async function comePiatti(
+export async function comePiatti(
   righe: RigaRicetta[],
   scelte: Mondo['scelte'],
   perId: Map<number, Alimento>,

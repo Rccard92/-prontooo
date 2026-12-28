@@ -15,6 +15,8 @@ import { numeroDiRicetta } from '@/lib/giornata/daRicetta'
 import { sposta } from '@/lib/giornata/settimana'
 import { domandeAperte } from '@/lib/gusti/archivio'
 import { daLasciareFuori } from '@/lib/nutrizione/gusti'
+import { carteDi, laScelta } from '@/lib/mazzo/archivio'
+import { NOME_PORTATA, PORTATE } from '@/lib/mazzo/etichette'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 import { conservazione, difficolta } from '@/lib/ricette/conserva'
 import { NOME_FASCIA, eFascia } from '@/lib/ricette/fasce'
@@ -29,6 +31,7 @@ import {
   ripetiPasto,
   scartaPiatto,
   sostituisciComponente,
+  spostaPiatto,
   spuntaPasto,
   tieniPiatto,
 } from '../../azioni-giornata'
@@ -38,7 +41,8 @@ import { FotoPiatto } from '../../componenti/piatto'
 import { FaiSenza } from '../../componenti/gusti'
 import { ComeLaFaiTu } from '../../componenti/strumenti'
 import { TiPiace } from '../../componenti/ti-piace'
-import { Avviso, Bollo, Pagina, Riquadro, Torna } from '../../componenti/ui'
+import { Invia } from '../../componenti/invia'
+import { Avviso, Bollo, Cassetto, Pagina, Riquadro, Torna } from '../../componenti/ui'
 
 import { AiutiCucina } from './cucina'
 
@@ -56,7 +60,13 @@ function giornoBreve(data: string): string {
   return breve.format(new Date(`${data}T00:00:00Z`))
 }
 
-export default async function Piatto({ params }: { params: Promise<{ id: string }> }) {
+export default async function Piatto({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ salvato?: string }>
+}) {
   const id = Number((await params).id)
 
   if (!Number.isInteger(id)) notFound()
@@ -127,6 +137,18 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
     gruppi.map((g) => g.gruppo),
   )
   const principale = pasto.fascia === 'pranzo' || pasto.fascia === 'cena'
+  // Le ricette del catalogo si spostano da qui: quando si mangiano, cosa sono.
+  const spostabile = principale && pasto.stato === 'previsto' && numero !== null
+  const [suaScelta, [carta]] = spostabile
+    ? await Promise.all([laScelta(utenteId, pasto.ricettaLibro!), carteDi([numero])])
+    : [null, []]
+  const etichette = suaScelta?.voluta ? suaScelta : carta?.proposta
+  const quando = !etichette
+    ? null
+    : ['pranzo', 'cena'].every((f) => (etichette.fasce as string[]).includes(f))
+      ? 'tutti'
+      : (etichette.fasce[0] ?? pasto.fascia)
+  const salvato = (await searchParams).salvato === '1'
   const altriPosti = principale
     ? Array.from({ length: Math.max(1, dura.giorni) }, (_, i) => sposta(data, i + 1))
         .filter((d) => d >= oggi())
@@ -305,6 +327,51 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
             ) : null}
           </div>
         </header>
+
+        {salvato ? <Avviso tono="verde">Salvato. Vale da adesso in poi.</Avviso> : null}
+
+        {etichette && quando ? (
+          <Cassetto
+            icona="calendario"
+            titolo="Quando la mangi"
+            sotto={`${quando === 'tutti' ? 'Pranzo e cena' : quando === 'pranzo' ? 'Solo a pranzo' : 'Solo a cena'}${
+              etichette.portata ? ` · ${NOME_PORTATA[etichette.portata as keyof typeof NOME_PORTATA] ?? ''}` : ''
+            }`}
+          >
+            <form action={spostaPiatto} className="flex flex-col gap-4">
+              <input type="hidden" name="pasto" value={pasto.id} />
+              <fieldset className="flex flex-col gap-2">
+                <legend className="sr-only">Quando la mangi</legend>
+                {(
+                  [
+                    ['pranzo', 'Solo a pranzo'],
+                    ['cena', 'Solo a cena'],
+                    ['tutti', 'A pranzo e a cena'],
+                  ] as const
+                ).map(([valore, nome]) => (
+                  <label key={valore} className="scelta">
+                    <input type="radio" name="quando" value={valore} defaultChecked={quando === valore} className="spunta" />
+                    <span className="font-semibold">{nome}</span>
+                  </label>
+                ))}
+              </fieldset>
+              <label>
+                <span className="nome-campo">Cos&rsquo;è</span>
+                <select name="portata" defaultValue={etichette.portata ?? ''} className="campo">
+                  {PORTATE.map((p) => (
+                    <option key={p} value={p}>
+                      {NOME_PORTATA[p]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Invia attesa="Salvo…">Salva</Invia>
+              <p className="text-sm text-fumo">
+                Se non va più bene per questo pasto, al suo posto ne metto subito un&rsquo;altra.
+              </p>
+            </form>
+          </Cassetto>
+        ) : null}
 
         <Riquadro
           icona="dispensa"

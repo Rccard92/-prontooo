@@ -13,10 +13,12 @@ import {
   settimana,
 } from '@/lib/giornata/componi'
 import { chiaviTenute } from '@/lib/giornata/dalMazzo'
+import { type DaSistemare, daSistemare } from '@/lib/giornata/controllo'
 import { proposteInArrivo } from '@/lib/giornata/preparati'
 import { type Domanda, domandeAperte, titoliDi } from '@/lib/gusti/archivio'
 import { listaAttiva } from '@/lib/lista/archivio'
-import { conteggio } from '@/lib/mazzo/archivio'
+import { carteDi, conteggio, laScelta } from '@/lib/mazzo/archivio'
+import { PREFISSO_CATALOGO } from '@/lib/mazzo/chiavi'
 import { PER_COMINCIARE, type PastoGrande } from '@/lib/mazzo/etichette'
 import { eData, giornoPerEsteso, quando, settimanaDi } from '@/lib/giornata/settimana'
 import { NOME_TIPO_GIORNO, TIPI_GIORNO, type TipoGiorno } from '@/lib/giornata/modello'
@@ -32,6 +34,8 @@ import {
   registraFuori,
   saltaPasto,
   scartaPiatto,
+  sistemaPasti,
+  spostaPiatto,
   spuntaPasto,
   tieniPiatto,
 } from './azioni-giornata'
@@ -115,6 +119,14 @@ function Attrezzi({
   ricetta: RicettaDelPasto
   tenuta: boolean
 }) {
+  const altroPasto =
+    !ricetta.id.startsWith(PREFISSO_CATALOGO) || !ricetta.stessa
+      ? null
+      : pasto.fascia === 'cena'
+        ? 'pranzo'
+        : pasto.fascia === 'pranzo'
+          ? 'cena'
+          : null
   const voce =
     'flex min-h-12 w-full items-center gap-3 rounded-[1rem] px-3 text-left text-[0.9375rem] font-semibold text-inchiostro active:bg-fondo'
 
@@ -136,6 +148,16 @@ function Attrezzi({
         </summary>
 
         <div className="absolute right-0 z-10 mt-2 w-64 rounded-[1.4rem] bg-bianco p-1.5 shadow-sollevata ring-1 ring-bosco/5">
+          {altroPasto ? (
+            <form action={spostaPiatto}>
+              <input type="hidden" name="pasto" value={pasto.id} />
+              <input type="hidden" name="quando" value={altroPasto} />
+              <button type="submit" className={voce}>
+                <Icona nome={altroPasto} className="size-5 text-basilico" />
+                Mettila solo a {altroPasto}
+              </button>
+            </form>
+          ) : null}
           {ricetta.stessa ? (
             <>
               {tenuta ? null : (
@@ -208,16 +230,21 @@ function PastoFatto({ pasto, nome }: { pasto: Pasto; nome: string }) {
   )
 }
 
+type Spostata = { pasto: number; ricetta: number; titolo: string; fasce: string[]; ferma: boolean }
+
 function SchedaPasto({
   pasto,
   ricetta,
   kcal,
   tenuta,
+  spostata,
 }: {
   pasto: Pasto
   ricetta?: RicettaDelPasto
   kcal: number
   tenuta: boolean
+  /** La ricetta che stava qui fino a un attimo fa, e cos'e' successo. */
+  spostata: Spostata | null
 }) {
   const nome = eFascia(pasto.fascia) ? NOME_FASCIA[pasto.fascia] : pasto.fascia
 
@@ -251,6 +278,18 @@ function SchedaPasto({
       {ricetta ? <Attrezzi pasto={pasto} ricetta={ricetta} tenuta={tenuta} /> : null}
 
       <div className="p-5">
+        {spostata ? (
+          <Avviso tono={spostata.ferma ? undefined : 'verde'} className="mb-4">
+            <strong>{spostata.titolo}</strong>{' '}
+            {spostata.fasce.length === 1 ? `adesso è solo a ${spostata.fasce[0]}.` : 'non fa più un pasto da sola.'}{' '}
+            {spostata.ferma
+              ? 'Qui però non ho trovato altro da metterci: tieni qualche ricetta in più e riprova.'
+              : 'Al suo posto c’è questa.'}{' '}
+            <Link href={`/ricette/${spostata.ricetta}`} className="font-bold underline underline-offset-4">
+              Ci ho ripensato
+            </Link>
+          </Avviso>
+        ) : null}
         <Link href={`/cucina/${pasto.id}`} className="block">
           <h3 className="font-marchio text-[1.375rem] leading-[1.15] font-bold tracking-[-0.025em] text-inchiostro">
             {ricetta?.titolo ?? pasto.previsti.map((c) => c.nome).join(', ')}
@@ -346,15 +385,79 @@ function SchedaPasto({
   )
 }
 
+/** Quello che e' appena successo, letto dall'indirizzo e ricontrollato. */
+async function appenaSpostata(
+  utenteId: number,
+  p: { spostata?: string; ferma?: string; pasto?: string },
+): Promise<Spostata | null> {
+  const ricetta = Number(p.spostata ?? p.ferma)
+  const pasto = Number(p.pasto)
+
+  if (!Number.isInteger(ricetta) || ricetta <= 0 || !Number.isInteger(pasto)) return null
+
+  const scelta = await laScelta(utenteId, PREFISSO_CATALOGO + ricetta)
+
+  // Senza una scelta sua non e' successo niente: l'indirizzo l'ha scritto altri.
+  if (!scelta?.voluta) return null
+
+  const [carta] = await carteDi([ricetta])
+
+  return carta
+    ? { pasto, ricetta, titolo: carta.titolo, fasce: scelta.fasce, ferma: p.ferma !== undefined }
+    : null
+}
+
+/** I pasti in arrivo che non tornano piu', detti per nome e cambiati in un tocco. */
+function Sistema({ pasti }: { pasti: DaSistemare[] }) {
+  const pesanti = pasti.filter((p) => p.motivo === 'peso').length
+
+  return (
+    <form action={sistemaPasti} className="scheda mt-5 p-5">
+      <h2 className="font-marchio text-xl leading-tight font-bold tracking-[-0.02em]">
+        {pasti.length === 1 ? 'Un pasto è da cambiare' : `${pasti.length} pasti sono da cambiare`}
+      </h2>
+      <p className="mt-1 text-[0.9375rem] text-fumo">
+        {pesanti === pasti.length
+          ? 'Per perdere peso c’è di meglio: hanno dentro troppi grassi.'
+          : pesanti === 0
+            ? 'Non sono ricette per quel pasto.'
+            : 'Alcuni non sono per quel pasto, altri sono troppo grassi per perdere peso.'}{' '}
+        Se uno lo vuoi lo stesso, lascialo.
+      </p>
+      <ul className="my-3 divide-y divide-bordo">
+        {pasti.map((p) => (
+          <li key={p.id}>
+            <Link href={`/cucina/${p.id}`} className="flex min-h-12 items-center justify-between gap-3 py-2.5">
+              <span className="min-w-0">
+                <span className="block leading-snug font-bold">{p.titolo}</span>
+                <span className="block text-sm text-fumo first-letter:uppercase">
+                  {giornoPerEsteso(p.data)}, {p.fascia}
+                </span>
+              </span>
+              <span className="pillola shrink-0 bg-limone-tenue text-inchiostro">
+                {p.motivo === 'peso' ? 'Troppo grasso' : `Non da ${p.fascia}`}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <Invia attesa="Cambio i pasti…" className="bottone w-full">
+        {pasti.length === 1 ? 'Cambialo' : 'Cambiali tutti'}
+      </Invia>
+    </form>
+  )
+}
+
 export default async function Oggi({
   searchParams,
 }: {
-  searchParams: Promise<{ giorno?: string }>
+  searchParams: Promise<{ giorno?: string; spostata?: string; ferma?: string; pasto?: string }>
 }) {
   // Il giorno guardato sta nell'indirizzo, cosi' e' un link che si condivide e
   // che il tasto indietro riporta indietro. Senza, e' oggi - ed e' giusto che
   // sia oggi: domani questa stessa pagina mostra domani da sola.
-  const chiesto = (await searchParams).giorno
+  const parametri = await searchParams
+  const chiesto = parametri.giorno
   const data = eData(chiesto) ? chiesto : oggi()
   const eOggi = data === oggi()
 
@@ -368,6 +471,8 @@ export default async function Oggi({
   let senzaStrumenti = false
   let domande: Domanda[] = []
   let titoli = new Map<number, string>()
+  let fuoriPosto: DaSistemare[] = []
+  let spostata: Spostata | null = null
   let mazzo: { tenute: Record<string, number>; mancano: PastoGrande[]; daRifare: boolean } | null = null
 
   const utente = await utenteCorrente()
@@ -400,6 +505,8 @@ export default async function Oggi({
         mancano,
         daRifare: mancano.length === 0 && (await proposteInArrivo(utenteId)) >= 3,
       }
+      fuoriPosto = await daSistemare(utenteId)
+      spostata = await appenaSpostata(utenteId, parametri)
     }
 
     if (giorno) {
@@ -568,6 +675,8 @@ export default async function Oggi({
         </form>
       ) : null}
 
+      {fuoriPosto.length > 0 && !passato && !mazzo?.daRifare ? <Sistema pasti={fuoriPosto} /> : null}
+
       {scoperte.length > 0 ? (
         <Avviso className="mt-5" icona="calendario">
           <strong>Questo mese ti manca qualcosa.</strong>{' '}
@@ -635,6 +744,7 @@ export default async function Oggi({
                 ricetta={ricette.get(pasto.id)}
                 kcal={kcal.get(pasto.id) ?? 0}
                 tenuta={pasto.ricettaLibro !== null && tenute.has(pasto.ricettaLibro)}
+                spostata={spostata?.pasto === pasto.id ? spostata : null}
               />
             ))}
           </div>
