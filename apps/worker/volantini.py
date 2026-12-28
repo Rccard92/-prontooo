@@ -104,7 +104,7 @@ class Trovati:
 
 # Da alzare quando si migliora il modo di cercare: chi l'altra volta non ha
 # trovato niente si riguarda subito, invece che il giorno dopo.
-LETTORE = "lettore-2"
+LETTORE = "lettore-3"
 
 # Un PDF che non e' il volantino: regolamenti, informative, moduli, bilanci. E
 # i volantini che non sono di spesa: Lidl pubblica anche quello dei viaggi.
@@ -124,6 +124,15 @@ UN_IMMAGINE = re.compile(
     rf"""["'(=,\s]({UN_INDIRIZZO}\.(?:jpe?g|png|webp)(?:\?[^"'()\s<>\\,]*)?)""", re.IGNORECASE
 )
 
+# Conad mostra solo l'anteprima, ma l'anteprima sta "dentro" l'indirizzo del PDF:
+# .../2026-26-integrativa-sicilia.pdf/renditions/previewvol.webp
+UN_PDF_CON_ANTEPRIMA = re.compile(rf"""["'(=]({UN_INDIRIZZO}\.pdf)/renditions/""", re.IGNORECASE)
+
+# Eurospin l'elenco lo carica dopo, da un file di dati.
+UN_ELENCO = re.compile(rf"""["'(=]({UN_INDIRIZZO}\.json(?:\?[^"'()\s<>\\]*)?)["')]""", re.IGNORECASE)
+UN_TESTO_LINK = re.compile(rf"""["']((?:https:)?//?{UN_INDIRIZZO})["']""")
+NON_E_UNA_PAGINA = re.compile(r"\.(?:css|js|mjs|svg|ico|woff2?|jpe?g|png|webp|avif|gif)(?:$|\?)", re.IGNORECASE)
+
 # Lidl serve i volantini da qui, col nome che sta nell'indirizzo della pagina.
 VOLANTINO_LIDL = re.compile(r"/l/it/volantini/([a-z0-9-]+)", re.IGNORECASE)
 
@@ -136,7 +145,7 @@ def in_chiaro(testo: str) -> str:
 def pdf_in(testo: str, base: str) -> list[str]:
     visti: list[str] = []
 
-    for grezzo in UN_PDF.findall(testo):
+    for grezzo in UN_PDF.findall(testo) + UN_PDF_CON_ANTEPRIMA.findall(testo):
         intero = urljoin(base, grezzo)
 
         if not NON_E_UN_VOLANTINO.search(intero) and intero not in visti:
@@ -261,6 +270,71 @@ def assaggio(testo: str, tipo: str) -> str:
     return f"{tipo}, {len(testo)} caratteri, {testo.lower().count('<img')} img | {' '.join(risorse[:14])} | {stretto}"[:3000]
 
 
+def elenchi_in(testo: str, base: str) -> list[str]:
+    """I file di dati che parlano di volantini, restando in casa."""
+    trovati = [urljoin(base, g) for g in UN_ELENCO.findall(testo)]
+
+    return list(dict.fromkeys(u for u in trovati if PARLA_DI_VOLANTINI.search(u) and sito_di(u) == sito_di(base)))
+
+
+def link_nei_dati(testo: str, base: str) -> list[str]:
+    """In un file di dati i link non hanno `href`: sono testi come gli altri."""
+    trovati = [urljoin(base, g) for g in UN_TESTO_LINK.findall(testo)]
+
+    return list(
+        dict.fromkeys(
+            u
+            for u in trovati
+            if PARLA_DI_VOLANTINI.search(u)
+            and sito_di(u) == sito_di(base)
+            and not NON_E_UNA_PAGINA.search(u)
+            and not NON_E_UN_VOLANTINO.search(u)
+        )
+    )
+
+
+def indizi(cliente: httpx.Client, testo: str, base: str) -> str:
+    """Una pagina vuota che si riempie da sola: dove va a prendere i dati.
+
+    Si guarda solo quando non s'e' trovato niente, e serve a chi legge i log.
+    """
+    righe: list[str] = []
+
+    for script in list(dict.fromkeys(re.findall(r"""["'(]([^"'()\s]+?/_nuxt/[^"'()\s]+?\.js)["')]""", testo)))[:14]:
+        try:
+            codice = scarica(cliente, urljoin(base, script), 3 * 1024 * 1024)[0].decode("utf-8", "replace")
+        except httpx.HTTPError:
+            continue
+
+        for trovato in re.finditer(r"(?i)[^;]{0,80}[`\"'/](?:promotions?|flyers?|publications?|viewer|pages)\b[^;]{0,120}", codice):
+            righe.append(re.sub(r"\s+", " ", trovato.group(0)))
+
+    return " ¦ ".join(list(dict.fromkeys(righe))[:14])[:2800]
+
+
+def vicine(cliente: httpx.Client, copertina: str) -> str:
+    """Se dalla copertina si arriva alle altre pagine cambiando un numero."""
+    cartella, _, nome = copertina.rpartition("/")
+    radice = nome.rsplit(".", 1)[0]
+    prove = [
+        re.sub(r"^\d+", lambda m: str(int(m[0]) + 1).zfill(len(m[0])), nome),
+        re.sub(r"\d+(?=\.\w+$)", lambda m: str(int(m[0]) + 1).zfill(len(m[0])), nome),
+        f"{radice}.pdf",
+    ]
+    esiti = []
+
+    for prova in dict.fromkeys(p for p in prove if p != nome):
+        try:
+            _, tipo, _ = scarica(cliente, f"{cartella}/{prova}")
+            esiti.append(f"{prova} {tipo}")
+        except httpx.HTTPStatusError as errore:
+            esiti.append(f"{prova} {errore.response.status_code}")
+        except httpx.HTTPError:
+            esiti.append(f"{prova} niente")
+
+    return ", ".join(esiti)
+
+
 def sito_di(indirizzo: str) -> str:
     """ "flyer.eurospin.com" e "www.eurospin.it" sono la stessa casa: "eurospin"."""
     pezzi = (urlparse(indirizzo).hostname or "").split(".")
@@ -284,7 +358,11 @@ def link_in(testo: str, base: str) -> list[str]:
 
         intero = urljoin(base, collegamento.strip())
 
-        if sito_di(intero) != sito_di(base) or NON_E_UN_VOLANTINO.search(intero):
+        if (
+            sito_di(intero) != sito_di(base)
+            or NON_E_UN_VOLANTINO.search(intero)
+            or NON_E_UNA_PAGINA.search(intero)
+        ):
             continue
 
         lidl = VOLANTINO_LIDL.search(intero)
@@ -377,12 +455,29 @@ def cerca(cliente: httpx.Client, radice: str) -> Trovati:
                 or (sfogliabili_in(chiaro, finale) if PARLA_DI_VOLANTINI.search(finale) else [])
             )
 
+            in_casa = lambda u: u not in esito.viste and u not in da_vedere
+
             for figlio in link_in(chiaro, finale):
-                if figlio not in esito.viste and figlio not in da_vedere:
+                if in_casa(figlio):
                     da_vedere.append(figlio)
+
+            # L'elenco e quello che c'e' scritto dentro passano davanti a tutto.
+            elenco = link_nei_dati(chiaro, finale) if "json" in tipo else elenchi_in(chiaro, finale)
+            da_vedere[:0] = [u for u in elenco if in_casa(u)]
 
             if not nuovi and ("html" in tipo or "json" in tipo) and PARLA_DI_VOLANTINI.search(finale):
                 esito.assaggi.append(f"{finale}: {assaggio(chiaro, tipo)}")
+
+                if "json" in tipo:
+                    esito.assaggi.append(f"{finale} | dati: {re.sub(r'[ \t\r\n]+', ' ', chiaro)[:2800]}")
+
+                if "/_nuxt/" in chiaro and not any("| codice:" in a for a in esito.assaggi):
+                    esito.assaggi.append(f"{finale} | codice: {indizi(cliente, chiaro, finale)}")
+
+                copertina = re.search(r"""https://flyer\.[^"'\s\\]+?/files/[^"'\s\\]+?\.jpe?g""", chiaro)
+
+                if copertina and not any("| vicine:" in a for a in esito.assaggi):
+                    esito.assaggi.append(f"{copertina[0]} | vicine: {vicine(cliente, copertina[0])}")
 
         for volantino in nuovi:
             if volantino.chiave not in chiavi:
@@ -773,7 +868,7 @@ def raccogli_volantini(url_db: str) -> None:
                 if not trovati.volantini:
                     for vista in trovati.viste:
                         di(f"{fonte.insegna}: vista {vista}")
-                    for riga in trovati.assaggi[:4]:
+                    for riga in trovati.assaggi[:9]:
                         di(f"{fonte.insegna}: com'e' fatta {riga}")
 
                 for volantino in nuovi:

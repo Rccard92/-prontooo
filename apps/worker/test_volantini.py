@@ -40,6 +40,27 @@ class Trovare(unittest.TestCase):
 
         self.assertEqual(v.pdf_in(testo, "https://x.it/"), ["https://x.it/volantino-1.pdf"])
 
+    def test_conad_il_pdf_sta_dentro_l_anteprima(self) -> None:
+        testo = '<img src="https://www.conad.it/assets/v/2026-26-integrativa-sicilia.pdf/renditions/previewvol.webp?_u=98">'
+
+        self.assertEqual(
+            v.pdf_in(testo, "https://www.conad.it/volantini/x"),
+            ["https://www.conad.it/assets/v/2026-26-integrativa-sicilia.pdf"],
+        )
+
+    def test_eurospin_l_elenco_sta_in_un_file_di_dati(self) -> None:
+        pagina = '<div data-url="/content/eurospin/it/it/home/leaflet/x/flayerlisting.model.json"></div><i data-a="/menu.model.json"></i>'
+        base = "https://www.eurospin.com/it-it/volantino/"
+
+        self.assertEqual(
+            v.elenchi_in(pagina, base),
+            ["https://www.eurospin.com/content/eurospin/it/it/home/leaflet/x/flayerlisting.model.json"],
+        )
+
+        dati = '{"img":"https://flyer.eurospin.com/files/a/01.jpg","link":"https://flyer.eurospin.com/it-it/promozioni/p01","f":"https://facebook.com/offerte"}'
+
+        self.assertEqual(v.link_nei_dati(dati, base), ["https://flyer.eurospin.com/it-it/promozioni/p01"])
+
     def test_ne_il_fisco_ne_i_viaggi(self) -> None:
         for nome in ("TCF%20CONAD%20-%20Strategia%20fiscale", "I-viaggi-del-mese-Lidl-Viaggi-00"):
             self.assertEqual(v.pdf_in(f'"https://www.conad.it/{nome}.pdf"', "https://www.conad.it/"), [])
