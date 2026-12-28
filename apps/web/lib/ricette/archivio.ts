@@ -4,7 +4,7 @@ import { alimenti, db, ricettaIngredienti, ricette } from '@prontooo/db'
 
 import { RUOLI_IN_CATALOGO, classifica } from './fasce'
 import { cercaNel, chiaveConfigurata, leggiIngredienti } from './normalizza'
-import { comeAlimento, descriviRighe } from './nuovi-alimenti'
+import { comeAlimento, descriviRighe, eAroma } from './nuovi-alimenti'
 import { type IngredienteRiconosciuto, converti, postiMinimi } from './posti'
 import { nutrientiDi, sommaNutrienti } from '../lista/modello'
 
@@ -463,7 +463,11 @@ export async function daNormalizzare(): Promise<number> {
  * giro sarebbero state una in piu'.
  */
 async function vocabolario() {
-  return db().select().from(alimenti).orderBy(asc(alimenti.nome))
+  const tutti = await db().select().from(alimenti).orderBy(asc(alimenti.nome))
+
+  // Un'erba entrata per sbaglio come stima non deve finire nel prompt, senno'
+  // ogni ricetta dopo ci si aggancia.
+  return tutti.filter((a) => !(a.stimato && eAroma(a.nome)))
 }
 
 type Vocaboli = Awaited<ReturnType<typeof vocabolario>>
@@ -496,7 +500,7 @@ async function aggiungiNuovi(
 
     if (!d) continue
 
-    if (d.cosa === 'non_si_mangia') {
+    if (d.cosa === 'non_si_mangia' || eAroma(d.nome)) {
       nuovi[i] = { ...letti[i]!, tipo: 'libero' }
       continue
     }

@@ -215,6 +215,8 @@ Ogni carta arriva con una **proposta** (`propostaPerRicetta`), perche' confermar
 
 **Pranzi e cene si sfogliano separati** (`/mazzo/piatti?pasto=pranzo|cena`): a pranzo primi e piatti unici, a cena secondi, contorni e piatti unici senza cereali. Finche' non ce ne sono otto a testa (`PER_COMINCIARE`) la pagina di oggi li chiede; quando bastano propone "Metti le mie ricette", che rifa' i giorni pronti. A chi ha la dieta in PDF non si chiede niente.
 
+**Una pagina aperta durante un deploy non salva piu' niente**: il server non riconosce le sue azioni. `ricaricaSeVecchia` (`lib/pagina-vecchia.ts`) la ricarica da sola, nel mazzo e nella pagina d'errore. Un'azione nuova chiamata da JavaScript deve passarci.
+
 Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in mano, cosi' non si aspetta mai. "Riporta l'ultima" aspetta che il salvataggio sia arrivato prima di cancellarlo, altrimenti arriverebbe dopo e la carta resterebbe decisa.
 
 ## La settimana dal mazzo

@@ -33,3 +33,9 @@ test('quello mai visto passa davanti', () => {
     'Quinoa',
   ])
 })
+
+test('la roba di dispensa imparata da sola non si chiede', () => {
+  const imparati = ['Zucchero di canna', 'Farina di riso', 'Lievito madre', 'Brodo di pesce', 'Tomini']
+
+  assert.deepEqual(daChiedere(imparati, nessuno, new Set(imparati)), ['Tomini'])
+})

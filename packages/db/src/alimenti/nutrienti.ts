@@ -132,6 +132,7 @@ const RIGHE: Riga[] = [
   // Colazione: spalmabili e semi
   ['Marmellata senza zuccheri aggiunti', 140, 0.5, 32, 0.2, 1.5, 'dispensa'],
   ['Miele', 304, 0.3, 82, 0, 0, 'dispensa'],
+  ['Zucchero', 392, 0, 100, 0, 0, 'dispensa'],
   ['Crema di nocciole 100%', 628, 15, 8, 61, 7, 'dispensa'],
   ['Burro di arachidi', 588, 25, 20, 50, 6, 'dispensa'],
   ['Ricotta spalmabile', 146, 8.8, 3.5, 10.9, 0, 'frigo'],

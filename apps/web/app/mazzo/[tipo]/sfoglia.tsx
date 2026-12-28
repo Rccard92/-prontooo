@@ -16,6 +16,7 @@ import {
   type TipoMazzo,
 } from '@/lib/mazzo/etichette'
 import { NOME_STAGIONE, STAGIONI_ANNO, type Stagione } from '@/lib/mazzo/stagioni'
+import { ricaricaSeVecchia } from '@/lib/pagina-vecchia'
 
 import { Icona, type NomeIcona } from '../../componenti/icone'
 import { FotoPiatto } from '../../componenti/piatto'
@@ -111,6 +112,8 @@ export function Sfoglia({
         })
 
         if (nuove.length === 0) setEsaurito(true)
+      } catch (errore) {
+        if (!ricaricaSeVecchia(errore)) setAvviso('Non riesco a prendere altre ricette. Controlla la connessione.')
       } finally {
         chiedendo.current = false
       }
@@ -147,12 +150,19 @@ export function Sfoglia({
       if (voluta && corrente.nuovi.length > 0) setSaputi((s) => new Set([...s, ...corrente.nuovi]))
 
       const salvataggio = salvaCarta(tipo, corrente.chiave, voluta, etichette)
-        .catch(() => false)
-        .then((ok) => {
-          if (!ok) setAvviso(`Non sono riuscito a salvare «${fatta.carta.titolo}». Riprova.`)
+        .then(
+          (ok) => {
+            if (!ok) setAvviso(`Non sono riuscito a salvare «${fatta.carta.titolo}». Riprova.`)
 
-          return ok
-        })
+            return ok
+          },
+          (errore) => {
+            if (!ricaricaSeVecchia(errore))
+              setAvviso(`Non sono riuscito a salvare «${fatta.carta.titolo}». Riprova.`)
+
+            return false
+          },
+        )
         .finally(() => salvataggi.current.delete(fatta.carta.chiave))
 
       salvataggi.current.set(corrente.chiave, salvataggio)
@@ -191,7 +201,11 @@ export function Sfoglia({
       }, 200)
     }
 
-    const cambiati = await rispondi(nome, piace).catch(() => null)
+    const cambiati = await rispondi(nome, piace).catch((errore) => {
+      ricaricaSeVecchia(errore)
+
+      return null
+    })
 
     if (cambiati === null) setAvviso(`Non sono riuscito a salvare la risposta su «${nome}». Riprova dal profilo.`)
     else if (!piace) {

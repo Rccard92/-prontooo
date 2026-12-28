@@ -120,6 +120,16 @@ export async function descriviRighe(righe: string[]): Promise<Descritto[]> {
   return lette as unknown as Descritto[]
 }
 
+/**
+ * Erbe e spezie: si scrivono e non si pesano, anche se il modello le chiama
+ * verdura. Un prezzemolo che diventa il contorno del pasto non e' un pasto.
+ */
+export function eAroma(nome: string): boolean {
+  return /^(?:prezzemol|basilic|rosmarin|salvia|timo|maggioran|origan|mentucc|mentin|menta|alloro|coriandol|aneto|erba cipollina|erbe|dragoncell|cerfogli|santoregg|finocchiett|spezi|peperoncin|paprik|curry|curcum|cumin|cannell|noce moscata|chiod|zafferan|anice|cardamom|ginepr|vanigli|vanillin|aroma|colorant|semi di cumin)/i.test(
+    nome.trim(),
+  )
+}
+
 const RUOLO: Record<Gruppo, string[]> = {
   cereale: ['base'],
   tubero: ['base'],

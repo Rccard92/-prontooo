@@ -34,6 +34,10 @@ export const INSOLITI = [
 
 const ELENCO = new Set(INSOLITI)
 
+/** Roba di dispensa: anche se l'ha appena imparata, "ti piace la farina?" non si chiede. */
+const SCONTATI =
+  /zuccher|farin|fecol|amido|maizena|lievit|semol|pangrattat|\bpan[ei]\b|\bpasta\b|\briso\b|brod|\bacet|\bvino\b|\bsale\b|\bacqua\b|\bolio\b|margarin|strutto|gelatin|passata|polpa di pomodor|prezzemol/i
+
 /**
  * Cosa chiedere di questa ricetta, dal piu' strano.
  *
@@ -46,7 +50,7 @@ export function daChiedere(
   stimati: ReadonlySet<string>,
 ): string[] {
   const nuovi = [...new Set(ingredienti)].filter(
-    (n): n is string => n !== null && !noti.has(n) && (ELENCO.has(n) || stimati.has(n)),
+    (n): n is string => n !== null && !noti.has(n) && (ELENCO.has(n) || (stimati.has(n) && !SCONTATI.test(n))),
   )
 
   return nuovi.sort((a, b) => Number(stimati.has(b)) - Number(stimati.has(a)))

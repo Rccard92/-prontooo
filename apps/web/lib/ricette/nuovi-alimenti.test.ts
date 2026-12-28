@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { ammesso, nonMangia } from '../nutrizione/esclusioni'
-import { type Descritto, comeAlimento } from './nuovi-alimenti'
+import { type Descritto, comeAlimento, eAroma } from './nuovi-alimenti'
 
 const wakame: Descritto = {
   posizione: 0, cosa: 'alimento', nome: 'alga wakame', gruppo: 'verdura', contiene: [], carne: false,
@@ -52,4 +52,9 @@ test('quello che non torna si butta', () => {
   assert.equal(comeAlimento({ ...wakame, gruppo: 'alghe' }, 'x'), null)
   assert.equal(comeAlimento({ ...wakame, nome: '20 g di alga' }, 'x'), null)
   assert.equal(comeAlimento({ ...wakame, cosa: 'non_si_capisce' }, 'x'), null)
+})
+
+test('le erbe non diventano verdura', () => {
+  for (const n of ['Prezzemolo', 'erba cipollina']) assert.ok(eAroma(n), n)
+  for (const n of ['Mizuna rossa', 'Finocchi']) assert.ok(!eAroma(n), n)
 })

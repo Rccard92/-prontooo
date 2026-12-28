@@ -2,6 +2,8 @@
 
 import { useEffect } from 'react'
 
+import { ricaricaSeVecchia } from '@/lib/pagina-vecchia'
+
 import { Vuoto } from './componenti/ui'
 
 /** Qualcosa si e' rotto in una pagina: si dice, e si da' un modo di uscirne. */
@@ -12,7 +14,9 @@ export default function Errore({
   error: Error & { digest?: string }
   retry: () => void
 }) {
-  useEffect(() => console.error(error), [error])
+  useEffect(() => {
+    if (!ricaricaSeVecchia(error)) console.error(error)
+  }, [error])
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col justify-center px-5 py-10">

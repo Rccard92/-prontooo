@@ -128,6 +128,7 @@ const VOCI: VoceAlimento[] = [
   // ---------- Colazione: spalmabili e semi ----------
   { nome: 'Marmellata senza zuccheri aggiunti', gruppo: 'dolce', ruoli: ['spalmabile'], fasce: ['colazione'], quantita: 30, unita: 'g' },
   { nome: 'Miele', gruppo: 'dolce', ruoli: ['spalmabile'], fasce: ['colazione'], quantita: 15, unita: 'g', etichette: ['zuccheri'] },
+  { nome: 'Zucchero', gruppo: 'dolce', ruoli: ['spalmabile'], fasce: ['colazione'], quantita: 10, unita: 'g', etichette: ['zuccheri'] },
   { nome: 'Crema di nocciole 100%', gruppo: 'frutta_secca', ruoli: ['spalmabile'], fasce: ['colazione'], quantita: 20, unita: 'g', etichette: ['frutta_guscio'] },
   { nome: 'Burro di arachidi', gruppo: 'frutta_secca', ruoli: ['spalmabile'], fasce: ['colazione'], quantita: 20, unita: 'g', etichette: ['proteico'] },
   { nome: 'Ricotta spalmabile', gruppo: 'latticino', ruoli: ['spalmabile'], fasce: ['colazione'], quantita: 50, unita: 'g', etichette: ['lattosio'] },
