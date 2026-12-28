@@ -12,6 +12,9 @@ import { settimanaDi, sposta } from '@/lib/giornata/settimana'
 import { leggiStrumenti } from '@/lib/cucina/strumenti'
 import { leggiCosaTogliere } from '@/lib/nutrizione/attenuazioni'
 import { erroreLink, leggiSupermercati } from '@/lib/offerte/insegne'
+import { eSottopeso } from '@/lib/nutrizione/bmi'
+import { registraPeso } from '@/lib/peso/archivio'
+import { leggiProfilo } from '@/lib/profilo/leggi'
 import { FASCE } from '@/lib/ricette/fasce'
 import { CONDIZIONI, chiaveRegola } from '@/lib/nutrizione/condizioni'
 import { stimati } from '@/lib/gusti/noti'
@@ -74,6 +77,14 @@ export async function salvaCorpo(dati: FormData) {
     redirect('/benvenuto/corpo?errore=' + encodeURIComponent('Qualcuno di questi numeri non torna.'))
   }
 
+  // Il primo peso e' il punto di partenza: si segna subito anche fra le misure.
+  // Chi torna indietro senza cambiarlo non sta dicendo di essersi ripesato.
+  const utenteId = await utenteObbligatorio()
+
+  if (Number((await leggiProfilo(utenteId))?.pesoKg ?? 0) !== Number(pesoKg.toFixed(2))) {
+    await registraPeso(utenteId, pesoKg)
+  }
+
   await scrivi(
     { sesso, eta: Math.round(eta), altezza: Math.round(altezza), pesoKg: pesoKg.toFixed(2) },
     'corpo',
@@ -86,6 +97,13 @@ export async function salvaMovimento(dati: FormData) {
 
   if (!attivita || !obiettivo) {
     redirect('/benvenuto/movimento?errore=' + encodeURIComponent('Scegli tutt e due.'))
+  }
+
+  if (obiettivo === 'dimagrire' && eSottopeso(await leggiProfilo(await utenteObbligatorio()))) {
+    redirect(
+      '/benvenuto/movimento?errore=' +
+        encodeURIComponent('Per la tua altezza sei già sotto il peso normale: «Perdere peso» non te lo posso mettere.'),
+    )
   }
 
   await scrivi({ attivita, obiettivo }, 'movimento')

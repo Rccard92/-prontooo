@@ -256,6 +256,16 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 
 Cambiare il profilo non riscrive i giorni gia' pronti: dopo il salvataggio c'e' "Rifai i pasti da oggi" (`rifaiGiorni`), che lascia stare quelli mangiati e quelli bloccati.
 
+### Il peso e il BMI
+
+`lib/peso/archivio.ts` e `lib/nutrizione/bmi.ts`.
+
+- **Il peso e' uno solo**: ogni misura passa da `registraPeso`, e nel profilo c'e' sempre la piu' recente per data. Prima le misure dello storico non toccavano il profilo, e chi perdeva cinque chili teneva le porzioni vecchie
+- **Il BMI fa vedere, non decide**: ne' ricette ne' grammi escono da li'. Sta nello storico e nel profilo, con la partenza, quanto manca alla norma e, dall'obesita', la tappa prima
+- **L'unica cosa che ferma e' "perdere peso" a chi e' sottopeso**: nel benvenuto, nel profilo, e quando una misura scende sotto. Il conto (`fabbisognoDi`, `vuoleDimagrire`) lo ignora comunque
+- **Sotto i 18 anni non si dice niente**: servono le curve di crescita, non le soglie degli adulti
+- Ognuno vede il suo e basta, anche in casa condivisa
+
 ## La casa condivisa
 
 `lib/casa/archivio.ts`. `conviventi(utenteId)` da' gli id di chi abita insieme, e mai una lista vuota. Si usa **solo** per dispensa, spesa, prezzi e ricette di casa: corpo, salute, mazzo e giornate restano filtrati per utente. Le righe restano firmate da chi le ha messe; uscendo, la dispensa va a chi resta.

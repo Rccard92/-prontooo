@@ -415,6 +415,8 @@ Fase 17 Ti piace?              →  fatta: allergie divise dai gusti, domanda su
                                   ingredienti fuori elenco stimati, pranzi e cene sfogliati separati
 Fase 18 Correggi dal pasto     →  fatta: "solo a pranzo" in un tocco, i primi letti male tornano primi,
                                   panna e salumi contano per chi vuole perdere peso, pasti da sistemare
+Fase 19 BMI                    →  fatta: scala e strada verso la norma, un peso solo fra storico e
+                                  profilo, "perdere peso" fermo per chi e' sottopeso
 
 Le fasi 9-13 sono state scritte insieme, su richiesta esplicita, e provate col modello finto e
 il telefono simulato. Restano da provare sul telefono vero: la fotocamera, la lettura delle foto

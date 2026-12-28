@@ -5,6 +5,8 @@ import { db, pesi } from '@prontooo/db'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { resoconto } from '@/lib/giornata/storico'
+import { NOME_FASCIA_BMI, leggiBmi } from '@/lib/nutrizione/bmi'
+import { leggiProfilo } from '@/lib/profilo/leggi'
 import { NOME_FASCIA, eFascia } from '@/lib/ricette/fasce'
 
 import { Pagina, Torna } from '../componenti/ui'
@@ -67,6 +69,7 @@ export default async function Resoconto({
 
   const primo = misure[misure.length - 1]
   const ultimo = misure[0]
+  const lettura = ultimo ? leggiBmi({ ...(await leggiProfilo(utenteId)), pesoKg: ultimo.kg }) : null
   const variazione = primo && ultimo ? Number(ultimo.kg) - Number(primo.kg) : null
 
   return (
@@ -234,6 +237,11 @@ export default async function Resoconto({
                       ? ` · ${variazione > 0 ? '+' : ''}${variazione.toFixed(1)} kg in ${misure.length} misurazioni`
                       : ''}
                   </p>
+                  {lettura ? (
+                    <p className="cifre mt-1 text-inchiostro">
+                      BMI {lettura.valore.toFixed(1)}, {NOME_FASCIA_BMI[lettura.fascia].toLowerCase()}
+                    </p>
+                  ) : null}
                   <ul className="cifre mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-fumo">
                     {misure.map((m) => (
                       <li key={m.data}>

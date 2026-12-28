@@ -1,4 +1,5 @@
 import { eq } from 'drizzle-orm'
+import Link from 'next/link'
 import { redirect } from 'next/navigation'
 
 import { db, profilo as tabellaProfilo } from '@prontooo/db'
@@ -8,6 +9,8 @@ import { leggiCosaTogliere } from '@/lib/nutrizione/attenuazioni'
 import { CONDIZIONI, chiaveRegola, esclusioniSuggeriteDa } from '@/lib/nutrizione/condizioni'
 import { stimati } from '@/lib/gusti/noti'
 import { leggiDaEvitare, riassunto } from '@/lib/nutrizione/gusti'
+import { eSottopeso, leggiBmi } from '@/lib/nutrizione/bmi'
+import { storiaPeso, registraPeso } from '@/lib/peso/archivio'
 import { ESCLUSIONI, IMPOSTAZIONI } from '@/lib/nutrizione/impostazioni'
 import {
   ATTIVITA,
@@ -25,6 +28,7 @@ import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { erroreLink, leggiSupermercati } from '@/lib/offerte/insegne'
 import { GIORNI, PROFILO_PREDEFINITO, leggiProfilo } from '@/lib/profilo/leggi'
 
+import { Bmi } from '../componenti/bmi'
 import { Contatore } from '../componenti/contatore'
 import { NonMiPiace } from '../componenti/gusti'
 import { Icona, type NomeIcona } from '../componenti/icone'
@@ -136,6 +140,12 @@ async function salva(dati: FormData) {
   const strumenti = leggiStrumenti((campo) => dati.get(campo))
   const prima = await leggiProfilo(utenteId)
 
+  // Il peso si segna solo se e' cambiato: salvare un'altra voce non e' pesarsi.
+  if (Number(prima?.pesoKg ?? 0) !== Number(corpo.pesoKg.toFixed(2))) await registraPeso(utenteId, corpo.pesoKg)
+
+  const troppoMagro =
+    eSottopeso(corpo) && (corpo.obiettivo === 'dimagrire' || impostazione === 'dimagrire')
+
   const valori = {
     // Il profilo porta l'id dell'utente: uno e uno solo per pannello.
     id: utenteId,
@@ -147,14 +157,17 @@ async function salva(dati: FormData) {
     daEvitare: leggiDaEvitare(dati, [...(await stimati())]),
     esclusioni: cosaTogliere.esclusioni as string[],
     attenuazioni: cosaTogliere.attenuazioni as string[],
-    impostazione: IMPOSTAZIONI.some((i) => i.id === impostazione) ? impostazione : 'equilibrata',
+    impostazione:
+      IMPOSTAZIONI.some((i) => i.id === impostazione) && !(troppoMagro && impostazione === 'dimagrire')
+        ? impostazione
+        : 'equilibrata',
     settimaneAntiRipetizione: numero(dati, 'antiRipetizione', 3),
     sesso: corpo.sesso,
     eta: corpo.eta,
     altezza: corpo.altezza,
     pesoKg: corpo.pesoKg.toFixed(2),
     attivita: corpo.attivita,
-    obiettivo: corpo.obiettivo,
+    obiettivo: troppoMagro && corpo.obiettivo === 'dimagrire' ? 'mantenere' : corpo.obiettivo,
     condizioni,
     regoleSpente,
     supermercati: negozi.scelti,
@@ -173,7 +186,7 @@ async function salva(dati: FormData) {
     )
   }
 
-  redirect('/profilo?salvato=1')
+  redirect(`/profilo?salvato=1${troppoMagro ? '&fermato=1' : ''}`)
 }
 
 /** Una voce del profilo: chiusa dice com'e' adesso, aperta si cambia. */
@@ -218,9 +231,9 @@ function Sezione({
 export default async function Profilo({
   searchParams,
 }: {
-  searchParams: Promise<{ errore?: string; salvato?: string; casa?: string; apri?: string }>
+  searchParams: Promise<{ errore?: string; salvato?: string; fermato?: string; casa?: string; apri?: string }>
 }) {
-  const { errore, salvato: appenaSalvato, casa: erroreCasa, apri: aperta } = await searchParams
+  const { errore, salvato: appenaSalvato, fermato, casa: erroreCasa, apri: aperta } = await searchParams
   const utenteId = await utenteObbligatorio()
   const casa = await laCasa(utenteId)
   const salvato = await leggiProfilo(utenteId)
@@ -242,6 +255,8 @@ export default async function Profilo({
 
   const conto = datiCompleti(corpo) ? fabbisognoDi(corpo) : null
   const primaVolta = conto === null
+  const lettura = leggiBmi(corpo)
+  const { partenza } = await storiaPeso(utenteId, 1)
 
   // Si legge qui, sul server, e arriva alla pagina gia' scritto: e' lo stesso
   // valore che `registra` confronta, quindi non c'e' modo che quello mostrato
@@ -265,6 +280,12 @@ export default async function Profilo({
       {errore ? (
         <Avviso tono="rosso" className="mt-5">
           {errore}
+        </Avviso>
+      ) : null}
+      {fermato ? (
+        <Avviso className="mt-5">
+          «Perdere peso» non l&rsquo;ho messo: per la tua altezza sei già sotto il peso normale. Ho lasciato
+          porzioni per restare come sei.
         </Avviso>
       ) : null}
       {appenaSalvato ? (
@@ -302,6 +323,20 @@ export default async function Profilo({
           <p className="cifre relative mt-3.5 text-sm text-bianco/75">
             È una stima: stando fermo ne consumi {conto.basale}. Se hai una dieta vera, vince quella.
           </p>
+        </section>
+      ) : null}
+
+      {lettura && corpo.altezza && corpo.pesoKg ? (
+        <section className="scheda mt-4 p-5">
+          <Bmi
+            lettura={lettura}
+            altezza={corpo.altezza}
+            partenza={partenza && Number(partenza.kg) !== corpo.pesoKg ? Number(partenza.kg) : null}
+            adessoKg={corpo.pesoKg}
+          />
+          <Link href="/storico#peso" className="bottone-chiaro mt-4 w-full">
+            Segna il peso di oggi
+          </Link>
         </section>
       ) : null}
 

@@ -13,6 +13,7 @@ import {
   datiCompleti,
   fabbisognoDi,
 } from '@/lib/nutrizione/fabbisogno'
+import { NOME_FASCIA_BMI, leggiBmi } from '@/lib/nutrizione/bmi'
 import { conteggio } from '@/lib/mazzo/archivio'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 import { FASCE, NOME_FASCIA } from '@/lib/ricette/fasce'
@@ -83,6 +84,7 @@ export default async function Benvenuto({
     obiettivo: (p?.obiettivo ?? undefined) as DatiCorpo['obiettivo'] | undefined,
   }
 
+  const lettura = leggiBmi(p)
   const conto = datiCompleti(corpo) ? fabbisognoDi(corpo) : null
 
   // Il passo prima ha appena chiesto come stai: se quello che hai acceso
@@ -180,6 +182,14 @@ export default async function Benvenuto({
 
             <fieldset>
               <legend className="nome-campo">Cosa vuoi ottenere</legend>
+              {lettura ? (
+                <p className="cifre mb-3 text-[0.9375rem] text-fumo">
+                  Il tuo BMI è {lettura.valore.toFixed(1).replace('.', ',')},{' '}
+                  {NOME_FASCIA_BMI[lettura.fascia].toLowerCase()}. Per la tua altezza il peso normale va da{' '}
+                  {Math.ceil(lettura.norma.da)} a {Math.floor(lettura.norma.a)} kg.
+                  {lettura.fascia === 'sottopeso' ? ' «Perdere peso» non si può scegliere.' : ''}
+                </p>
+              ) : null}
               <div className="grid gap-2">
                 {OBIETTIVI.map((o) => (
                   <label key={o} className="scelta">
@@ -188,6 +198,7 @@ export default async function Benvenuto({
                       type="radio"
                       name="obiettivo"
                       value={o}
+                      disabled={o === 'dimagrire' && lettura?.fascia === 'sottopeso'}
                       defaultChecked={(corpo.obiettivo ?? 'mantenere') === o}
                       className="spunta"
                     />

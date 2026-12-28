@@ -1,13 +1,18 @@
 import Link from 'next/link'
-import { desc, eq } from 'drizzle-orm'
 
-import { db, pesi } from '@prontooo/db'
+import type { Peso } from '@prontooo/db'
 
 import { utenteConProfilo } from '@/lib/accesso/sessione'
+import { oggi as oggiARoma } from '@/lib/giornata/componi'
 import { resoconto } from '@/lib/giornata/storico'
+import { SOGLIE, bmi, leggiBmi } from '@/lib/nutrizione/bmi'
+import { vuoleDimagrire } from '@/lib/nutrizione/limiti'
+import { storiaPeso } from '@/lib/peso/archivio'
+import { leggiProfilo } from '@/lib/profilo/leggi'
 import { NOME_FASCIA, eFascia } from '@/lib/ricette/fasce'
 import { NOME_TIPO_GIORNO, type TipoGiorno } from '@/lib/giornata/modello'
 
+import { Bmi, LimitiBmi, PropostaBmi } from '../componenti/bmi'
 import { Promemoria } from '../componenti/promemoria'
 import { Icona } from '../componenti/icone'
 import {
@@ -55,28 +60,35 @@ const nomeStato: Record<string, string> = {
   previsto: 'non registrato',
 }
 
-export default async function Storico() {
+export default async function Storico({
+  searchParams,
+}: {
+  searchParams: Promise<{ segnato?: string; errore?: string }>
+}) {
   let dati: Awaited<ReturnType<typeof resoconto>> | null = null
-  let misure: { id: number; data: string; kg: string }[] = []
+  let misure: Peso[] = []
+  let partenza: Peso | null = null
+  let p: Awaited<ReturnType<typeof leggiProfilo>> = null
+
+  const { segnato, errore: sbagliato } = await searchParams
 
   const utenteId = await utenteConProfilo()
 
   try {
     dati = await resoconto(utenteId, 30)
-    misure = await db()
-      .select()
-      .from(pesi)
-      .where(eq(pesi.utenteId, utenteId))
-      .orderBy(desc(pesi.data))
-      .limit(12)
+    ;({ misure, partenza } = await storiaPeso(utenteId))
+    p = await leggiProfilo(utenteId)
   } catch (errore) {
     console.error('lettura dello storico fallita:', errore)
   }
 
-  const oggi = new Date().toISOString().slice(0, 10)
+  const oggi = oggiARoma()
   const ultimo = misure[0]
   const precedente = misure[1]
   const scarto = ultimo && precedente ? Number(ultimo.kg) - Number(precedente.kg) : null
+  const adessoKg = Number(ultimo?.kg ?? p?.pesoKg ?? 0)
+  const lettura = leggiBmi(p ? { ...p, pesoKg: adessoKg } : null)
+  const inizioKg = partenza && partenza.id !== ultimo?.id ? Number(partenza.kg) : null
 
   return (
     <Pagina attiva="profilo">
@@ -157,7 +169,30 @@ export default async function Storico() {
         </>
       )}
 
+      {lettura && p?.altezza && p.eta ? (
+        <Riquadro titolo="A che punto sei" icona="corpo" className="mt-4">
+          <Bmi lettura={lettura} altezza={p.altezza} partenza={inizioKg} adessoKg={adessoKg} />
+          <PropostaBmi
+            lettura={lettura}
+            dimagrire={vuoleDimagrire(p)}
+            eraSopra={inizioKg !== null && bmi(inizioKg, p.altezza) >= SOGLIE.sovrappeso}
+          />
+          <LimitiBmi eta={p.eta} />
+        </Riquadro>
+      ) : null}
+
+      <div id="peso" className="scroll-mt-4" />
       <Riquadro titolo="Il peso" icona="peso" className="mt-4">
+        {segnato ? (
+          <Avviso tono="verde" className="mb-4">
+            Segnato. Le porzioni dei prossimi giorni che prepari seguono questo peso.
+          </Avviso>
+        ) : null}
+        {sbagliato ? (
+          <Avviso tono="rosso" className="mb-4">
+            Non l&rsquo;ho segnato: serve un peso fra 30 e 300 kg, e una data che non sia nel futuro.
+          </Avviso>
+        ) : null}
         {ultimo ? (
           <p className="cifre mb-4 flex items-baseline gap-2.5">
             <span className="font-marchio text-[2.25rem] leading-none font-extrabold tracking-[-0.04em]">
@@ -172,7 +207,7 @@ export default async function Storico() {
           </p>
         ) : null}
 
-        {misure.length > 1 ? <Andamento misure={misure} /> : null}
+        {misure.length > 1 ? <Andamento misure={misure} soglia={lettura?.norma.a} /> : null}
 
         <form action={segnaPeso} className="grid grid-cols-2 gap-3">
           <label>
@@ -181,7 +216,7 @@ export default async function Storico() {
           </label>
           <label>
             <span className="nome-campo">Quando</span>
-            <input type="date" name="data" defaultValue={oggi} className="campo cifre" />
+            <input type="date" name="data" defaultValue={oggi} max={oggi} className="campo cifre" />
           </label>
           <button type="submit" className="bottone col-span-2">
             Segna il peso
@@ -213,7 +248,7 @@ export default async function Storico() {
             </ul>
           </details>
         ) : (
-          <p className="mt-3 text-sm text-fumo">Serve solo se lo vuoi: senza, il resto funziona uguale.</p>
+          <p className="mt-3 text-sm text-fumo">Una volta a settimana basta: la stessa mattina, prima di colazione.</p>
         )}
       </Riquadro>
 
@@ -283,12 +318,18 @@ function kg(valore: string): string {
 }
 
 /** La linea del peso: i giorni contano per quanto sono lontani fra loro. */
-function Andamento({ misure }: { misure: { data: string; kg: string }[] }) {
+function Andamento({ misure, soglia }: { misure: { data: string; kg: string }[]; soglia?: number }) {
   const punti = [...misure].reverse().map((m) => ({ t: Date.parse(m.data), kg: Number(m.kg) }))
   const t0 = punti[0]!.t
   const largo = Math.max(1, punti[punti.length - 1]!.t - t0)
-  const min = Math.min(...punti.map((p) => p.kg))
-  const alto = Math.max(0.5, Math.max(...punti.map((p) => p.kg)) - min)
+  const basso = Math.min(...punti.map((p) => p.kg))
+  const cima = Math.max(...punti.map((p) => p.kg))
+  // La riga della norma si disegna quando e' a tiro: da lontano schiaccerebbe
+  // la linea, e quanto manca lo dice gia' la scala.
+  const norma = soglia && soglia < cima && soglia >= basso - Math.max(1, cima - basso) ? soglia : null
+  const min = Math.min(basso, norma ?? basso)
+  const alto = Math.max(0.5, cima - min)
+  const yNorma = norma === null ? 0 : 80 - ((norma - min) / alto) * 64
   const xy = punti.map((p) => [8 + ((p.t - t0) / largo) * 304, 80 - ((p.kg - min) / alto) * 64] as const)
   const linea = xy.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)} ${y.toFixed(1)}`).join('')
   const [ux, uy] = xy[xy.length - 1]!
@@ -302,6 +343,9 @@ function Andamento({ misure }: { misure: { data: string; kg: string }[] }) {
             <stop offset="1" stopColor="#5fdc8f" stopOpacity="0" />
           </linearGradient>
         </defs>
+        {norma !== null ? (
+          <line x1="8" x2="312" y1={yNorma} y2={yNorma} stroke="#4f6b5c" strokeWidth="1.5" strokeDasharray="5 5" />
+        ) : null}
         <path d={`${linea}L${ux.toFixed(1)} 96L8 96Z`} fill="url(#sotto-il-peso)" />
         <path d={linea} fill="none" stroke="#0a7d48" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         <circle cx={ux} cy={uy} r="6" fill="#c8f25c" stroke="#0a7d48" strokeWidth="3" />
@@ -310,6 +354,11 @@ function Andamento({ misure }: { misure: { data: string; kg: string }[] }) {
         <span>{etichetta(misure[misure.length - 1]!.data)}</span>
         <span>{etichetta(misure[0]!.data)}</span>
       </figcaption>
+      {norma !== null ? (
+        <p className="cifre mt-1 text-sm text-fumo">
+          Sotto la riga tratteggiata, {kg(String(norma))}, sei nella norma.
+        </p>
+      ) : null}
     </figure>
   )
 }

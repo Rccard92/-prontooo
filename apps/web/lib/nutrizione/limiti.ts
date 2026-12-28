@@ -1,5 +1,7 @@
 import type { Profilo } from '@prontooo/db'
 
+import { eSottopeso } from './bmi'
+
 /**
  * Quanto puo' pesare una porzione, per chi la mangia.
  *
@@ -69,11 +71,14 @@ export function limitiPer(giornaliero: number, dimagrire: boolean): Limiti {
   }
 }
 
-/** Lo dice l'obiettivo o l'impostazione: bastano una delle due. */
+/** Lo dice l'obiettivo o l'impostazione: basta una delle due. Mai a chi e' gia' sottopeso. */
 export function vuoleDimagrire(
-  p: Pick<Profilo, 'obiettivo' | 'impostazione'> | null | undefined,
+  p:
+    | (Pick<Profilo, 'obiettivo' | 'impostazione'> & Partial<Pick<Profilo, 'pesoKg' | 'altezza' | 'eta'>>)
+    | null
+    | undefined,
 ): boolean {
-  return p?.obiettivo === 'dimagrire' || p?.impostazione === 'dimagrire'
+  return (p?.obiettivo === 'dimagrire' || p?.impostazione === 'dimagrire') && !eSottopeso(p)
 }
 
 /** Oltre questa quota di calorie dai grassi il piatto e' condimento. */

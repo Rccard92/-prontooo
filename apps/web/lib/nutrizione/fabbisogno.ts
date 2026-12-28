@@ -18,6 +18,8 @@
  * cose che una formula non vede.
  */
 
+import { eSottopeso } from './bmi'
+
 export const SESSI = ['uomo', 'donna'] as const
 export type Sesso = (typeof SESSI)[number]
 
@@ -123,15 +125,16 @@ export type Fabbisogno = {
  */
 export function fabbisognoDi(dati: DatiCorpo, fattoreGiorno = 1): Fabbisogno {
   const basale = metabolismoBasale(dati)
+  // A chi e' gia' sottopeso non si toglie niente, qualunque cosa abbia segnato.
+  const obiettivo = dati.obiettivo === 'dimagrire' && eSottopeso(dati) ? 'mantenere' : dati.obiettivo
 
-  const grezzo =
-    basale * FATTORE_ATTIVITA[dati.attivita] * FATTORE_OBIETTIVO[dati.obiettivo] * fattoreGiorno
+  const grezzo = basale * FATTORE_ATTIVITA[dati.attivita] * FATTORE_OBIETTIVO[obiettivo] * fattoreGiorno
 
   // Mai sotto il metabolismo basale: sotto quella riga non si dimagrisce
   // meglio, si sta solo peggio.
   const giornaliero = Math.round(Math.max(grezzo, basale))
 
-  const proteine = Math.round(dati.pesoKg * PROTEINE_PER_KG[dati.obiettivo])
+  const proteine = Math.round(dati.pesoKg * PROTEINE_PER_KG[obiettivo])
   const grassi = Math.round((giornaliero * 0.27) / 9)
   const restanti = giornaliero - proteine * 4 - grassi * 9
 
