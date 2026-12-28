@@ -12,6 +12,7 @@ import {
   leggiGiornata,
   oggi,
   preparaGiorni,
+  rifaiGiorni,
 } from '@/lib/giornata/componi'
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { eData, settimanaDi, sposta } from '@/lib/giornata/settimana'
@@ -97,6 +98,18 @@ export async function preparaSettimana(dati: FormData) {
   await preparaGiorni(utenteId, settimanaDi(eData(chiesto) ? chiesto : oggi()))
   revalidatePath('/')
   revalidatePath('/spesa')
+}
+
+/** La settimana guardata, rifatta da capo: da oggi in avanti, con le regole di adesso. */
+export async function rifaiSettimana(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const chiesto = dati.get('data')
+  const data = eData(chiesto) ? chiesto : oggi()
+
+  await rifaiGiorni(utenteId, settimanaDi(data))
+  revalidatePath('/')
+  revalidatePath('/spesa')
+  redirect(`/?giorno=${data < oggi() ? oggi() : data}`)
 }
 
 export async function cambiaTipoGiorno(dati: FormData) {

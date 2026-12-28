@@ -13,6 +13,8 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/pg-core'
 
+import type { Carta } from './ricette/carta'
+
 /**
  * Chi usa l'app. Ognuno ha il suo pannello: la sua dieta, i suoi giorni, il
  * suo peso. Non si vedono fra loro, e non e' una questione di permessi - e'
@@ -246,6 +248,11 @@ export const ricette = pgTable(
     proteine: numeric('proteine', { precision: 10, scale: 2 }),
     carboidrati: numeric('carboidrati', { precision: 10, scale: 2 }),
     grassi: numeric('grassi', { precision: 10, scale: 2 }),
+    // La carta d'identita': cosa c'e' in una porzione, da dove viene la
+    // proteina, cosa le manca per fare un pasto e per chi va bene. La calcola
+    // ricette/carta.ts dagli ingredienti, e il seed la rifa' a ogni deploy.
+    // Nulla finche' la ricetta non e' stata letta.
+    carta: jsonb('carta').$type<Carta>(),
     normalizzataIl: timestamp('normalizzata_il', { withTimezone: true }),
     // Con quale versione della lettura e' stata letta. Quando la lettura
     // impara una cosa nuova si rileggono da sole, e una volta sola, le

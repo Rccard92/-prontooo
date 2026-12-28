@@ -2,6 +2,8 @@ import { and, asc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm'
 
 import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@prontooo/db'
 import { SENZA_LATTOSIO, eOccasionale } from '@prontooo/db/alimenti'
+import { type Carta as CartaRicetta, FRITTURA } from '@prontooo/db/carta'
+import { PREFISSO_NOSTRE } from '@prontooo/db/nostre'
 
 import { PREFISSO_CATALOGO } from './chiavi'
 import { COMBINAZIONI, PREFISSO_COMBO, combinazioneDa } from './combinazioni'
@@ -22,7 +24,8 @@ import { type MieiStrumenti, impossibiliCon, senzaFriggere } from '../cucina/str
 import { noti, stimati } from '../gusti/noti'
 import { daChiedere } from '../gusti/nuovi'
 import { ammesso, categorie, nonMangia, singoli } from '../nutrizione/esclusioni'
-import { GRASSI_PESANTI, PESANTI, PORZIONE_LEGGERA, QUOTA_GRASSI, vuoleDimagrire } from '../nutrizione/limiti'
+import { vuoleDimagrire } from '../nutrizione/limiti'
+import { metaDi } from '../nutrizione/regime'
 import { leggiProfilo } from '../profilo/leggi'
 import { porzioniVere } from '../ricette/porzioni'
 
@@ -183,29 +186,22 @@ export function conQuestiStrumenti(strumenti: MieiStrumenti) {
 }
 
 /**
- * Quelle che vanno bene a chi vuole perdere peso: gli stessi criteri di
- * `troppoGrasso` e `troppoPesante`, scritti per il database.
+ * Quelle che vanno bene a chi vuole perdere peso.
+ *
+ * Lo dice la carta d'identita' salvata sulla ricetta, ed e' la stessa risposta
+ * che da' `adattoAlPeso` quando si compone il pasto. L'unico motivo che uno
+ * strumento puo' togliere e' la frittura: con la friggitrice ad aria una
+ * cotoletta va bene, una pastella no.
  */
 export function perIlPeso(strumenti: MieiStrumenti) {
-  const aTesta = sql`coalesce(nullif(${ricette.porzioni}, 0), 4)`
-  const conAria = strumenti?.includes('friggitrice_aria') ?? false
   const cotture = sql`coalesce(${ricette.cotture}, '[]'::jsonb)`
 
   return [
-    conAria
-      ? sql`not (${cotture} ? 'fritto' and ${cotture} ? 'pastella')`
-      : sql`not (${cotture} ? 'fritto')`,
     sql`not (${ricette.etichette} ? 'fritto')`,
-    // Di un fritto rifatto ad aria i grassi scritti non contano: sono
-    // l'olio della padella.
-    sql`(${ricette.kcal} is null or ${ricette.grassi} is null or ${cotture} ? 'fritto'
-      or ${ricette.grassi} * 9 <= ${ricette.kcal} * ${QUOTA_GRASSI}::numeric
-      or (${ricette.kcal} / ${aTesta} <= ${PORZIONE_LEGGERA.kcal} and ${ricette.grassi} / ${aTesta} <= ${PORZIONE_LEGGERA.grassi}))`,
-    sql`coalesce((
-      select sum(${ricettaIngredienti.grammi} * ${alimenti.grassi} / 100) from ${ricettaIngredienti}
-      join ${alimenti} on ${alimenti.id} = ${ricettaIngredienti.alimentoId}
-      where ${ricettaIngredienti.ricettaId} = ${ricette.id} and ${alimenti.nome} ~* ${PESANTI}
-    ), 0) <= ${GRASSI_PESANTI} * ${aTesta}`,
+    strumenti?.includes('friggitrice_aria')
+      ? sql`(${ricette.carta} -> 'adatta' ? 'dimagrire' or (
+          ${ricette.carta} ->> 'contro' = ${FRITTURA} and ${cotture} ? 'fritto' and not ${cotture} ? 'pastella'))`
+      : sql`${ricette.carta} -> 'adatta' ? 'dimagrire'`,
   ]
 }
 
@@ -297,7 +293,11 @@ export async function prossimeCarte(
     // pagina non cambia la carta che avevi davanti.
     .orderBy(
       sql`${ricette.creataDa} is null`,
-      sql`${ricette.immagineUrl} is null or ${ricette.kcal} is null or jsonb_array_length(${ricette.passaggi}) = 0`,
+      // Prima quelle fatte per quello per cui mangi: la palestra vuole i piatti
+      // proteici, e a chi li cerca non si mostrano trenta paste al pomodoro.
+      sql`not coalesce(${ricette.carta} -> 'adatta' ? ${metaDi(p)}, false)`,
+      // Le nostre la foto non ce l'hanno e sono scritte apposta: una ogni tre.
+      sql`(${ricette.immagineUrl} is null and not (${ricette.fonteUrl} like ${`${PREFISSO_NOSTRE}%`} and ${ricette.id} % 3 = 0)) or ${ricette.kcal} is null or jsonb_array_length(${ricette.passaggi}) = 0`,
       sql`coalesce(${ricette.minutiTotali}, 999) > 45`,
       sql`md5(${ricette.id}::text)`,
     )
@@ -339,6 +339,7 @@ const CAMPI_CARTA = {
   kcal: ricette.kcal,
   porzioni: ricette.porzioni,
   cotture: ricette.cotture,
+  carta: ricette.carta,
 }
 
 type RigaCarta = {
@@ -351,6 +352,7 @@ type RigaCarta = {
   kcal: string | null
   porzioni: number | null
   cotture: string[] | null
+  carta: CartaRicetta | null
 }
 
 /** Le carte di ricette precise. */
@@ -399,6 +401,7 @@ async function carte(righe: RigaCarta[], strumenti?: MieiStrumenti, sa?: Sapere)
         ...(senzaFriggere(r.cotture, strumenti) ? ['Per te in friggitrice ad aria'] : []),
         // Di un fritto non si sa: l'olio scritto e' quello della padella.
         ...(aTesta > 0 && !r.cotture?.includes('fritto') ? [`circa ${aTesta} kcal a porzione`] : []),
+        ...(r.carta && r.carta.proteine >= 12 ? [`${Math.round(r.carta.proteine)} g di proteine`] : []),
       ],
       ingredienti: sue.map((i) => i.riga),
       gruppi: [...new Set(gruppi)],

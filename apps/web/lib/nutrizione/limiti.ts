@@ -2,6 +2,9 @@ import type { Profilo } from '@prontooo/db'
 
 import { eSottopeso } from './bmi'
 
+// Cosa e' troppo grasso lo dice la carta d'identita' della ricetta, che e' la
+// stessa per il database e per qui: vedi packages/db/src/ricette/carta.ts.
+
 /**
  * Quanto puo' pesare una porzione, per chi la mangia.
  *
@@ -79,45 +82,4 @@ export function vuoleDimagrire(
     | undefined,
 ): boolean {
   return (p?.obiettivo === 'dimagrire' || p?.impostazione === 'dimagrire') && !eSottopeso(p)
-}
-
-/** Oltre questa quota di calorie dai grassi il piatto e' condimento. */
-export const QUOTA_GRASSI = 0.42
-
-/**
- * Sotto questi due numeri il piatto passa comunque: un salmone al forno e' per
- * meta' grasso ed e' una cena giusta, perche' e' piccola e il resto le sta
- * accanto.
- */
-export const PORZIONE_LEGGERA = { kcal: 500, grassi: 25 }
-
-export function troppoGrasso(n: { kcal: number; grassi: number }): boolean {
-  if (n.kcal <= 0) return false
-  if ((n.grassi * 9) / n.kcal <= QUOTA_GRASSI) return false
-
-  return n.kcal > PORZIONE_LEGGERA.kcal || n.grassi > PORZIONE_LEGGERA.grassi
-}
-
-/**
- * Quello che rende pesante un piatto senza farsi vedere nella quota.
- *
- * Una pasta con la panna ha tanta pasta, quindi in percentuale i grassi
- * sembrano normali: una carbonara da 650 calorie passava. Olio e burro non
- * sono in elenco perche' al momento di servire hanno gia' il loro tetto.
- */
-export const PESANTI =
-  '^(panna|mascarpone|besciamella|gorgonzola|brie|pancetta|guanciale|salsiccia|mortadella|salame|cotechino|nduja|pasta (sfoglia|bris))'
-
-/** Grammi di grassi a porzione che possono arrivare da li'. */
-export const GRASSI_PESANTI = 10
-
-export function troppoPesante(
-  ingredienti: { alimento: { nome: string; grassi: string | null }; grammi: number }[],
-): boolean {
-  const pesante = new RegExp(PESANTI, 'i')
-  const grassi = ingredienti
-    .filter((i) => pesante.test(i.alimento.nome))
-    .reduce((t, i) => t + (Number(i.alimento.grassi ?? 0) * i.grammi) / 100, 0)
-
-  return grassi > GRASSI_PESANTI
 }

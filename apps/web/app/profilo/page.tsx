@@ -22,6 +22,7 @@ import {
   datiCompleti,
   fabbisognoDi,
 } from '@/lib/nutrizione/fabbisogno'
+import { corpoDi } from '@/lib/nutrizione/regime'
 import { NOME_STRUMENTO, STRUMENTI, leggiStrumenti } from '@/lib/cucina/strumenti'
 import { laCasa } from '@/lib/casa/archivio'
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
@@ -244,14 +245,7 @@ export default async function Profilo({
     aggiornatoIl: new Date(),
   }
 
-  const corpo: Partial<DatiCorpo> = {
-    sesso: (p.sesso ?? undefined) as DatiCorpo['sesso'] | undefined,
-    eta: p.eta ?? undefined,
-    altezza: p.altezza ?? undefined,
-    pesoKg: p.pesoKg === null || p.pesoKg === undefined ? undefined : Number(p.pesoKg),
-    attivita: (p.attivita ?? undefined) as DatiCorpo['attivita'] | undefined,
-    obiettivo: (p.obiettivo ?? undefined) as DatiCorpo['obiettivo'] | undefined,
-  }
+  const corpo = corpoDi(p)
 
   const conto = datiCompleti(corpo) ? fabbisognoDi(corpo) : null
   const primaVolta = conto === null

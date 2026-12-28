@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 
 import { db, ricette } from '@prontooo/db'
+import { eNostra } from '@prontooo/db/nostre'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { conviventi } from '@/lib/casa/archivio'
@@ -11,11 +12,13 @@ import { PREFISSO_CATALOGO, carteDi, laScelta } from '@/lib/mazzo/archivio'
 import { type Etichettatura, FASCE_MAZZO, NOME_FASCIA, NOME_PORTATA, PORTATE } from '@/lib/mazzo/etichette'
 import { NOME_STAGIONE, STAGIONI_ANNO } from '@/lib/mazzo/stagioni'
 import { leggiAlimenti, leggiProfilo } from '@/lib/profilo/leggi'
+import { vuoleDimagrire } from '@/lib/nutrizione/limiti'
 import { daLasciareFuori, elenco } from '@/lib/nutrizione/gusti'
 import { conservazione, difficolta } from '@/lib/ricette/conserva'
 import { ingredientiDi, laVede } from '@/lib/ricette/mie'
 import { porzioniVere } from '@/lib/ricette/porzioni'
 
+import { CartaRicetta } from '../../componenti/carta-ricetta'
 import { FaiSenza } from '../../componenti/gusti'
 import { Icona, iconaDi } from '../../componenti/icone'
 import { Invia } from '../../componenti/invia'
@@ -139,7 +142,9 @@ export default async function PaginaRicetta({
         <h1 className="font-marchio text-[2.125rem] leading-[1.05] font-extrabold tracking-[-0.035em] text-balance">
           {ricetta.titolo}
         </h1>
-        {diCasa ? null : (
+        {diCasa ? null : eNostra(ricetta.fonteUrl) ? (
+          <p className="mt-2 text-[0.9375rem] text-fumo">Scritta da èProntooo</p>
+        ) : (
           <p className="mt-2 text-[0.9375rem] text-fumo">
             Da{' '}
             <a href={ricetta.fonteUrl} className="font-bold text-basilico-scuro underline underline-offset-4">
@@ -167,6 +172,8 @@ export default async function PaginaRicetta({
             {usabile && dura.primaEmeglio ? ' Si può fare il giorno prima.' : ''}
           </p>
         ) : null}
+
+        {ricetta.carta && usabile ? <CartaRicetta carta={ricetta.carta} ruolo={ricetta.ruolo} dimagrire={vuoleDimagrire(suo)} /> : null}
 
         {tenuta === '1' ? (
           <Avviso tono="verde" className="mt-5">

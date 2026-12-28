@@ -1,0 +1,1 @@
+ALTER TABLE "ricette" ADD COLUMN "carta" jsonb;

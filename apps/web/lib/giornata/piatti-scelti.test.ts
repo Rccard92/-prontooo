@@ -7,11 +7,11 @@ import {
   type Contesto,
   type Piatto,
   ammissibile,
-  kcalComponenti,
   peso,
   scegliPiatto,
-  servi,
 } from './piatti-scelti'
+import { kcalComponenti, servi } from './servi'
+import { limitiPer } from '../nutrizione/limiti'
 
 let prossimo = 1
 
@@ -73,7 +73,6 @@ const contesto: Contesto = {
 
 const fettina = piatto('catalogo-1', [[pollo, 150]])
 const pesce = piatto('catalogo-2', [[merluzzo, 200]])
-const nessuno = new Map<number, string>()
 
 test('un piatto con dentro un’esclusione non entra mai', () => {
   assert.equal(ammissibile(pesce, 'cena', { ...contesto, esclusioni: ['pesce'] }), false)
@@ -100,39 +99,39 @@ test('troppo lungo in settimana, ma la domenica il tuo ragu’ passa', () => {
 test('quello che scade in casa pesa di piu’', () => {
   const scade = { ...contesto, inCasa: new Map([[merluzzo.id, 1]]) }
 
-  assert.ok(peso(pesce, 'cena', scade, [], nessuno) > 4 * peso(pesce, 'cena', contesto, [], nessuno))
+  assert.ok(peso(pesce, 'cena', scade, []) > 4 * peso(pesce, 'cena', contesto, []))
 })
 
 test('la stessa proteina due volte in un giorno si evita', () => {
   const gia = [{ alimento: pollo, grammi: 150 }]
 
-  assert.ok(peso(fettina, 'cena', contesto, gia, nessuno) < peso(pesce, 'cena', contesto, gia, nessuno) / 3)
+  assert.ok(peso(fettina, 'cena', contesto, gia) < peso(pesce, 'cena', contesto, gia) / 3)
 })
 
 test('lo stesso piatto non torna finche’ ce n’e’ un altro tuo', () => {
   const c = { ...contesto, usi: [{ data: '2026-12-26', chiave: fettina.chiave, alimenti: [] }] }
 
   for (const caso of [0, 0.5, 0.99]) {
-    assert.equal(scegliPiatto('cena', [fettina, pesce], c, [], nessuno, { caso: () => caso }), pesce)
+    assert.equal(scegliPiatto('cena', [fettina, pesce], c, [], { caso: () => caso }), pesce)
   }
 })
 
 test('le proposte entrano solo quando le tue non bastano', () => {
   const proposta = { ...pesce, tuo: false }
 
-  assert.equal(scegliPiatto('cena', [fettina, proposta], contesto, [], nessuno, { caso: () => 0.99 }), fettina)
-  assert.equal(scegliPiatto('cena', [proposta], contesto, [], nessuno), proposta)
-  assert.equal(scegliPiatto('cena', [], contesto, [], nessuno), null)
+  assert.equal(scegliPiatto('cena', [fettina, proposta], contesto, [], { caso: () => 0.99 }), fettina)
+  assert.equal(scegliPiatto('cena', [proposta], contesto, []), proposta)
+  assert.equal(scegliPiatto('cena', [], contesto, []), null)
 })
 
 test('da portare: solo quelle segnate per l’ufficio', () => {
   const schiscetta = { ...pesce, etichette: { ...pesce.etichette, lavoro: true } }
 
   assert.equal(
-    scegliPiatto('pranzo', [fettina, schiscetta], contesto, [], nessuno, { daPortare: true }),
+    scegliPiatto('pranzo', [fettina, schiscetta], contesto, [], { daPortare: true }),
     schiscetta,
   )
-  assert.equal(scegliPiatto('pranzo', [fettina], contesto, [], nessuno, { daPortare: true }), null)
+  assert.equal(scegliPiatto('pranzo', [fettina], contesto, [], { daPortare: true }), null)
 })
 
 const opzioni = { vocabolario, contorni: [] as Piatto[], glutineGia: false, caso: () => 0 }
@@ -162,7 +161,7 @@ test('se al piatto mancano calorie arriva il pane, ma non a chi riduce il glutin
   const primo = piatto('catalogo-3', [[pasta, 80], [finocchi, 150], [olio, 10]])
   const senza = new Map([...vocabolario].filter(([n]) => n !== 'Pane senza glutine'))
   const pane = (c: Contesto) =>
-    servi(primo, 'pranzo', 1100, c, { ...opzioni, vocabolario: senza }).some((k) => k.da === 'pane')
+    servi(primo, 'pranzo', 1100, { ...c, limiti: limitiPer(2200, false) }, { ...opzioni, vocabolario: senza }).some((k) => k.da === 'pane')
 
   assert.equal(pane(contesto), true)
   assert.equal(pane({ ...contesto, riduci: ['glutine'] }), false)
@@ -180,7 +179,7 @@ test('se hai tenuto un contorno, accanto ci va il tuo', () => {
 test('la settimana con le offerte spinge i piatti scontati, ma non scavalca niente', () => {
   const saldi = { ...contesto, offerte: new Set([merluzzo.id]) }
 
-  assert.ok(peso(pesce, 'cena', saldi, [], nessuno) > 5 * peso(fettina, 'cena', saldi, [], nessuno))
+  assert.ok(peso(pesce, 'cena', saldi, []) > 5 * peso(fettina, 'cena', saldi, []))
   assert.equal(ammissibile(pesce, 'cena', { ...saldi, esclusioni: ['pesce'] }), false)
 })
 
@@ -191,7 +190,7 @@ test('l’olio in offerta non rende conveniente un piatto', () => {
   ])
   const saldi = { ...contesto, offerte: new Set([olio.id]) }
 
-  assert.equal(peso(condito, 'cena', saldi, [], nessuno), peso(condito, 'cena', contesto, [], nessuno))
+  assert.equal(peso(condito, 'cena', saldi, []), peso(condito, 'cena', contesto, []))
 })
 
 test('senza forno un arrosto non esce, neanche se e’ tuo', () => {
@@ -213,7 +212,7 @@ test('per perdere peso niente proposte fritte, e un tuo fritto esce di rado', ()
     true,
   )
   assert.equal(ammissibile(fritto, 'cena', magro), true)
-  assert.ok(peso(fritto, 'cena', magro, [], new Map()) < 0.1 * peso(liscio, 'cena', magro, [], new Map()))
+  assert.ok(peso(fritto, 'cena', magro, []) < 0.1 * peso(liscio, 'cena', magro, []))
 })
 
 test('per perdere peso una pasta alla panna tua cede a una proposta leggera', () => {
@@ -221,12 +220,12 @@ test('per perdere peso una pasta alla panna tua cede a una proposta leggera', ()
   const pesante = piatto('catalogo-901', [[pasta, 80], [panna, 60]])
   const leggera = piatto('catalogo-902', [[merluzzo, 200]], { tuo: false })
   const scelto = (dimagrire: boolean) =>
-    scegliPiatto('cena', [pesante, leggera], { ...contesto, dimagrire }, [], nessuno, { caso: () => 0 })?.chiave
+    scegliPiatto('cena', [pesante, leggera], { ...contesto, dimagrire }, [], { caso: () => 0 })?.chiave
 
   assert.equal(scelto(false), 'catalogo-901')
   assert.equal(scelto(true), 'catalogo-902')
   assert.equal(
-    scegliPiatto('cena', [pesante], { ...contesto, dimagrire: true }, [], nessuno)?.chiave,
+    scegliPiatto('cena', [pesante], { ...contesto, dimagrire: true }, [])?.chiave,
     'catalogo-901',
     'se non c’e’ altro resta il tuo',
   )

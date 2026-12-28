@@ -1,6 +1,8 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 
 import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@prontooo/db'
+import { ricalcolaCarte } from '@prontooo/db/carte'
+import { PREFISSO_NOSTRE } from '@prontooo/db/nostre'
 
 import { RUOLI_IN_CATALOGO, classifica, fascePerRuolo, ruoloDaIngredienti } from './fasce'
 import { cercaNel, chiaveConfigurata, leggiIngredienti } from './normalizza'
@@ -138,6 +140,12 @@ export function nocciolo(riga: string): string {
 const LETTURA = 2
 
 /**
+ * Quelle scritte da noi non passano da qui: ingredienti, posti e carta li mette
+ * il seed, e rileggerle vorrebbe dire pagare per indovinare quello che sappiamo.
+ */
+const NON_NOSTRE = sql`${ricette.fonteUrl} not like ${`${PREFISSO_NOSTRE}%`}`
+
+/**
  * Le ricette che vale la pena leggere: primi, secondi e piatti unici.
  *
  * La stessa regola che tiene il catalogo pulito all'ingresso, applicata anche
@@ -151,6 +159,7 @@ const LETTURA = 2
  * sola nella coda senza che nessuno debba ricordarsene.
  */
 const DA_LEGGERE = and(
+  NON_NOSTRE,
   or(
     isNull(ricette.normalizzataIl),
     // Rimaste fuori dal piano quando la lettura sapeva meno di adesso: si
@@ -189,7 +198,7 @@ export async function riclassifica(): Promise<number> {
       })
       .from(ricette)
       // Una ricetta scritta in casa il ruolo ce l'ha da chi l'ha scritta.
-      .where(isNull(ricette.creataDa)),
+      .where(and(isNull(ricette.creataDa), NON_NOSTRE)),
     connessione
       .select({
         id: ricettaIngredienti.ricettaId,
@@ -207,6 +216,7 @@ export async function riclassifica(): Promise<number> {
   }
 
   const cambiate: string[] = []
+  const ids: number[] = []
 
   for (const r of tutte) {
     const daTitolo = classifica(r.categoriaFonte, r.fonteUrl, r.titolo).ruolo
@@ -223,6 +233,7 @@ export async function riclassifica(): Promise<number> {
       .update(ricette)
       .set({ ruolo, fasce: fascePerRuolo(ruolo) })
       .where(eq(ricette.id, r.id))
+    ids.push(r.id)
     cambiate.push(`${r.titolo} (${r.ruolo ?? 'niente'}, ora ${ruolo})`)
 
     // Chi l'aveva tenuta ha confermato la nostra proposta sbagliata: "secondo,
@@ -241,6 +252,9 @@ export async function riclassifica(): Promise<number> {
         )
     }
   }
+
+  // Un primo e un secondo hanno porzioni diverse: la carta si rifa'.
+  await ricalcolaCarte(ids)
 
   if (cambiate.length > 0) {
     console.log(`ruoli corretti: ${cambiate.length}, per esempio ${cambiate.slice(0, 40).join(' | ')}`)
@@ -271,6 +285,7 @@ export async function rimettiInCoda(): Promise<number> {
     .set({ normalizzataIl: null })
     .where(
       and(
+        NON_NOSTRE,
         isNotNull(ricette.normalizzataIl),
         inArray(ricette.ruolo, RUOLI_IN_CATALOGO),
         sql`jsonb_array_length(${ricette.posti}) = 0`,
@@ -418,7 +433,7 @@ export async function ricostruisciPosti(): Promise<number> {
   const daRifare = await connessione
     .select({ id: ricette.id, titolo: ricette.titolo, ruolo: ricette.ruolo, creataDa: ricette.creataDa })
     .from(ricette)
-    .where(and(isNotNull(ricette.normalizzataIl), sql`jsonb_array_length(${ricette.posti}) > 0`))
+    .where(and(NON_NOSTRE, isNotNull(ricette.normalizzataIl), sql`jsonb_array_length(${ricette.posti}) > 0`))
 
   if (daRifare.length === 0) return 0
 
@@ -488,6 +503,8 @@ export async function ricostruisciPosti(): Promise<number> {
 
     rifatte += 1
   }
+
+  await ricalcolaCarte(daRifare.map((r) => r.id))
 
   return rifatte
 }
@@ -663,6 +680,7 @@ async function leggiESalva(
       lettura: LETTURA,
     })
     .where(eq(ricette.id, ricetta.id))
+  await ricalcolaCarte([ricetta.id])
 
   return { letti, esito }
 }
@@ -747,6 +765,7 @@ export async function rifaiPosti(id: number): Promise<EsitoLettura> {
       lettura: LETTURA,
     })
     .where(eq(ricette.id, id))
+  await ricalcolaCarte([id])
 
   return { nelPiano: esito.posti.length > 0, nonCapite: [] }
 }

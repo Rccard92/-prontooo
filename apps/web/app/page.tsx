@@ -12,6 +12,10 @@ import {
   scopertePerUtente,
   settimana,
 } from '@/lib/giornata/componi'
+import { accantoA } from '@/lib/giornata/accanto'
+import type { Bilancio } from '@/lib/giornata/bilancio'
+import { type Contorno, bilancioSettimana, contorniDei } from '@/lib/giornata/leggi-bilancio'
+import { regimeDi } from '@/lib/nutrizione/regime'
 import { chiaviTenute } from '@/lib/giornata/dalMazzo'
 import { type DaSistemare, daSistemare } from '@/lib/giornata/controllo'
 import { proposteInArrivo } from '@/lib/giornata/preparati'
@@ -39,6 +43,7 @@ import {
   spuntaPasto,
   tieniPiatto,
 } from './azioni-giornata'
+import { GiornoTorna, SettimanaTorna } from './componenti/bilancio'
 import { Calendario } from './componenti/calendario'
 import { Contatore } from './componenti/contatore'
 import { PranziECene } from './componenti/pranzi-cene'
@@ -238,6 +243,7 @@ function SchedaPasto({
   kcal,
   tenuta,
   spostata,
+  contorni,
 }: {
   pasto: Pasto
   ricetta?: RicettaDelPasto
@@ -245,14 +251,13 @@ function SchedaPasto({
   tenuta: boolean
   /** La ricetta che stava qui fino a un attimo fa, e cos'e' successo. */
   spostata: Spostata | null
+  contorni: Map<string, Contorno>
 }) {
   const nome = eFascia(pasto.fascia) ? NOME_FASCIA[pasto.fascia] : pasto.fascia
 
   if (pasto.stato !== 'previsto') return <PastoFatto pasto={pasto} nome={nome} />
 
-  const accanto = [
-    ...new Set(pasto.previsti.filter((c) => c.da && c.ruolo !== 'grasso').map((c) => c.nome.toLowerCase())),
-  ]
+  const accanto = accantoA(pasto.previsti, contorni)
   const icona = eIcona(pasto.fascia) ? pasto.fascia : 'pranzo'
 
   return (
@@ -321,7 +326,7 @@ function SchedaPasto({
             ) : null}
           </p>
           {accanto.length > 0 ? (
-            <p className="mt-2 text-[0.9375rem] text-fumo">Accanto: {accanto.join(', ')}</p>
+            <p className="mt-2 text-base leading-snug font-semibold text-basilico-scuro">Con {accanto.join(', ')}</p>
           ) : null}
         </Link>
 
@@ -473,6 +478,9 @@ export default async function Oggi({
   let titoli = new Map<number, string>()
   let fuoriPosto: DaSistemare[] = []
   let spostata: Spostata | null = null
+  let contorni = new Map<string, Contorno>()
+  let bilancio: Bilancio | null = null
+  let regime = regimeDi(null)
   let mazzo: { tenute: Record<string, number>; mancano: PastoGrande[]; daRifare: boolean } | null = null
 
   const utente = await utenteCorrente()
@@ -505,7 +513,11 @@ export default async function Oggi({
         mancano,
         daRifare: mancano.length === 0 && (await proposteInArrivo(utenteId)) >= 3,
       }
-      fuoriPosto = await daSistemare(utenteId)
+      regime = regimeDi(p)
+      ;[fuoriPosto, bilancio] = await Promise.all([
+        daSistemare(utenteId),
+        bilancioSettimana(utenteId, settimanaDi(data)),
+      ])
       spostata = await appenaSpostata(utenteId, parametri)
     }
 
@@ -513,10 +525,11 @@ export default async function Oggi({
       const previsti = giorno.pasti.filter((p) => p.stato === 'previsto')
 
       scoperte = await scopertePerUtente(utenteId)
-      ;[ricette, kcal, tenute] = await Promise.all([
+      ;[ricette, kcal, tenute, contorni] = await Promise.all([
         ricetteDeiPasti(previsti),
         kcalDeiPasti(previsti),
         chiaviTenute(utenteId),
+        contorniDei(previsti),
       ])
     }
   } catch (errore) {
@@ -530,6 +543,7 @@ export default async function Oggi({
   }
 
   const passato = quando(data, oggi()) === 'passato'
+  const questoGiorno = bilancio?.giorni.find((g) => g.data === data)
 
   const proposte = [...ricette.entries()].filter(
     ([, r]) => r.stessa && !tenute.has(r.id),
@@ -615,6 +629,11 @@ export default async function Oggi({
             ))}
           </form>
         </section>
+      ) : null}
+
+      {questoGiorno && !passato ? <GiornoTorna g={questoGiorno} /> : null}
+      {bilancio && bilancio.giorni.length > 1 ? (
+        <SettimanaTorna b={bilancio} regime={regime} data={data} rifare={settimanaDi(data).at(-1)! >= oggi()} />
       ) : null}
 
       {/* Chi si e' iscritto prima che glielo chiedessimo. */}
@@ -745,6 +764,7 @@ export default async function Oggi({
                 kcal={kcal.get(pasto.id) ?? 0}
                 tenuta={pasto.ricettaLibro !== null && tenute.has(pasto.ricettaLibro)}
                 spostata={spostata?.pasto === pasto.id ? spostata : null}
+                contorni={contorni}
               />
             ))}
           </div>

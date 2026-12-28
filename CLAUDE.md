@@ -194,6 +194,8 @@ Fatto: login multiutente, benvenuto a passi, scelta degli ingredienti per macro-
 
 Il catalogo a dicembre 2026: 2575 ricette raccolte, 1674 utilizzabili nel piano. I contorni nuovi aspettano una chiave Anthropic valida (`/stato` dice se lo e').
 
+**Dicembre 2026, le ricette girano intorno alle risposte.** Carta d'identita', regime, 179 ricette nostre, giornata composta tutta insieme (vedi sotto).
+
 **Dicembre 2026, si riparte dalle ricette.** Da settembre l'app non l'aveva usata nessuno, e il motivo era il cuore: piatti che non tornavano, il tiramisu' a colazione. Rifatti: il **mazzo**, la **dispensa**, la **settimana dal mazzo**, la **casa condivisa**, il **costo**, le **ricette di casa**, le **foto**, i **supermercati** e tutto il **design** (tutte sotto). Quello che manca sta nella roadmap, sezione 13.
 
 `/ricomincia` cancella i dati di chi e' in sessione e lo riporta al primo avvio. Non tocca gli altri, il catalogo ne' le letture delle foto, che sono il freno alla spesa. Una tabella personale nuova va aggiunta a `lib/accesso/ricomincia.ts`.
@@ -225,7 +227,11 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 
 - **Regole dure**: esclusioni, fascia, stagione, gli strumenti che hai, minuti (nel weekend il tuo piatto lungo passa), niente contorno da solo. **Regole morbide**: quello che scade in casa, la proteina che non esce da un po', salute, abitudini, offerte. Una regola morbida pesa e basta, non svuota mai il mazzo
 - **Le proposte si dichiarano.** Finche' il mazzo e' corto (`BASTANO`) il buco lo riempie una ricetta del catalogo, con scritto "Te la propongo io" e il modo di tenerla o scartarla da li'
-- **Quello che si aggiunge a un piatto porta `da`**: il pane, la verdura o un contorno tuo. La ricetta non si riscrive, si accompagna
+- **Il pasto si completa** (`servi.ts`): un secondo prende il contorno, un primo senza verdura pure, a un piatto povero di proteine se ne aggiungono, e l'amido e' uno solo - con la pasta niente pane, a meno che manchino tante calorie. I grammi si muovono dentro limiti stretti finche' kcal e proteine tornano: farina e pangrattato non crescono, la verdura si ferma a 300 g, le uova vanno intere
+- **Quello che si aggiunge porta `da`**: 'pane', 'frutta', 'proteina', 'contorno', o la chiave della ricetta del contorno (`catalogo-N`), che si mostra per nome e si cucina dalla stessa pagina. La ricetta non si riscrive, si accompagna
+- **La giornata si giudica intera** (`giorno.ts`, senza database): se ne compongono ventiquattro e vince quella coi conti migliori - calorie, proteine, verdura, niente famiglie ripetute, le frequenze della settimana. I pasti gia' mangiati o fermi contano
+- **`bilancio.ts` rifa' i conti su quello che c'e' in tavola**: la pagina di oggi dice se il giorno torna e, nel cassetto, quante volte a settimana si mangia ogni cosa. "Rifai questa settimana" la riscrive da oggi in avanti
+- `giorno.test.ts` compone due settimane per sei persone diverse: se cambi una regola di scelta, e' quello che dice se hai rotto qualcosa
 - **`preparaGiorni` riempie solo i giorni vuoti**, da oggi in poi. Un pasto `bloccato` (cucinato una volta per due giorni) non lo cambia nessuno
 - Le calorie sono di chi mangia; `profilo.persone` moltiplica **solo** la spesa, la pentola e quello che esce dalla dispensa
 
@@ -236,6 +242,21 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 `daSistemare` (`lib/giornata/controllo.ts`) riguarda i pasti gia' pronti con le regole di adesso: fuori fascia, o troppo grassi per chi vuole perdere peso. La pagina di oggi li elenca per nome e li cambia in un tocco, ma solo se lo tocchi.
 
 **Il ruolo si ricontrolla con gli ingredienti** (`ruoloDaIngredienti`): "Linguine alle vongole" era un secondo per via delle vongole, e la pasta finiva a cena. `riclassifica` gira a ogni bussata del worker e, quando un secondo torna primo, corregge anche la scelta di chi l'aveva tenuto con la nostra proposta sbagliata.
+
+## La carta d'identita' di una ricetta
+
+`packages/db/src/ricette/carta.ts`, salvata in `ricette.carta`. E' l'**unico** posto che decide cosa porta un piatto e per chi va bene: a porzione kcal, proteine, grassi, verdura, amidi, famiglie di proteine, cosa gli manca per essere un pasto (`manca`), per quali mete e' adatto (`adatta`: dimagrire, palestra, massa, equilibrata) e perche' no (`contro`). Il mazzo in SQL (`perIlPeso`), il compositore e la pagina della ricetta leggono tutti lei: la regola non si riscrive altrove.
+
+- **Per perdere peso** non passano panna (nel titolo o negli ingredienti), besciamella, salumi e formaggi grassi oltre `GRASSI_PESANTI`, fritti, piatti oltre `QUOTA_GRASSI` che non siano piccoli. Una frittura passa solo a chi ha la friggitrice ad aria, e solo se e' l'unico difetto
+- Il seed la ricalcola per tutti a ogni deploy (`ricalcolaCarte`), e nei log c'e' il conteggio (`riepilogoCarte`): corretta la regola, si corregge il catalogo. Chi cambia ingredienti, posti o ruolo di una ricetta chiama `ricalcolaCarte([id])`
+
+### Le ricette scritte da noi
+
+`packages/db/src/ricette/nostre/`: 179 fra secondi, contorni, primi e piatti unici, nel formato spiegato in `index.ts`. Nascono perche' i siti pubblicano pasta e feste, e nessuno pubblica la fettina con i broccoletti. Ingredienti e grammi sono per una persona, i valori si calcolano, e `carta.test.ts` rifiuta una ricetta che non mantiene quello che promette o un ricettario che lascia scoperta una dieta. `fonteUrl` comincia con `prontooo://ricetta/`: il link non si mostra (`eNostra`), e la normalizzazione non le tocca (`NON_NOSTRE`). L'id non si cambia: sarebbe un'altra ricetta. Non hanno foto.
+
+## Il regime: tutte le risposte diventano una regola sola
+
+`lib/nutrizione/regime.ts`. Obiettivo, impostazione ed esclusioni diventano `{ meta, dieta, frequenze, verdura, cenaLeggera }`. Le frequenze dicono quante volte a settimana, fra pranzi e cene, tocca a ogni famiglia; tolta una famiglia le altre si allargano, perche' la settimana resti componibile. Chi aggiunge una domanda al profilo la fa passare da qui.
 
 ## Con cosa cucini
 
@@ -248,8 +269,7 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 `lib/nutrizione/limiti.ts`. Basta l'obiettivo o l'impostazione (`vuoleDimagrire`).
 
 - **Le porzioni hanno un tetto che segue il fabbisogno di chi mangia**, per tutti: chi consuma 1600 kcal e chi 2800 non hanno davanti lo stesso piatto. Chi vuole perdere peso ha meno base, 10 g di condimento grasso **in tutto il piatto** e piu' posto per proteina e verdura. La strada del nutrizionista tiene i tetti larghi di `dosi.ts`: quelle dosi sono prescritte
-- **Fra le proposte e nel mazzo** niente fritti, tranne quelli che vengono in friggitrice ad aria a chi ce l'ha, e niente piatti oltre il 42% di calorie dai grassi, a meno che la porzione sia piccola (il salmone passa). La stessa regola sta in SQL, `perIlPeso` in `mazzo/archivio.ts`: se ne cambi una cambia l'altra
-- **La quota non basta** (`troppoPesante`): una pasta con la panna ha tanta pasta, e in percentuale sembra normale. Panna, besciamella, salumi, formaggi grassi e sfoglia non possono portare più di 10 g di grassi a porzione. Panna e besciamella contano anche nel tetto del condimento
+- **Quali piatti vanno bene lo dice la carta** (sotto), non una regola scritta qui
 - **Un piatto tuo non sparisce**: pesa pochissimo ed esce solo se non c'e' di meglio, proposte comprese
 - **Le calorie del giorno devono tornare lo stesso.** Quello che i tetti tolgono lo riempie un frutto, poi una fetta di pane
 - Le calorie di un fritto non si mostrano sulla scheda: l'olio scritto e' quello della padella
@@ -261,7 +281,7 @@ Cambiare il profilo non riscrive i giorni gia' pronti: dopo il salvataggio c'e' 
 `lib/peso/archivio.ts` e `lib/nutrizione/bmi.ts`.
 
 - **Il peso e' uno solo**: ogni misura passa da `registraPeso`, e nel profilo c'e' sempre la piu' recente per data. Prima le misure dello storico non toccavano il profilo, e chi perdeva cinque chili teneva le porzioni vecchie
-- **Il BMI fa vedere, non decide**: ne' ricette ne' grammi escono da li'. Sta nello storico e nel profilo, con la partenza, quanto manca alla norma e, dall'obesita', la tappa prima
+- **Il BMI fa vedere, non sceglie le ricette.** L'unico conto che lo usa sono le proteine: chi e' sovrappeso le prende sul peso di riferimento (BMI 25 per dimagrire, 28 altrimenti), senno' a 90 kg ne verrebbero 160 grammi e nessuna giornata ci arriva. Sta nello storico e nel profilo, con la partenza, quanto manca alla norma e, dall'obesita', la tappa prima
 - **L'unica cosa che ferma e' "perdere peso" a chi e' sottopeso**: nel benvenuto, nel profilo, e quando una misura scende sotto. Il conto (`fabbisognoDi`, `vuoleDimagrire`) lo ignora comunque
 - **Sotto i 18 anni non si dice niente**: servono le curve di crescita, non le soglie degli adulti
 - Ognuno vede il suo e basta, anche in casa condivisa

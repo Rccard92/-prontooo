@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, like, lte, or, sql } from 'drizzle-orm'
 
 import {
   type Alimento,
@@ -11,6 +11,8 @@ import {
   sceltePiatti,
 } from '@prontooo/db'
 import { SENZA_LATTOSIO } from '@prontooo/db/alimenti'
+import { OLIO_ASSORBITO, famiglieDi } from '@prontooo/db/carta'
+import { PREFISSO_NOSTRE } from '@prontooo/db/nostre'
 
 import { conviventi } from '../casa/archivio'
 import { type MieiStrumenti } from '../cucina/strumenti'
@@ -19,19 +21,21 @@ import { urgenzaDi } from '../dispensa/modello'
 import { arrotonda, nutrientiDi, sommaNutrienti } from '../lista/modello'
 import { COMBINAZIONI, PREFISSO_COMBO } from '../mazzo/combinazioni'
 import { type Etichettatura, propostaPerRicetta } from '../mazzo/etichette'
-import { conQuestiStrumenti, perIlPeso } from '../mazzo/archivio'
+import { conQuestiStrumenti, perIlPeso, senzaEsclusi } from '../mazzo/archivio'
 import { propostaStagioni } from '../mazzo/stagioni'
 import { attive, senzaLeEscluse } from '../nutrizione/attenuazioni'
 import { nonMangia, singoli } from '../nutrizione/esclusioni'
-import { type DatiCorpo, datiCompleti, fabbisognoDi, kcalPerFascia } from '../nutrizione/fabbisogno'
+import { bersagliPerFascia, datiCompleti, fabbisognoDi } from '../nutrizione/fabbisogno'
 import { type Limiti, limitiPer, vuoleDimagrire } from '../nutrizione/limiti'
 import { pesiDiScelta } from '../nutrizione/preferenze'
+import { type Regime, corpoDi, regimeDi } from '../nutrizione/regime'
 import { alimentiInOfferta } from '../offerte/archivio'
 import { leggiProfilo } from '../profilo/leggi'
 import { FASCE } from '../ricette/fasce'
 import { porzioniVere } from '../ricette/porzioni'
 
 import { LIMITI, numeroDiRicetta } from './daRicetta'
+import { type PastoComposto, difetti, miglioreGiornata } from './giorno'
 import type { Componente, TipoGiorno } from './modello'
 import {
   type Contesto,
@@ -41,15 +45,13 @@ import {
   eLeggera,
   finestra,
   giornoDellaSettimana,
-  kcalComponenti,
   scegliPiatto,
-  servi,
 } from './piatti-scelti'
+import { kcalComponenti, servi, vociDi } from './servi'
+
+export type { PastoComposto }
 
 const PREFISSO_CATALOGO = 'catalogo-'
-
-/** Grammi d'olio che un fritto si porta nel piatto, a testa. */
-const OLIO_ASSORBITO = 12
 
 /** Quante ricette del catalogo leggere quando il mazzo non basta. */
 const CAMPIONE = 90
@@ -64,7 +66,8 @@ type Mondo = {
   scelte: Map<string, { voluta: boolean; etichette: Etichettatura }>
   piatti: Piatto[]
   contesto: Contesto
-  gruppoDi: Map<number, string>
+  /** I pasti di quel giorno che ci sono gia'. */
+  stessoGiorno: (PastoComposto & { fermo: boolean; stato: string })[]
 }
 
 type RigaRicetta = {
@@ -203,31 +206,40 @@ function combinazioni(
 type ProfiloLetto = Awaited<ReturnType<typeof leggiProfilo>>
 
 /** Il fabbisogno del giorno, o niente se mancano i dati del corpo. */
-function fabbisognoOggi(p: ProfiloLetto, tipoGiorno: TipoGiorno = 'standard') {
-  const corpo: Partial<DatiCorpo> = {
-    sesso: (p?.sesso ?? undefined) as DatiCorpo['sesso'] | undefined,
-    eta: p?.eta ?? undefined,
-    altezza: p?.altezza ?? undefined,
-    pesoKg: p?.pesoKg == null ? undefined : Number(p.pesoKg),
-    attivita: (p?.attivita ?? undefined) as DatiCorpo['attivita'] | undefined,
-    obiettivo: (p?.obiettivo ?? undefined) as DatiCorpo['obiettivo'] | undefined,
-  }
+export function fabbisognoOggi(p: ProfiloLetto, tipoGiorno: TipoGiorno = 'standard') {
+  const corpo = corpoDi(p)
   const fattore = tipoGiorno === 'on' ? 1.12 : tipoGiorno === 'off' ? 0.92 : 1
 
   return datiCompleti(corpo) ? fabbisognoDi(corpo, fattore) : null
+}
+
+/** Di chi non ha detto quanto pesa si sa solo che e' un adulto. */
+const GENERICO = { giornaliero: 2000, proteine: 80 }
+
+function bersagliOggi(p: ProfiloLetto, tipoGiorno: TipoGiorno, fasce: string[]) {
+  return bersagliPerFascia(
+    fabbisognoOggi(p, tipoGiorno) ?? GENERICO,
+    fasce,
+    p?.impostazione === 'leggera_sera',
+  )
+}
+
+function fasceDi(p: ProfiloLetto) {
+  return FASCE.filter((f) => !p || p.fasceAttive.length === 0 || p.fasceAttive.includes(f))
 }
 
 /** Quello che del profilo cambia i piatti e le dosi. */
 export function manieraDi(
   p: ProfiloLetto,
   tipoGiorno: TipoGiorno = 'standard',
-): { strumenti: MieiStrumenti; dimagrire: boolean; limiti: Limiti } {
+): { strumenti: MieiStrumenti; dimagrire: boolean; limiti: Limiti; regime: Regime } {
   const dimagrire = vuoleDimagrire(p)
 
   return {
     strumenti: p?.strumenti,
     dimagrire,
-    limiti: limitiPer(fabbisognoOggi(p, tipoGiorno)?.giornaliero ?? 2000, dimagrire),
+    limiti: limitiPer(fabbisognoOggi(p, tipoGiorno)?.giornaliero ?? GENERICO.giornaliero, dimagrire),
+    regime: regimeDi(p),
   }
 }
 
@@ -256,6 +268,7 @@ async function leggiMondo(
         chiave: giornataPasti.ricettaLibro,
         previsti: giornataPasti.previsti,
         stato: giornataPasti.stato,
+        bloccato: giornataPasti.bloccato,
       })
       .from(giornataPasti)
       .innerJoin(giornate, eq(giornate.id, giornataPasti.giornataId))
@@ -304,26 +317,38 @@ async function leggiMondo(
     sql`jsonb_array_length(${ricette.posti}) > 0`,
     or(isNull(ricette.creataDa), inArray(ricette.creataDa, casa)),
   )
-  // Fuori dal mazzo si pesca solo fra le schede complete: foto, tempo che sta
-  // in una sera, calorie che tornano. Una proposta e' un biglietto da visita.
-  const proposte = and(
+  const decisi = [...tenute, ...scartate]
+  const tutte = and(
     buona,
-    inArray(ricette.ruolo, ['primo', 'secondo', 'piatto_unico']),
+    ...senzaEsclusi(esclusioni),
     ...conQuestiStrumenti(p?.strumenti),
     ...(vuoleDimagrire(p) ? perIlPeso(p?.strumenti) : []),
+    ...(decisi.length > 0
+      ? [sql`${ricette.id} <> all(${sql.param(`{${decisi.join(',')}}`)}::int[])`]
+      : []),
+  )
+  // Del catalogo si pesca solo fra le schede complete: foto, tempo che sta in
+  // una sera, calorie che tornano, e adatte a quello per cui mangi. Le nostre
+  // invece si leggono sempre tutte: sono quelle che riempiono i buchi.
+  const proposte = and(
+    tutte,
+    sql`${ricette.fonteUrl} not like ${`${PREFISSO_NOSTRE}%`}`,
+    inArray(ricette.ruolo, ['primo', 'secondo', 'piatto_unico']),
+    sql`${ricette.carta} -> 'adatta' ? ${regimeDi(p).meta}`,
     isNotNull(ricette.immagineUrl),
     isNotNull(ricette.kcal),
     sql`${ricette.minutiTotali} between 5 and 45`,
     sql`jsonb_array_length(${ricette.passaggi}) > 0`,
-    ...[...tenute, ...scartate].length > 0
-      ? [sql`${ricette.id} <> all(${sql.param(`{${[...tenute, ...scartate].join(',')}}`)}::int[])`]
-      : [],
   )
 
-  const [sue, campione] = await Promise.all([
+  const [sue, nostre, campione] = await Promise.all([
     tenute.length === 0
       ? Promise.resolve([])
       : db().select(CAMPI_RICETTA).from(ricette).where(and(buona, inArray(ricette.id, tenute))),
+    db()
+      .select(CAMPI_RICETTA)
+      .from(ricette)
+      .where(and(tutte, like(ricette.fonteUrl, `${PREFISSO_NOSTRE}%`))),
     db()
       .select(CAMPI_RICETTA)
       .from(ricette)
@@ -370,22 +395,38 @@ async function leggiMondo(
     )
   }
 
-  const usi: Uso[] = giorni.map((g) => ({
-    data: g.data,
-    chiave: g.chiave,
-    alimenti: eLeggera(g.fascia)
-      ? []
-      : g.previsti.map((k) => k.alimentoId).filter((i): i is number => i !== null),
-  }))
+  const usi: Uso[] = giorni.map((g) => {
+    const famiglie = famiglieDi(vociDi(g.previsti, perId))
+
+    return {
+      data: g.data,
+      chiave: g.chiave,
+      // A colazione si contano solo i salumi: il toast col prosciutto e' una
+      // delle volte della settimana, lo yogurt no.
+      famiglie: eLeggera(g.fascia) ? famiglie.filter((f) => f === 'salumi') : famiglie,
+      accanto: [...new Set(g.previsti.map((k) => k.da).filter((d): d is string => numeroDiRicetta(d ?? null) !== null))],
+      alimenti: eLeggera(g.fascia)
+        ? []
+        : g.previsti.map((k) => k.alimentoId).filter((i): i is number => i !== null),
+    }
+  })
 
   return {
     vocabolario,
     perId,
     scelte,
-    gruppoDi: new Map(tutti.map((x) => [x.id, x.gruppo])),
+    stessoGiorno: giorni
+      .filter((g) => g.data === data)
+      .map((g) => ({
+        fascia: g.fascia,
+        componenti: g.previsti,
+        ricetta: g.chiave,
+        stato: g.stato,
+        fermo: g.stato !== 'previsto' || g.bloccato,
+      })),
     piatti: [
       ...combinazioni(scelte, vocabolario, gemello),
-      ...(await comePiatti([...sue, ...campione], scelte, perId, gemello)),
+      ...(await comePiatti([...sue, ...nostre, ...campione], scelte, perId, gemello)),
     ],
     contesto: {
       data,
@@ -405,14 +446,11 @@ async function leggiMondo(
   }
 }
 
-export type PastoComposto = { fascia: string; componenti: Componente[]; ricetta: string | null }
-
 /**
- * La giornata fatta coi piatti del tuo mazzo.
+ * La giornata fatta coi piatti del tuo mazzo, e con quelli che gli mancano.
  *
- * Prima i pasti leggeri, che hanno poco gioco - un cornetto e' un cornetto -
- * e poi pranzo e cena si dividono quello che resta. Al contrario, una
- * colazione abbondante sfonderebbe la giornata senza che nessuno la riprenda.
+ * Quello che hai gia' mangiato o tenuto fermo oggi non si ricompone, ma conta:
+ * se a pranzo c'era il pollo, la cena lo sa.
  */
 export async function componiDalMazzo(
   utenteId: number,
@@ -424,64 +462,21 @@ export async function componiDalMazzo(
     leggiProfilo(utenteId),
     leggiMondo(utenteId, data, conLeOfferte, tipoGiorno),
   ])
-  const { contesto, piatti, gruppoDi, perId, vocabolario } = mondo
-
-  const attiveOra = p && p.fasceAttive.length > 0 ? p.fasceAttive : [...FASCE]
-  const fasce = FASCE.filter((f) => attiveOra.includes(f))
+  const { perId } = mondo
+  const fasce = fasceDi(p)
   const fuori = p?.giorniFuoriPranzo.includes(giornoDellaSettimana(data)) ?? false
-
   const fabbisogno = fabbisognoOggi(p, tipoGiorno)
-  const giornaliero = fabbisogno?.giornaliero ?? 2000
-  const quote = kcalPerFascia(giornaliero, fasce)
+  const fermi = mondo.stessoGiorno.filter((x) => x.fermo)
 
-  const pasti: PastoComposto[] = []
-  const mangiati: Ingrediente[] = []
-  let avanzo = 0
-
-  const componi = (fascia: string, bersaglio: number) => {
-    const daPortare = fascia === 'pranzo' && fuori
-    const evita = pasti.map((x) => x.ricetta).filter((x): x is string => x !== null)
-    const scelta = (daPortare: boolean) =>
-      scegliPiatto(fascia, piatti, contesto, mangiati, gruppoDi, { evita, daPortare })
-    // Finche' non hai segnato niente "da ufficio" un pranzo qualunque e' meglio
-    // di nessun pranzo.
-    const piatto = (daPortare ? scelta(true) : null) ?? scelta(false)
-
-    if (!piatto) return false
-
-    const componenti = servi(piatto, fascia, bersaglio, contesto, {
-      vocabolario,
-      contorni: piatti,
-      glutineGia: mangiati.some((i) => i.alimento.etichette.includes('glutine')),
-    })
-
-    for (const k of componenti) {
-      const alimento = k.alimentoId === null ? undefined : perId.get(k.alimentoId)
-
-      if (alimento) mangiati.push({ alimento, grammi: k.quantita })
-    }
-
-    pasti.push({ fascia, componenti, ricetta: piatto.chiave })
-    avanzo += bersaglio - kcalComponenti(componenti, perId)
-
-    return true
-  }
-
-  for (const fascia of fasce.filter(eLeggera)) componi(fascia, quote.get(fascia) ?? 0)
-
-  const grandi = fasce.filter((f) => !eLeggera(f))
-
-  grandi.forEach((fascia, i) => {
-    const suo = quote.get(fascia) ?? 0
-    // Quello che e' avanzato o mancato si divide fra i pasti grandi che
-    // restano, ma nessuno si allarga o si stringe di piu' di un quarto.
-    const correzione = Math.min(suo * 0.25, Math.max(-suo * 0.25, avanzo / (grandi.length - i)))
-
-    avanzo -= correzione
-    componi(fascia, suo + correzione)
+  const pasti = miglioreGiornata(mondo, {
+    fasce: fasce.filter((f) => !fermi.some((x) => x.fascia === f)),
+    bersagli: bersagliOggi(p, tipoGiorno, fasce),
+    // Un pasto saltato non si recupera sugli altri.
+    fissi: fermi
+      .filter((x) => ['previsto', 'mangiato'].includes(x.stato))
+      .map(({ fascia, componenti, ricetta }) => ({ fascia, componenti, ricetta })),
+    daPortare: fuori ? ['pranzo'] : [],
   })
-
-  pasti.sort((a, b) => FASCE.indexOf(a.fascia as never) - FASCE.indexOf(b.fascia as never))
 
   return {
     listaId: null as number | null,
@@ -506,41 +501,54 @@ export async function componiDalMazzo(
   }
 }
 
+/** Fra quanti piatti si sceglie quando se ne cambia uno solo. */
+const ALTERNATIVE = 8
+
 /** Un altro piatto per una fascia sola, sulle stesse calorie di quello di prima. */
 export async function altroPiatto(
   utenteId: number,
   data: string,
   pasto: { fascia: string; previsti: Componente[]; ricettaLibro: string | null },
 ): Promise<PastoComposto | null> {
-  const mondo = await leggiMondo(utenteId, data)
-  const { contesto, piatti, gruppoDi, perId, vocabolario } = mondo
-  const kcal = kcalComponenti(pasto.previsti, perId)
+  const [p, mondo] = await Promise.all([leggiProfilo(utenteId), leggiMondo(utenteId, data)])
+  const { contesto, piatti, perId, vocabolario, stessoGiorno } = mondo
+  const altri = stessoGiorno.filter((x) => x.fascia !== pasto.fascia && x.stato !== 'saltato')
+  const mangiati = altri.flatMap((x) => vociDi(x.componenti, perId))
+  const suo = bersagliOggi(p, 'standard', fasceDi(p)).get(pasto.fascia)
+  const bersaglio = {
+    kcal: kcalComponenti(pasto.previsti, perId) || suo?.kcal || 500,
+    proteine: suo?.proteine ?? 0,
+  }
   const evita = [
     ...(pasto.ricettaLibro ? [pasto.ricettaLibro] : []),
-    ...contesto.usi
-      .filter((u) => u.data === data && u.chiave !== null)
-      .map((u) => u.chiave as string),
+    ...altri.map((x) => x.ricetta).filter((x): x is string => x !== null),
   ]
+  const giornata = { fasce: [pasto.fascia], bersagli: new Map([[pasto.fascia, bersaglio]]) }
 
-  // Chi tocca "cambia" vuole vedere altro, non rigirare fra tre carte: qui le
-  // proposte entrano anche se il mazzo basterebbe.
-  const piatto =
-    scegliPiatto(pasto.fascia, piatti, contesto, [], gruppoDi, { evita }) ??
-    scegliPiatto(pasto.fascia, piatti, contesto, [], gruppoDi, {
-      evita: pasto.ricettaLibro ? [pasto.ricettaLibro] : [],
-    })
+  let vince: { pasto: PastoComposto; voto: number } | null = null
 
-  if (!piatto) return null
+  for (let i = 0; i < ALTERNATIVE; i += 1) {
+    const piatto = scegliPiatto(pasto.fascia, piatti, contesto, mangiati, { evita })
 
-  return {
-    fascia: pasto.fascia,
-    ricetta: piatto.chiave,
-    componenti: servi(piatto, pasto.fascia, kcal > 0 ? kcal : 500, contesto, {
-      vocabolario,
-      contorni: piatti,
-      glutineGia: false,
-    }),
+    if (!piatto) return null
+
+    const nuovo = {
+      fascia: pasto.fascia,
+      ricetta: piatto.chiave,
+      componenti: servi(piatto, pasto.fascia, bersaglio, contesto, {
+        vocabolario,
+        contorni: piatti,
+        glutineGia: mangiati.some((v) => v.alimento.etichette.includes('glutine')),
+        oggiGia: famiglieDi(mangiati),
+      }),
+    }
+    // Un pizzico di caso, senno' "cambia" due volte ridarebbe lo stesso piatto.
+    const voto = difetti([nuovo], giornata, mondo) + Math.random() * 0.3
+
+    if (!vince || voto < vince.voto) vince = { pasto: nuovo, voto }
   }
+
+  return vince?.pasto ?? null
 }
 
 /** Le chiavi che hai tenuto: il resto, nella giornata, e' una proposta. */

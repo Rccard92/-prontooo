@@ -5,7 +5,7 @@ import type { Alimento } from '@prontooo/db'
 
 import { dosiRagionevoli } from '../giornata/dosi'
 import type { Componente } from '../giornata/modello'
-import { limitiPer, troppoGrasso, troppoPesante, vuoleDimagrire } from './limiti'
+import { limitiPer, vuoleDimagrire } from './limiti'
 
 const alimento = (id: number, nome: string, gruppo: string, kcal: number, quantita: number) =>
   ({ id, nome, gruppo, kcal: String(kcal), quantita: String(quantita) }) as unknown as Alimento
@@ -35,29 +35,11 @@ test('per perdere peso i condimenti si contano insieme', () => {
   assert.ok(grammi(c, 'Olio') + grammi(c, 'Burro') <= 10)
 })
 
-test('un salmone passa, una carbonara no', () => {
-  assert.equal(troppoGrasso({ kcal: 330, grassi: 21 }), false)
-  assert.equal(troppoGrasso({ kcal: 780, grassi: 40 }), true)
-  assert.equal(troppoGrasso({ kcal: 600, grassi: 18 }), false)
-})
-
 test('basta l’obiettivo o l’impostazione', () => {
   assert.equal(vuoleDimagrire({ obiettivo: 'dimagrire', impostazione: 'equilibrata' }), true)
   assert.equal(vuoleDimagrire({ obiettivo: 'mantenere', impostazione: 'dimagrire' }), true)
   assert.equal(vuoleDimagrire({ obiettivo: 'massa', impostazione: 'equilibrata' }), false)
   assert.equal(vuoleDimagrire(null), false)
-})
-
-test('la panna conta anche quando la pasta la nasconde', () => {
-  const con = (nome: string, grassi: number, grammi: number) =>
-    troppoPesante([{ alimento: { nome, grassi: String(grassi) }, grammi }])
-
-  assert.equal(con('Panna fresca', 35, 50), true)
-  assert.equal(con('Guanciale', 69, 30), true)
-  assert.equal(con('Salame piccante', 31, 40), true)
-  assert.equal(con('Panna fresca', 35, 20), false)
-  assert.equal(con('Olio extravergine di oliva', 100, 25), false)
-  assert.equal(con('Salmone', 13, 150), false)
 })
 
 test('la panna nel piatto ha lo stesso tetto dell’olio, contata per i suoi grassi', () => {

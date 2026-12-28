@@ -1,5 +1,5 @@
 import { config } from 'dotenv'
-import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, notInArray, sql } from 'drizzle-orm'
 
 import { etichetteRicetta } from './alimenti/allergeni'
 import { NUTRIENTI } from './alimenti/nutrienti'
@@ -7,7 +7,9 @@ import { eOccasionale } from './alimenti/occasionali'
 import { mesiDi } from './alimenti/stagioni'
 import { VOCABOLARIO } from './alimenti/vocabolario'
 import { db } from './client'
+import { ricalcolaCarte, riepilogoCarte } from './ricette/carte'
 import { COTTURE, cottureDi } from './ricette/cotture'
+import { FONTE_NOSTRA, NOSTRE, PREFISSO_NOSTRE, minimiDi } from './ricette/nostre'
 import {
   alimenti,
   allergeni,
@@ -148,6 +150,128 @@ async function seedAlimenti() {
   )
 }
 
+
+/**
+ * Le ricette scritte da noi, allineate al file.
+ *
+ * L'indirizzo finto e' la chiave: chi ne ha tenuta una nel mazzo la ritrova
+ * con lo stesso id anche dopo che l'abbiamo corretta. Una tolta dal file non
+ * si cancella - puo' stare nel mazzo o nella giornata di qualcuno - ma esce
+ * dalle proposte.
+ */
+async function seedNostre() {
+  const voci = await db().select().from(alimenti)
+  const perNome = new Map(voci.map((v) => [v.nome, v]))
+  const adesso = new Date()
+  const righe = NOSTRE.map((r) => {
+    const ingredienti = r.ingredienti.map((i) => ({ alimento: perNome.get(i.nome)!, grammi: i.grammi }))
+
+    if (ingredienti.some((i) => !i.alimento)) throw new Error(`ricetta ${r.id}: un alimento non esiste`)
+
+    const somma = (campo: 'kcal' | 'proteine' | 'carboidrati' | 'grassi') =>
+      String(
+        Math.round(
+          ingredienti.reduce((t, i) => t + (Number(i.alimento[campo] ?? 0) * i.grammi) / 100, 0) * 10,
+        ) / 10,
+      )
+
+    return {
+      titolo: r.titolo,
+      fonteUrl: PREFISSO_NOSTRE + r.id,
+      fonteNome: FONTE_NOSTRA,
+      minutiTotali: r.minuti,
+      porzioni: 1,
+      ruolo: r.ruolo as string,
+      fasce: ['pranzo', 'cena'],
+      passaggi: r.passaggi,
+      posti: minimiDi(ingredienti),
+      etichette: etichetteRicetta(ingredienti.map((i) => i.alimento.etichette), r.libere),
+      kcal: somma('kcal'),
+      proteine: somma('proteine'),
+      carboidrati: somma('carboidrati'),
+      grassi: somma('grassi'),
+      normalizzataIl: adesso,
+    }
+  })
+
+  const salvate = await db()
+    .insert(ricette)
+    .values(righe)
+    .onConflictDoUpdate({
+      target: ricette.fonteUrl,
+      set: {
+        titolo: sql`excluded.titolo`,
+        minutiTotali: sql`excluded.minuti_totali`,
+        porzioni: sql`excluded.porzioni`,
+        ruolo: sql`excluded.ruolo`,
+        fasce: sql`excluded.fasce`,
+        passaggi: sql`excluded.passaggi`,
+        posti: sql`excluded.posti`,
+        etichette: sql`excluded.etichette`,
+        kcal: sql`excluded.kcal`,
+        proteine: sql`excluded.proteine`,
+        carboidrati: sql`excluded.carboidrati`,
+        grassi: sql`excluded.grassi`,
+        normalizzataIl: sql`excluded.normalizzata_il`,
+      },
+    })
+    .returning({ id: ricette.id, fonteUrl: ricette.fonteUrl })
+  const idDi = new Map(salvate.map((r) => [r.fonteUrl, r.id]))
+  const ids = salvate.map((r) => r.id)
+  const vecchie = new Map<number, string>()
+
+  for (const i of await db()
+    .select({
+      id: ricettaIngredienti.ricettaId,
+      riga: ricettaIngredienti.rigaGrezza,
+      alimento: ricettaIngredienti.alimentoId,
+      grammi: ricettaIngredienti.grammi,
+    })
+    .from(ricettaIngredienti)
+    .where(inArray(ricettaIngredienti.ricettaId, ids))
+    .orderBy(asc(ricettaIngredienti.posizione))) {
+    vecchie.set(i.id, `${vecchie.get(i.id) ?? ''}${i.riga}|${i.alimento}|${Number(i.grammi ?? 0)};`)
+  }
+
+  const daScrivere = NOSTRE.flatMap((r) => {
+    const id = idDi.get(PREFISSO_NOSTRE + r.id)!
+    const nuove = [
+      ...r.ingredienti.map((i) => ({
+        rigaGrezza: `${i.grammi} g di ${i.nome.toLowerCase()}`,
+        alimentoId: perNome.get(i.nome)!.id as number | null,
+        grammi: String(i.grammi) as string | null,
+      })),
+      ...r.libere.map((l) => ({
+        rigaGrezza: l[0]!.toUpperCase() + l.slice(1),
+        alimentoId: null,
+        grammi: null,
+      })),
+    ].map((x, posizione) => ({ ...x, ricettaId: id, posizione }))
+    const firma = nuove.map((x) => `${x.rigaGrezza}|${x.alimentoId}|${Number(x.grammi ?? 0)};`).join('')
+
+    return firma === vecchie.get(id) ? [] : [{ id, nuove }]
+  })
+
+  if (daScrivere.length > 0) {
+    await db().transaction(async (tx) => {
+      await tx.delete(ricettaIngredienti).where(
+        inArray(
+          ricettaIngredienti.ricettaId,
+          daScrivere.map((r) => r.id),
+        ),
+      )
+      await tx.insert(ricettaIngredienti).values(daScrivere.flatMap((r) => r.nuove))
+    })
+  }
+
+  const tolte = await db()
+    .update(ricette)
+    .set({ posti: [] })
+    .where(and(sql`${ricette.fonteUrl} like ${`${PREFISSO_NOSTRE}%`}`, notInArray(ricette.id, ids)))
+    .returning({ id: ricette.id })
+
+  console.log(`ricette nostre: ${NOSTRE.length}, ${daScrivere.length} aggiornate, ${tolte.length} ritirate`)
+}
 
 /**
  * Come si cuoce ogni ricetta del catalogo.
@@ -327,8 +451,11 @@ async function seed() {
   await verificaPgvector()
   await seedAlimenti()
   await adottaOrfane()
+  await seedNostre()
   await seedCotture()
   await seedEtichetteRicette()
+  console.log(`carte: ${await ricalcolaCarte()} aggiornate`)
+  for (const riga of await riepilogoCarte()) console.log(riga)
 
   console.log(
     inseriti.length === 0

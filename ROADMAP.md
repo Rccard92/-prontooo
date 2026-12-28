@@ -417,6 +417,9 @@ Fase 18 Correggi dal pasto     →  fatta: "solo a pranzo" in un tocco, i primi 
                                   panna e salumi contano per chi vuole perdere peso, pasti da sistemare
 Fase 19 BMI                    →  fatta: scala e strada verso la norma, un peso solo fra storico e
                                   profilo, "perdere peso" fermo per chi e' sottopeso
+Fase 20 Le ricette giuste       →  fatta: carta d'identita' per ogni ricetta, regole da tutte le risposte,
+                                  179 ricette nostre, secondo piu' contorno, settimana con le frequenze.
+                                  Mancano le foto delle nostre
 
 Le fasi 9-13 sono state scritte insieme, su richiesta esplicita, e provate col modello finto e
 il telefono simulato. Restano da provare sul telefono vero: la fotocamera, la lettura delle foto

@@ -11,6 +11,8 @@ import { alternativeDei, chiaveComponente } from '@/lib/nutrizione/alternative'
 import { offertePerAlimenti } from '@/lib/offerte/archivio'
 import { kcalDeiPasti, oggi } from '@/lib/giornata/componi'
 import { chiaviTenute } from '@/lib/giornata/dalMazzo'
+import { accantoA, gruppoDi } from '@/lib/giornata/accanto'
+import { contorniDei } from '@/lib/giornata/leggi-bilancio'
 import { numeroDiRicetta } from '@/lib/giornata/daRicetta'
 import { sposta } from '@/lib/giornata/settimana'
 import { domandeAperte } from '@/lib/gusti/archivio'
@@ -91,7 +93,7 @@ export default async function Piatto({
 
   const data = riga.data
   const numero = numeroDiRicetta(pasto.ricettaLibro)
-  const [ricetta, alternative, offerte, kcalPer, tenute, prezzi, suo, gruppi, copie, cotture] =
+  const [ricetta, alternative, offerte, kcalPer, tenute, prezzi, suo, gruppi, copie, cotture, contorni] =
     await Promise.all([
       ricettaDelPasto(pasto.fascia, pasto.previsti, pasto.ricettaLibro),
       alternativeDei(utenteId, [pasto]),
@@ -123,8 +125,10 @@ export default async function Piatto({
       numero === null
         ? Promise.resolve([])
         : db().select({ cotture: ricette.cotture }).from(ricette).where(eq(ricette.id, numero)),
+      contorniDei([pasto]),
     ])
 
+  const accanto = accantoA(pasto.previsti, contorni)
   const [domanda] = pasto.stato === 'previsto' ? await domandeAperte(utenteId, pasto.id) : []
   const kcal = kcalPer.get(pasto.id) ?? 0
   const costo = costoDi(pasto.previsti, prezzi)
@@ -244,6 +248,9 @@ export default async function Piatto({
             <h1 className="font-marchio text-[2rem] leading-[1.05] font-extrabold tracking-[-0.035em] text-inchiostro sm:text-[2.5rem]">
               {ricetta.titolo}
             </h1>
+            {accanto.length > 0 ? (
+              <p className="mt-2 text-lg leading-snug font-semibold text-basilico-scuro">Con {accanto.join(', ')}</p>
+            ) : null}
             {ricetta.stessa ? null : <p className="mt-2 text-fumo">{SPIEGA_LIVELLO[ricetta.livello]}</p>}
 
             <ul className="cifre mt-4 flex flex-wrap gap-2">
@@ -398,13 +405,16 @@ export default async function Piatto({
           <ul className="divide-y divide-bordo">
             {pasto.previsti.map((c, indice) => {
               const cambi = alternative.get(chiaveComponente(pasto.id, indice)) ?? []
+              const gruppo = gruppoDi(c, contorni)
+              const prima = pasto.previsti[indice - 1]
+              const apre = gruppo !== null && (!prima || gruppoDi(prima, contorni) !== gruppo)
 
               return (
                 <li key={indice} className="py-3">
+                  {apre ? <p className="mb-2 text-sm font-bold text-basilico-scuro">{gruppo}</p> : null}
                   <div className="flex items-center justify-between gap-3">
                     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[1.0625rem]">
                       {c.nome}
-                      {c.da ? <span className="text-sm text-fumo">accanto</span> : null}
                       {c.alimentoId !== null && inOfferta.has(c.alimentoId) ? (
                         <span className="pillola bg-lime-tenue text-basilico-scuro">
                           <Icona nome="offerta" className="size-3.5" />
@@ -501,6 +511,18 @@ export default async function Piatto({
             </ol>
           </Riquadro>
         ) : null}
+
+        {[...contorni.values()].map((k) => (
+          <Riquadro key={k.chiave} icona="verdura" titolo={k.titolo} spiega="Il contorno. Comincialo prima del resto, se va in forno.">
+            <ol className="flex flex-col gap-4">
+              {k.passi.map((passo, i) => (
+                <li key={i} className="text-lg leading-relaxed">
+                  {passo}
+                </li>
+              ))}
+            </ol>
+          </Riquadro>
+        ))}
 
         <AiutiCucina />
 

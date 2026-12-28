@@ -21,7 +21,8 @@ import {
   preferiSenza,
   senzaLeEscluse,
 } from '../nutrizione/attenuazioni'
-import { type DatiCorpo, datiCompleti, fabbisognoDi, kcalPerFascia } from '../nutrizione/fabbisogno'
+import { datiCompleti, fabbisognoDi, kcalPerFascia } from '../nutrizione/fabbisogno'
+import { corpoDi } from '../nutrizione/regime'
 import { pesiDiScelta, scegliPesato } from '../nutrizione/preferenze'
 import { arrotonda, nutrientiDi, sommaNutrienti } from '../lista/modello'
 import { FASCE } from '../ricette/fasce'
@@ -337,14 +338,7 @@ export async function componiGiorno(
     return { fascia, componenti, ricetta: null as string | null }
   }).filter((p) => p.componenti.length > 0)
 
-  const corpo: Partial<DatiCorpo> = {
-    sesso: (impostazioni?.sesso ?? undefined) as DatiCorpo['sesso'] | undefined,
-    eta: impostazioni?.eta ?? undefined,
-    altezza: impostazioni?.altezza ?? undefined,
-    pesoKg: impostazioni?.pesoKg === null ? undefined : Number(impostazioni?.pesoKg),
-    attivita: (impostazioni?.attivita ?? undefined) as DatiCorpo['attivita'] | undefined,
-    obiettivo: (impostazioni?.obiettivo ?? undefined) as DatiCorpo['obiettivo'] | undefined,
-  }
+  const corpo = corpoDi(impostazioni)
 
   const fattoreGiorno = tipoGiorno === 'on' ? 1.12 : tipoGiorno === 'off' ? 0.92 : 1
 

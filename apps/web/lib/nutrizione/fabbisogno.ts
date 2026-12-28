@@ -18,7 +18,8 @@
  * cose che una formula non vede.
  */
 
-import { eSottopeso } from './bmi'
+import { SOGLIE, eSottopeso } from './bmi'
+import type { Dieta } from './regime'
 
 export const SESSI = ['uomo', 'donna'] as const
 export type Sesso = (typeof SESSI)[number]
@@ -68,7 +69,34 @@ const FATTORE_OBIETTIVO: Record<Obiettivo, number> = {
 const PROTEINE_PER_KG: Record<Obiettivo, number> = {
   mantenere: 1.4,
   dimagrire: 1.8,
-  massa: 1.7,
+  massa: 1.8,
+}
+
+/** Chi ha scelto "proteica" si allena: sta in alto nella forchetta utile. */
+const PROTEICA: Record<Obiettivo, number> = { mantenere: 1.9, dimagrire: 2, massa: 2 }
+
+/**
+ * Senza carne e pesce le proteine arrivano insieme ai carboidrati, e lo stesso
+ * numero vorrebbe dire vivere di tofu. Si chiede un po' meno, ma lo si centra.
+ */
+const PER_DIETA: Record<Dieta, { quota: number; tetto: number }> = {
+  onnivora: { quota: 1, tetto: 0.32 },
+  vegetariana: { quota: 0.92, tetto: 0.27 },
+  vegana: { quota: 0.85, tetto: 0.23 },
+}
+
+/**
+ * I chili su cui si contano le proteine.
+ *
+ * Il muscolo da nutrire non cresce col sovrappeso: su novanta chili per un
+ * metro e settantotto uscivano 162 g al giorno, che nessuna settimana normale
+ * raggiunge. Si conta fino al peso di riferimento per l'altezza, piu' largo
+ * per chi si allena e pesa anche di muscolo.
+ */
+function pesoDaNutrire(dati: DatiCorpo, obiettivo: Obiettivo): number {
+  const quadrato = (dati.altezza / 100) ** 2
+
+  return Math.min(dati.pesoKg, (obiettivo === 'dimagrire' ? SOGLIE.sovrappeso : 28) * quadrato)
 }
 
 export type DatiCorpo = {
@@ -78,6 +106,9 @@ export type DatiCorpo = {
   pesoKg: number
   attivita: Attivita
   obiettivo: Obiettivo
+  /** L'impostazione scelta: "proteica" alza le proteine, "dimagrire" vale come obiettivo. */
+  impostazione?: string | null
+  dieta?: Dieta
 }
 
 /** Ci sono tutti i dati per fare il conto? */
@@ -125,8 +156,12 @@ export type Fabbisogno = {
  */
 export function fabbisognoDi(dati: DatiCorpo, fattoreGiorno = 1): Fabbisogno {
   const basale = metabolismoBasale(dati)
+  // "Per dimagrire" fra le impostazioni e "restare come sto" fra gli obiettivi:
+  // ha detto due cose, e quella che chiede qualcosa e' la prima.
+  const detto =
+    dati.obiettivo === 'mantenere' && dati.impostazione === 'dimagrire' ? 'dimagrire' : dati.obiettivo
   // A chi e' gia' sottopeso non si toglie niente, qualunque cosa abbia segnato.
-  const obiettivo = dati.obiettivo === 'dimagrire' && eSottopeso(dati) ? 'mantenere' : dati.obiettivo
+  const obiettivo = detto === 'dimagrire' && eSottopeso(dati) ? 'mantenere' : detto
 
   const grezzo = basale * FATTORE_ATTIVITA[dati.attivita] * FATTORE_OBIETTIVO[obiettivo] * fattoreGiorno
 
@@ -134,7 +169,11 @@ export function fabbisognoDi(dati: DatiCorpo, fattoreGiorno = 1): Fabbisogno {
   // meglio, si sta solo peggio.
   const giornaliero = Math.round(Math.max(grezzo, basale))
 
-  const proteine = Math.round(dati.pesoKg * PROTEINE_PER_KG[obiettivo])
+  const alKg = (dati.impostazione === 'proteica' ? PROTEICA : PROTEINE_PER_KG)[obiettivo]
+  const { quota, tetto } = PER_DIETA[dati.dieta ?? 'onnivora']
+  const proteine = Math.round(
+    Math.min(pesoDaNutrire(dati, obiettivo) * alKg * quota, (giornaliero * tetto) / 4),
+  )
   const grassi = Math.round((giornaliero * 0.27) / 9)
   const restanti = giornaliero - proteine * 4 - grassi * 9
 
@@ -185,4 +224,43 @@ export function kcalPerFascia(giornaliero: number, fasce: string[]): Map<string,
   }
 
   return per
+}
+
+/**
+ * Come si dividono le proteine.
+ *
+ * Non come le calorie: a merenda si mangia una mela, e chiederle le sue
+ * proteine vorrebbe dire non mangiare mai una mela. Le fanno pranzo e cena, e
+ * una colazione con dentro qualcosa.
+ */
+const QUOTA_PROTEINE: Record<string, number> = {
+  colazione: 0.18,
+  spuntino: 0.06,
+  pranzo: 0.33,
+  merenda: 0.09,
+  cena: 0.34,
+}
+
+/** Calorie e proteine che spettano a ogni pasto. */
+export function bersagliPerFascia(
+  f: Pick<Fabbisogno, 'giornaliero' | 'proteine'>,
+  fasce: string[],
+  /** La sera si mangia meno: quello che si toglie va a pranzo e a colazione. */
+  cenaLeggera = false,
+): Map<string, { kcal: number; proteine: number }> {
+  const kcal: Record<string, number> = { ...QUOTA_FASCIA, ...(cenaLeggera ? { cena: 0.23 } : {}) }
+  const presenti = fasce.filter((x) => kcal[x] !== undefined)
+  const somma = (q: Record<string, number>) => presenti.reduce((t, x) => t + (q[x] ?? 0), 0)
+  const suKcal = somma(kcal)
+  const suProteine = somma(QUOTA_PROTEINE)
+
+  return new Map(
+    presenti.map((x) => [
+      x,
+      {
+        kcal: Math.round((f.giornaliero * kcal[x]!) / suKcal),
+        proteine: Math.round((f.proteine * QUOTA_PROTEINE[x]!) / suProteine),
+      },
+    ]),
+  )
 }

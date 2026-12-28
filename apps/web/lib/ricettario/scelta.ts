@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 
 import { alimenti, db, ricettaIngredienti, ricette } from '@prontooo/db'
+import { eNostra } from '@prontooo/db/nostre'
 
 import type { Componente } from '../giornata/modello'
 import { numeroDiRicetta } from '../giornata/daRicetta'
@@ -102,7 +103,7 @@ export async function catalogoComponibile(): Promise<RicettaComponibile[]> {
     posti: r.posti,
     passi: [],
     immagineUrl: r.immagineUrl,
-    fonte: { nome: r.fonteNome, url: r.fonteUrl },
+    fonte: eNostra(r.fonteUrl) ? null : { nome: r.fonteNome, url: r.fonteUrl },
   }))
 }
 
