@@ -73,7 +73,8 @@ export async function daSistemare(utenteId: number): Promise<DaSistemare[]> {
           ),
         ),
       ),
-    db().select(CAMPI_RICETTA).from(ricette).where(inArray(ricette.id, ids)),
+    // La pizza c'e' perche' l'hai chiesta: non e' un piatto fuori posto.
+    db().select(CAMPI_RICETTA).from(ricette).where(and(inArray(ricette.id, ids), sql`${ricette.ruolo} is distinct from 'pizza'`)),
   ])
   const scelte = new Map(
     decise.map((d) => [

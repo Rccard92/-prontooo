@@ -43,7 +43,7 @@ export async function bilancioSettimana(utenteId: number, date: string[]): Promi
   )
 }
 
-export type Contorno = { chiave: string; titolo: string; passi: string[] }
+export type Contorno = { chiave: string; titolo: string; ruolo: string | null; passi: string[] }
 
 /** Le ricette che stanno accanto ai piatti: nel pasto c'e' solo la loro chiave. */
 export async function contorniDei(pasti: { previsti: Componente[] }[]): Promise<Map<string, Contorno>> {
@@ -58,9 +58,9 @@ export async function contorniDei(pasti: { previsti: Componente[] }[]): Promise<
   if (ids.length === 0) return new Map()
 
   const righe = await db()
-    .select({ id: ricette.id, titolo: ricette.titolo, passi: ricette.passaggi })
+    .select({ id: ricette.id, titolo: ricette.titolo, ruolo: ricette.ruolo, passi: ricette.passaggi })
     .from(ricette)
     .where(inArray(ricette.id, ids))
 
-  return new Map(righe.map((r) => [`catalogo-${r.id}`, { chiave: `catalogo-${r.id}`, titolo: r.titolo, passi: r.passi }]))
+  return new Map(righe.map((r) => [`catalogo-${r.id}`, { chiave: `catalogo-${r.id}`, titolo: r.titolo, ruolo: r.ruolo, passi: r.passi }]))
 }

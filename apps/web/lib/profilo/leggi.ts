@@ -22,6 +22,7 @@ export const PROFILO_PREDEFINITO: Omit<Profilo, 'aggiornatoIl' | 'id' | 'utenteI
   porzioniDefault: 2,
   fasceAttive: ['colazione', 'pranzo', 'cena'],
   giorniFuoriPranzo: [],
+  abitudini: {},
   minutiMassimi: { colazione: 15, spuntino: 10, pranzo: 40, merenda: 15, cena: 45 },
   daEvitare: [],
   piacciono: [],

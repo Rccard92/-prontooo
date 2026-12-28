@@ -1,6 +1,6 @@
 import type { Alimento } from '@prontooo/db'
 import { eOccasionale } from '@prontooo/db/alimenti'
-import { type Carta, type Famiglia, FRITTURA, cartaDi, famiglieDi } from '@prontooo/db/carta'
+import { type Carta, type Famiglia, FRITTURA, VERDURA_CONTA, cartaDi, famiglieDi } from '@prontooo/db/carta'
 
 import { type MieiStrumenti, senzaFriggere, siPuoFare } from '../cucina/strumenti'
 import { type Nutrienti, nutrientiDi, sommaNutrienti } from '../lista/modello'
@@ -264,7 +264,9 @@ export function aPosto(p: Piatto, fascia: string, c: Contesto, oggiGia: Famiglia
 
 /** Giorni dall'ultima volta, prima o dopo che sia. Null = non c'e' traccia. */
 export function ultimaVolta(chiave: string, c: Contesto): number | null {
-  const distanze = c.usi.filter((u) => u.chiave === chiave).map((u) => giorniFra(u.data, c.data))
+  const distanze = c.usi
+    .filter((u) => u.chiave === chiave || u.accanto?.includes(chiave))
+    .map((u) => giorniFra(u.data, c.data))
 
   return distanze.length === 0 ? null : Math.min(...distanze)
 }
@@ -278,6 +280,21 @@ export function troppoPresto(p: Piatto, fascia: string, c: Contesto): boolean {
   // A colazione si gira su otto cose: vietarle per tre settimane la
   // svuoterebbe. Basta che non sia quella di ieri.
   return eLeggera(fascia) ? giorni <= 1 : giorni < 7 * Math.max(1, c.settimaneSenzaRipetere)
+}
+
+/** Un piatto unico vero: amido, proteina e verdura, tutto li' dentro. */
+export function eUnicoIntero(p: Piatto): boolean {
+  if (p.etichette.portata !== 'piatto_unico') return false
+
+  const carta = cartaDelPiatto(p)
+
+  return (
+    carta !== null &&
+    carta.amidi.length > 0 &&
+    carta.famiglie.length > 0 &&
+    carta.proteine >= 15 &&
+    carta.verdura >= VERDURA_CONTA * 0.75
+  )
 }
 
 const quotaProteine = (n: Nutrienti) => (n.kcal > 0 ? (n.proteine * 4) / n.kcal : 0)
@@ -374,6 +391,9 @@ export function peso(
       voto *= 0.12
     }
 
+    // Riso, pollo e broccoli: un pasto gia' fatto, che non chiede altro.
+    if (fascia === 'pranzo' && eUnicoIntero(p)) voto *= 1.2
+
     voto *= pesoPerMeta(p, c)
   }
 
@@ -418,13 +438,21 @@ export const BASTANO = { leggera: 3, piatto: 8 }
 const VALE_IL_TUO = 3
 
 /**
+ * Quanta parte dei pranzi puo' andare a un piatto unico proposto da me, a chi
+ * non ne ha ancora tenuto nessuno. Piu' ne tieni e meno te ne propongo: con
+ * `BASTANO.piatto` dei tuoi si gira solo su quelli.
+ */
+const UNICI_PROPOSTI = 0.45
+
+/**
  * Sceglie il piatto di una fascia.
  *
  * Prima fra i tuoi che non hai mangiato da poco. Le proposte entrano in tre
  * casi, e sempre dichiarate: i tuoi sono finiti e il mazzo e' corto; dei tuoi
  * oggi non ne va bene nessuno - troppo grassi per chi vuole perdere peso, o
  * terza carne rossa della settimana; oppure alla settimana manca una cosa, il
- * pesce per dire, che nel tuo mazzo non c'e'.
+ * pesce per dire, che nel tuo mazzo non c'e'. A pranzo ce n'e' un quarto: i
+ * piatti unici interi, finche' nel mazzo ne hai pochi.
  */
 export function scegliPiatto(
   fascia: string,
@@ -447,6 +475,7 @@ export function scegliPiatto(
   const mie = freschi(buoni.filter((p) => !p.tuo)).filter((p) => aPosto(p, fascia, c, oggi))
 
   let gara = freschi(tuoi)
+  let unici: Piatto[] = []
 
   if (gara.length === 0 && tuoi.length < soglia) gara = freschi(buoni.filter((p) => !p.tuo))
   else if (mie.length > 0 && !gara.some((p) => aPosto(p, fascia, c, oggi))) gara = mie
@@ -459,6 +488,12 @@ export function scegliPiatto(
         famiglieDelPiatto(p).some((f) => !coperte.has(f) && urgenzaFamiglia(f, c) >= 0.2),
       ),
     ]
+
+    if (fascia === 'pranzo' && gara.length > 0) {
+      const gia = new Set(gara.map((p) => p.chiave))
+
+      unici = mie.filter((p) => eUnicoIntero(p) && !gia.has(p.chiave))
+    }
   }
 
   if (gara.length === 0) {
@@ -467,11 +502,16 @@ export function scegliPiatto(
       .slice(0, 5)
   }
 
-  return pesca(
-    gara,
-    gara.map((p) => peso(p, fascia, c, oggiGia) * (p.tuo ? VALE_IL_TUO : 1)),
-    opzioni.caso ?? Math.random,
-  )
+  const caso = opzioni.caso ?? Math.random
+  const voto = (p: Piatto) => peso(p, fascia, c, oggiGia) * (p.tuo ? VALE_IL_TUO : 1)
+  const quota =
+    unici.length === 0
+      ? 0
+      : UNICI_PROPOSTI * Math.max(0, 1 - tuoi.filter(eUnicoIntero).length / BASTANO.piatto)
+
+  if (quota > 0 && caso() < quota) return pesca(unici, unici.map(voto), caso)
+
+  return pesca(gara, gara.map(voto), caso)
 }
 
 /** La finestra di giorni da guardare per non ripetersi. */

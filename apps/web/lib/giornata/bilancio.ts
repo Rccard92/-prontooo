@@ -3,6 +3,7 @@ import { type Famiglia, famiglieDi, verduraIn } from '@prontooo/db/carta'
 
 import type { Regime } from '../nutrizione/regime'
 
+import { eLaPizza } from './abitudini'
 import type { Componente } from './modello'
 import { eLeggera } from './piatti-scelti'
 import { nutrientiComponenti, vociDi } from './servi'
@@ -52,7 +53,8 @@ export function leggiGiorno(
     servono: g.servono,
     proteineOk: g.servono === null || n.proteine >= g.servono * PROTEINE_BASTANO,
     senzaVerdura: g.pasti
-      .filter((p) => !eLeggera(p.fascia) && verduraIn(vociDi(p.previsti, per)) < VERDURA_BASTA)
+      // Alla pizza la verdura non si chiede.
+      .filter((p) => !eLeggera(p.fascia) && !eLaPizza(p.previsti) && verduraIn(vociDi(p.previsti, per)) < VERDURA_BASTA)
       .map((p) => p.fascia),
   }
 }

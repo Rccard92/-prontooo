@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { NUTRIENTI, VOCABOLARIO, etichetteRicetta } from '../alimenti'
 import { type Carta, type VoceCarta, FAMIGLIE, cartaDi } from './carta'
 import { cottureDi } from './cotture'
-import { type Nostra, NOSTRE, leggiNostre } from './nostre'
+import { type Nostra, DELLA_DOMENICA, NOSTRE, leggiNostre } from './nostre'
 
 const vocabolario = new Map(VOCABOLARIO.map((v) => [v.nome, { ...v, ...NUTRIENTI.get(v.nome)! }]))
 const voci = (cosa: Record<string, number>): VoceCarta[] =>
@@ -112,6 +112,9 @@ test('le ricette nostre sono scritte bene', () => {
 
 test('ogni ricetta nostra mantiene quello che promette', () => {
   for (const r of NOSTRE) {
+    // La pizza e' una pizza: non promette niente.
+    if (r.ruolo === 'pizza') continue
+
     const c = laCarta(r)
     const dove = `${r.id}: ${JSON.stringify(c)}`
 
@@ -122,6 +125,11 @@ test('ogni ricetta nostra mantiene quello che promette', () => {
     if (r.ruolo === 'contorno') {
       assert.ok(c.verdura >= 100 || c.amidi.includes('patate'), dove)
       assert.ok(c.kcal <= 250, dove)
+      continue
+    }
+
+    if (DELLA_DOMENICA.has(r.id)) {
+      assert.ok(c.kcal <= 560 && c.verdura >= 70 && c.amidi.length > 0, dove)
       continue
     }
 

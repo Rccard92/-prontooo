@@ -34,14 +34,18 @@ import {
  * Una ricetta da sola quasi mai e' un pasto. La fettina vuole l'insalata e il
  * pane, la pasta al pomodoro non ha proteine, le patate al forno sono pane e
  * non verdura. Qui si guarda la carta del piatto, si vede cosa manca e lo si
- * mette accanto. Le regole sono quattro:
+ * mette accanto. Le regole sono cinque:
  *
- * 1. **la verdura c'e' sempre**, e le patate non sono verdura
- * 2. **un amido solo**: se c'e' la pasta non c'e' il pane, se ci sono le patate
+ * 1. **al massimo due cose accanto**, e niente accanto a un piatto che e' gia'
+ *    un pasto. Una zuppa di lenticchie con insalata, cicoria, pane e tacchino
+ *    fa tornare i numeri e non la mangia nessuno
+ * 2. **la verdura c'e' sempre**, una sola, e le patate non sono verdura
+ * 3. **un amido solo**: se c'e' la pasta non c'e' il pane, se ci sono le patate
  *    nemmeno
- * 3. **le proteine tornano**: prima cresce quello che c'e' nel piatto, poi si
- *    aggiunge qualcosa
- * 4. **le calorie tornano**, e si aggiustano sull'amido prima che sul resto
+ * 4. **le proteine tornano** facendo crescere quello che c'e' nel piatto. Se ne
+ *    aggiungono solo a un piatto che non ne ha, e mai la carne ai legumi
+ * 5. **le calorie tornano**, e si aggiustano sull'amido prima che sul resto. Il
+ *    frutto non chiude il pasto: sta negli spuntini (`fruttoPer`)
  *
  * La ricetta non si riscrive: quello che si aggiunge porta scritto `da`.
  */
@@ -54,8 +58,15 @@ export type OpzioniServi = {
   glutineGia: boolean
   /** Da dove sono gia' arrivate le proteine oggi. */
   oggiGia?: Famiglia[]
+  /** Il secondo della domenica: allora il piatto e' un primo, e si dividono il pranzo. */
+  secondo?: Piatto
+  /** Non ci sono spuntini in cui metterlo: il frutto puo' chiudere il pasto. */
+  fruttaAFinePasto?: boolean
   caso?: () => number
 }
+
+/** Quante cose possono stare accanto a un piatto. */
+export const POSTI_ACCANTO = 2
 
 /** Le verdure che bastano da sole accanto a un secondo, senza una ricetta. */
 export const CONTORNI_SEMPLICI = [
@@ -75,8 +86,8 @@ export const CONTORNI_SEMPLICI = [
   'Carciofi',
 ]
 
-/** Quello che chiude il pasto quando manca ancora qualcosa. */
-const FRUTTA_DI_FINE_PASTO = [
+/** Il frutto da mangiare com'e', senza prepararlo. */
+const FRUTTA = [
   'Mela',
   'Pera',
   'Arance',
@@ -123,6 +134,9 @@ const COMPLEMENTI: [string, number][] = [
 
 /** A fine pasto al posto del dolce: quando manca poco basta questo. */
 const FINE_PASTO = ['Yogurt greco 0%', 'Skyr', 'Yogurt greco senza lattosio']
+
+/** Una verdura che sta accanto da sola deve essere un contorno vero. */
+const VERDURA_ACCANTO = 100
 
 /** Un uovo. Mezzo uovo non esiste. */
 const UN_UOVO = 60
@@ -209,7 +223,9 @@ function rigaDi(c: Componente, a: Alimento, contesto: Contesto, scritta?: number
       return { c, a, q0: c.quantita, min: c.quantita, max: c.quantita, passo: 5 }
     }
     if (a.gruppo === 'verdura') {
-      const quanta = Math.max(scritta, Math.min(VERDURA_AL_MASSIMO, scritta * (FOGLIE.test(a.nome) ? 1.2 : 1.6)))
+      // Due etti di broccoli sono gia' il contorno: trecento sono una punizione.
+      const volte = FOGLIE.test(a.nome) ? 1.2 : scritta >= 150 ? 1.25 : 1.6
+      const quanta = Math.max(scritta, Math.min(VERDURA_AL_MASSIMO, scritta * volte))
 
       c.quantita = Math.min(c.quantita, Math.round(quanta / 5) * 5)
     }
@@ -261,7 +277,7 @@ function rigaDi(c: Componente, a: Alimento, contesto: Contesto, scritta?: number
 
   const largo = a.gruppo === 'verdura' ? VERDURA_AL_MASSIMO : tetto
 
-  return { ...ferma, min: q * 0.8, max: Math.max(q, Math.min(largo, q * 1.3)) }
+  return { ...ferma, min: q * (a.gruppo === 'verdura' ? 0.9 : 0.8), max: Math.max(q, Math.min(largo, q * 1.3)) }
 }
 
 /**
@@ -380,7 +396,9 @@ function scegliContorno(t: Tavola, conAmido: boolean): Piatto | null {
 
     const carta = cartaDelPiatto(k)
 
-    return carta !== null && (carta.amidi.length === 0 || !conAmido)
+    // Di verdura accanto ce n'e' una sola, quindi deve bastare. Le patate no,
+    // ma fanno da pane, e lasciano il posto a un'insalata.
+    return carta !== null && (carta.amidi.length > 0 ? !conAmido : carta.verdura >= VERDURA_ACCANTO)
   })
   const tuoi = buoni.filter((k) => k.tuo)
   const gara = tuoi.length > 0 ? tuoi : buoni
@@ -411,7 +429,12 @@ function amidoAccanto(t: Tavola): Alimento | undefined {
     .find((a): a is Alimento => t.puoEntrare(a))
 }
 
-/** Le proteine che mancano, da una famiglia che questa settimana ci sta. */
+/**
+ * Le proteine che mancano, da una famiglia che questa settimana ci sta.
+ *
+ * Se nel piatto una proteina c'e' gia' non se ne mette un'altra: uno yogurt
+ * alla fine, oppure legumi e tofu insieme per chi mangia cosi'.
+ */
 function complemento(t: Tavola, mancano: number, nelPiatto: Famiglia[]): Componente | null {
   const oggi = [...(t.oggiGia ?? [])]
   const voci = [
@@ -429,13 +452,14 @@ function complemento(t: Tavola, mancano: number, nelPiatto: Famiglia[]): Compone
 
     if (doppione) return []
 
-    // Accanto al pesce non si mette il pollo: o la stessa cosa, o i legumi,
-    // o uno yogurt alla fine. Il tofu lo si mette a chi lo mangia davvero.
-    const diTerra = famiglia === 'legumi' || famiglia === 'soia'
-    const stona =
-      famiglia !== null &&
-      ((!diTerra && nelPiatto.some((f) => f !== 'legumi' && f !== 'soia' && f !== famiglia)) ||
-        (famiglia === 'soia' && t.c.regime?.dieta === 'onnivora'))
+    const diTerra = (f: Famiglia) => f === 'legumi' || f === 'soia'
+
+    if (famiglia !== null && nelPiatto.length > 0 && !(diTerra(famiglia) && nelPiatto.every(diTerra))) {
+      return []
+    }
+
+    // Il tofu lo si mette a chi lo mangia davvero.
+    const stona = famiglia === 'soia' && t.c.regime?.dieta === 'onnivora'
     const conta = proteineDi(alimento) * grammi
 
     return [
@@ -467,6 +491,48 @@ function complemento(t: Tavola, mancano: number, nelPiatto: Famiglia[]): Compone
       : Math.round(Math.min(grammi * 1.2, Math.max(grammi * 0.6, giusti)) / 10) * 10
 
   return componente(alimento, quantita, 'proteina')
+}
+
+/** Un frutto di stagione, meglio se e' gia' in casa. */
+function scegliFrutto(t: Pick<Tavola, 'c' | 'vocabolario' | 'caso' | 'puoEntrare'>): Componente | null {
+  const frutti = FRUTTA.map((n) => t.vocabolario.get(n)).filter(
+    (a): a is Alimento => t.puoEntrare(a) && diStagione(a, t.c.data),
+  )
+  const frutto = pesca(
+    frutti,
+    frutti.map((a) => (t.c.inCasa.has(a.id) ? 4 : 1) * (t.c.pesi.get(a.id) ?? 1)),
+    t.caso,
+  )
+
+  return frutto ? componente(frutto, Number(frutto.quantita) || 150, 'frutta') : null
+}
+
+/** Sotto questo buco il giorno torna lo stesso, e non si aggiunge niente. */
+export const mancaUnFrutto = (c: Contesto) => (c.dimagrire ? 45 : 90)
+
+/** Il frutto che riempie il buco di una giornata corta: va a meta' mattina o a merenda. */
+export function fruttoPer(
+  c: Contesto,
+  vocabolario: Map<string, Alimento>,
+  caso: () => number,
+): Componente | null {
+  return scegliFrutto({
+    c,
+    vocabolario,
+    caso,
+    puoEntrare: (a): a is Alimento => a !== undefined && ammesso(a, c.esclusioni),
+  })
+}
+
+/**
+ * Quante cose ci sono accanto al piatto. L'olio dell'insalata non e' una cosa.
+ */
+export function pezziAccanto(componenti: Componente[]): number {
+  return new Set(
+    componenti.flatMap((k) =>
+      k.da && (k.ruolo !== 'grasso' || k.da.startsWith('catalogo-')) ? [k.da] : [],
+    ),
+  ).size
 }
 
 // ─── Il pasto ───────────────────────────────────────────────────────────────
@@ -523,13 +589,36 @@ export function servi(
       ammesso(a, c.esclusioni) &&
       !(glutineGia && c.riduci.includes('glutine') && a.etichette.includes('glutine')),
   }
+  const { secondo } = opzioni
   const carta = cartaDelPiatto(piatto)
   const accanto: Componente[] = []
-  let amido = (carta?.amidi.length ?? 0) > 0
+  const serveVerdura = c.regime?.verdura ?? VERDURA_CONTA
+  const intero = !secondo && ePastoIntero(piatto, c)
+  let amido = secondo !== undefined || (carta?.amidi.length ?? 0) > 0
+  let posti = secondo ? 1 : intero ? 0 : POSTI_ACCANTO
 
-  // 1. La verdura.
-  if (verduraIn(piatto.ingredienti) < (c.regime?.verdura ?? VERDURA_CONTA)) {
-    const contorno = scegliContorno(t, amido)
+  // La domenica: mezza porzione di secondo, e la pasta fa il resto.
+  if (secondo) {
+    const suo = nutrientiDelPiatto(secondo)
+    const parte = comeComponenti(
+      secondo,
+      Math.min(0.75, Math.max(0.45, (b.kcal * 0.22) / Math.max(1, suo.kcal))),
+      secondo.chiave,
+    )
+
+    for (const k of parte) {
+      if (k.nome === 'Uova') k.quantita = Math.max(1, Math.round(k.quantita / UN_UOVO)) * UN_UOVO
+      if (c.dimagrire && k.ruolo === 'grasso') k.quantita = Math.min(5, k.quantita)
+    }
+    accanto.push(...parte)
+  }
+
+  // 1. La verdura. Se nel piatto ce n'e' quasi abbastanza ne cresce quella, e
+  // accanto non serve niente.
+  const nelPiatto = verduraIn([...piatto.ingredienti, ...vociDi(accanto, per)])
+
+  if (posti > 0 && nelPiatto + verduraCheCresce(piatto) < serveVerdura) {
+    const contorno = secondo ? null : scegliContorno(t, amido)
 
     if (contorno) {
       const suo = cartaDelPiatto(contorno)!
@@ -540,17 +629,24 @@ export function servi(
       }
 
       accanto.push(...parte)
+      posti -= 1
       if (suo.amidi.length > 0) amido = true
     }
 
-    // Le patate sono arrivate, la verdura no.
-    if (verduraIn(vociDi(accanto, per)) < 80) accanto.push(...verduraSemplice(t))
+    // Il contorno non c'e', oppure sono arrivate le patate e la verdura no.
+    if (!contorno || cartaDelPiatto(contorno)!.amidi.length > 0) {
+      accanto.push(...verduraSemplice(t))
+      posti -= 1
+    }
   }
 
   // 2. L'amido, uno solo.
-  const pane = amido ? undefined : amidoAccanto(t)
+  const pane = amido || posti <= 0 ? undefined : amidoAccanto(t)
 
-  if (pane) accanto.push(componente(pane, pane.gruppo === 'tubero' ? 200 : 50, 'pane'))
+  if (pane) {
+    accanto.push(componente(pane, pane.gruppo === 'tubero' ? 200 : 50, 'pane'))
+    posti -= 1
+  }
 
   // L'olio del contorno e' olio dello stesso piatto.
   const olioAccanto = accanto.filter((k) => k.ruolo === 'grasso').reduce((s, k) => s + k.quantita, 0)
@@ -560,18 +656,24 @@ export function servi(
       : { ...c.limiti, condimento: Math.max(5, c.limiti.condimento - olioAccanto) }
   const resta = Math.max(b.kcal * 0.45, b.kcal - kcalOra(accanto))
   const fattore = Math.min(1.8, Math.max(0.45, resta / uno))
-  let componenti = [...dosiRagionevoli(comeComponenti(piatto, fattore), per, limitiQui), ...accanto]
+  const suoi = dosiRagionevoli(comeComponenti(piatto, fattore), per, limitiQui)
+
+  alzaLaVerdura(suoi, serveVerdura - verduraIn(vociDi(accanto, per)), scritte, per)
+
+  let componenti = [...suoi, ...accanto]
 
   pareggia(righe(componenti), b)
 
-  // 3. Le proteine che mancano ancora.
+  // 3. Le proteine, solo se nel piatto non ci sono e c'e' ancora posto.
   const mancano = b.proteine - nutrientiComponenti(componenti, per).proteine
+  const famiglie = carta?.famiglie ?? []
 
-  if (mancano >= Math.max(8, b.proteine * 0.2)) {
-    const aggiunta = complemento(t, mancano, carta?.famiglie ?? [])
+  if (posti > 0 && mancano >= Math.max(8, b.proteine * (famiglie.length === 0 ? 0.2 : 0.35))) {
+    const aggiunta = complemento(t, mancano, famiglie)
 
     if (aggiunta) {
       componenti.push(aggiunta)
+      posti -= 1
       pareggia(righe(componenti), b)
     }
   }
@@ -584,8 +686,9 @@ export function servi(
   }
 
   // 4. Chi ha bisogno di tanto non lo si accontenta col triplo della pasta: le
-  // dosi restano quelle di un piatto, e quello che manca lo fa il pane.
-  if (amido) {
+  // dosi restano quelle di un piatto, e quello che manca lo fa il pane. E'
+  // l'unica cosa che puo' stare accanto a un piatto unico.
+  if (amido && !secondo && (posti > 0 || intero)) {
     const manca = b.kcal - kcalOra(componenti)
     const glutineNelPiatto = piatto.ingredienti.some((i) => i.alimento.etichette.includes('glutine'))
     const fetta = [...(c.dimagrire ? ['Pane integrale'] : []), ...ACCANTO.slice(0, 2)]
@@ -596,30 +699,74 @@ export function servi(
           !(glutineNelPiatto && c.riduci.includes('glutine') && a.etichette.includes('glutine')),
       )
 
-    if (fetta && kcalDi(fetta) > 0 && manca > b.kcal * 0.2 && manca > 120) {
+    if (fetta && kcalDi(fetta) > 0 && manca > b.kcal * (intero ? 0.25 : 0.2) && manca > 120) {
       const tetto = c.dimagrire ? 40 : Number(fetta.quantita) * (c.limiti?.gruppi.pane ?? 1.6)
 
       componenti.push(componente(fetta, Math.round(Math.min(tetto, manca / kcalDi(fetta)) / 10) * 10, 'pane'))
+      posti -= 1
     }
   }
 
-  // Chi vuole perdere peso ha dosi piu' strette, e il buco lo riempie un
-  // frutto. Le calorie del giorno devono tornare lo stesso, perche' mangiare
-  // troppo poco e' il modo piu' veloce di smettere.
-  if (b.kcal - kcalOra(componenti) > (c.dimagrire ? 45 : 90)) {
-    const frutti = FRUTTA_DI_FINE_PASTO.map((n) => vocabolario.get(n)).filter(
-      (a): a is Alimento => t.puoEntrare(a) && diStagione(a, c.data),
-    )
-    const frutto = pesca(
-      frutti,
-      frutti.map((a) => (c.inCasa.has(a.id) ? 4 : 1) * (c.pesi.get(a.id) ?? 1)),
-      t.caso,
-    )
+  if (opzioni.fruttaAFinePasto && posti > 0 && b.kcal - kcalOra(componenti) > mancaUnFrutto(c)) {
+    const frutto = scegliFrutto(t)
 
-    if (frutto) componenti.push(componente(frutto, Number(frutto.quantita) || 150, 'frutta'))
+    if (frutto) componenti.push(frutto)
   }
 
   return componenti
+}
+
+/** Passata, sugo e mais condiscono: non sono la verdura che si puo' raddoppiare. */
+const verduraVera = (a: Alimento) => a.gruppo === 'verdura' && !/passata|sugo|mais/i.test(a.nome)
+
+/** Di quanto puo' crescere la verdura di un piatto restando quel piatto. */
+const CRESCE = 0.5
+
+function verduraCheCresce(p: Piatto): number {
+  return p.ingredienti
+    .filter((i) => verduraVera(i.alimento) && !FOGLIE.test(i.alimento.nome) && i.grammi >= 30)
+    .reduce((t, i) => t + i.grammi * CRESCE, 0)
+}
+
+/** Porta la verdura del piatto a quella che serve, senza passare la misura. */
+function alzaLaVerdura(
+  componenti: Componente[],
+  serve: number,
+  scritte: Map<number, number>,
+  per: Map<number, Alimento>,
+): void {
+  const ora = verduraIn(vociDi(componenti, per))
+  const verdure = componenti.filter((k) => {
+    const a = per.get(k.alimentoId!)
+
+    return a && verduraVera(a) && !FOGLIE.test(a.nome) && k.quantita >= 20
+  })
+  const vere = verdure.reduce((t, k) => t + k.quantita, 0)
+
+  if (vere <= 0 || ora >= serve) return
+
+  const volte = 1 + (serve - ora) / vere
+
+  for (const k of verdure) {
+    const tetto = Math.min(VERDURA_AL_MASSIMO, (scritte.get(k.alimentoId!) ?? k.quantita) * (1 + CRESCE))
+
+    k.quantita = Math.max(k.quantita, Math.ceil(Math.min(tetto, k.quantita * volte) / 5) * 5)
+  }
+}
+
+/**
+ * Un piatto che e' gia' un pasto: riso, pollo e broccoli.
+ *
+ * Ha l'amido, la proteina e la verdura, o quasi. Accanto non ci va niente: si
+ * muovono i suoi grammi e basta.
+ */
+export function ePastoIntero(p: Piatto, c: Pick<Contesto, 'regime'>): boolean {
+  const carta = cartaDelPiatto(p)
+
+  if (!carta || carta.amidi.length === 0 || carta.proteine < 15) return false
+  if (p.etichette.portata !== 'piatto_unico' && carta.famiglie.length === 0) return false
+
+  return carta.verdura + verduraCheCresce(p) >= (c.regime?.verdura ?? VERDURA_CONTA)
 }
 
 /** Le famiglie di un pasto servito: il piatto, il contorno e quello che si e' aggiunto. */

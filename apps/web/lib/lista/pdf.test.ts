@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { agganciaAlimento, leggiDieta, spezzaAlternativa } from './pdf'
+import { agganciaAlimento, leggiDieta, righeDa, spezzaAlternativa } from './pdf'
 
 const DIETA = `
 LUNEDÌ
@@ -159,5 +159,47 @@ describe('agganciaAlimento', () => {
 
   it('non inventa un aggancio quando non sa', () => {
     assert.equal(agganciaAlimento('Seitan affumicato', vocabolario), null)
+  })
+})
+
+describe('il PDF vero non ha righe, ha parole appoggiate in un punto', () => {
+  // Lo stesso schema delle diete che arrivano davvero, con parole nostre.
+  const pagina = [
+    ['LUNEDÌ', 700], ['PRANZO', 680], ['- Farro', 660], [' ', 660], ['70g', 660], [' o Riso basmati 70g', 660.8],
+    ['CENA', 640], ['- Pesce azzurro 300g', 620], ['Alternative: Spigola 300g; Orata 250g;', 600], ['- Rucola', 580],
+  ] as [string, number][]
+
+  it('va a capo quando cambia l’altezza, anche se il file non lo dice', () => {
+    const esito = leggiDieta(righeDa(pagina.map(([testo, y]) => ({ testo, y }))))
+
+    assert.equal(esito.giorniTrovati, 1)
+    assert.deepEqual(
+      esito.voci.map((v) => [v.fascia, v.riga, v.ordine, v.testo, v.quantita]),
+      [
+        ['pranzo', 0, 0, 'Farro', 70],
+        ['pranzo', 0, 1, 'Riso basmati', 70],
+        ['cena', 0, 0, 'Pesce azzurro', 300],
+        ['cena', 0, 1, 'Spigola', 300],
+        ['cena', 0, 2, 'Orata', 250],
+        ['cena', 1, 0, 'Rucola', 0],
+      ],
+    )
+  })
+
+  it('va a capo dove lo dice il file, e non due volte', () => {
+    assert.equal(
+      righeDa([
+        { testo: 'uno', y: 10 },
+        { testo: '', y: 10, aCapo: true },
+        { testo: 'due', y: 0 },
+      ]),
+      'uno\ndue',
+    )
+  })
+
+  it('il farro è il farro, non la farina di farro', () => {
+    const v = ['Farina di farro', 'Farro soffiato', 'Farro perlato'].map((nome, id) => ({ id, nome }))
+
+    assert.equal(agganciaAlimento('Farro', v), 2)
   })
 })

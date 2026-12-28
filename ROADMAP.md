@@ -420,6 +420,8 @@ Fase 19 BMI                    →  fatta: scala e strada verso la norma, un pes
 Fase 20 Le ricette giuste       →  fatta: carta d'identita' per ogni ricetta, regole da tutte le risposte,
                                   179 ricette nostre, secondo piu' contorno, settimana con le frequenze.
                                   Mancano le foto delle nostre
+Fase 21 Pasti semplici e abitudini →  fatta: al massimo due cose accanto, 42 piatti unici nuovi, pizza e
+                                  pranzo della domenica, proteine piu' basse, il PDF della dieta si legge
 
 Le fasi 9-13 sono state scritte insieme, su richiesta esplicita, e provate col modello finto e
 il telefono simulato. Restano da provare sul telefono vero: la fotocamera, la lettura delle foto

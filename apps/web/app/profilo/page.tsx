@@ -33,9 +33,12 @@ import { Bmi } from '../componenti/bmi'
 import { Contatore } from '../componenti/contatore'
 import { NonMiPiace } from '../componenti/gusti'
 import { Icona, type NomeIcona } from '../componenti/icone'
+import { leggiAbitudini } from '@/lib/giornata/abitudini'
+
 import { Invia } from '../componenti/invia'
 import { Misura, Sesso } from '../componenti/misure'
 import { Condizioni, CosaTogliere } from '../componenti/salute'
+import { LeTueAbitudini } from '../componenti/abitudini'
 import { GiorniFuori } from '../componenti/settimana'
 import { SceltaStrumenti } from '../componenti/strumenti'
 import { SceltaSupermercati } from '../componenti/supermercati'
@@ -154,6 +157,7 @@ async function salva(dati: FormData) {
     persone: Math.min(8, Math.max(1, numero(dati, 'persone', 1))),
     fasceAttive: (fasceAttive.length > 0 ? [...fasceAttive] : ['pranzo', 'cena']) as string[],
     giorniFuoriPranzo,
+    abitudini: leggiAbitudini((campo) => dati.get(campo)),
     minutiMassimi,
     daEvitare: leggiDaEvitare(dati, [...(await stimati())]),
     esclusioni: cosaTogliere.esclusioni as string[],
@@ -441,6 +445,24 @@ export default async function Profilo({
                 max={12}
               />
             </div>
+          </Sezione>
+
+          <Sezione
+            id="abitudini"
+            icona="cuore"
+            titolo="Le tue abitudini"
+            adesso={
+              [
+                p.abitudini.pizza != null ? `Pizza il ${GIORNI[p.abitudini.pizza]?.toLowerCase()} sera` : null,
+                p.abitudini.domenica ? 'pranzo della domenica' : null,
+              ]
+                .filter(Boolean)
+                .join(', ') || 'Nessuna'
+            }
+            spiega="Quello che c’è tutte le settimane. Il resto della giornata ci gira intorno."
+            aperta={apri('abitudini')}
+          >
+            <LeTueAbitudini scelte={p.abitudini} />
           </Sezione>
 
           <Sezione

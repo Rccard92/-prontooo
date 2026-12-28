@@ -118,6 +118,9 @@ export function propostaPerRicetta(
       return { fasce: ['pranzo', 'cena'], portata: 'contorno', lavoro: false }
     case 'dolce':
       return { fasce: [], portata: 'dolce', lavoro: false }
+    // Non si sfoglia e non si propone: esce la sera che hai scelto tu.
+    case 'pizza':
+      return { fasce: ['cena'], portata: null, lavoro: false }
     default:
       return { fasce: ['pranzo'], portata: null, lavoro: false }
   }

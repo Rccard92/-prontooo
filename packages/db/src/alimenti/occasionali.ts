@@ -33,6 +33,10 @@ export const OCCASIONALI: string[] = [
 
   // Lievitati e pizza: si mangiano, non si programmano tre volte a settimana.
   'Pizza margherita',
+  'Pizza margherita senza lattosio',
+  'Pizza margherita senza glutine',
+  'Pizza marinara',
+  'Pizza marinara senza glutine',
   'Focaccia',
 
   // Dolci veri. Il cioccolato fondente e il miele restano fuori da qui:

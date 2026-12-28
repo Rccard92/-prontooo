@@ -208,6 +208,11 @@ const RIGHE: Riga[] = [
   ['Yogurt da bere probiotico', 71, 2.8, 12, 1.5, 0, 'frigo'],
   ['Cereali da colazione', 380, 8, 80, 3, 5, 'dispensa'],
   ['Pizza margherita', 271, 11, 33, 10, 2.3, 'panetteria'],
+  // Stime: una pizza cambia da un forno all'altro, qui conta l'ordine di grandezza.
+  ['Pizza margherita senza lattosio', 271, 11, 33, 10, 2.3, 'panetteria'],
+  ['Pizza margherita senza glutine', 250, 8, 35, 8.5, 3, 'panetteria'],
+  ['Pizza marinara', 230, 6, 40, 5, 2.5, 'panetteria'],
+  ['Pizza marinara senza glutine', 222, 4, 41, 4.5, 3, 'panetteria'],
   ['Sugo di pomodoro', 60, 1.6, 7, 2.8, 1.5, 'dispensa'],
   ['Ragù di carne', 145, 11, 5, 9, 1, 'frigo'],
   ['Cotoletta di pollo', 245, 20, 12, 13, 0.8, 'macelleria'],

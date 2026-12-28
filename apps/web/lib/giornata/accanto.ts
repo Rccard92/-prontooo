@@ -26,9 +26,14 @@ function minuscola(s: string): string {
 }
 
 /** I pezzi del pasto nell'ordine in cui stanno, col titolo di ogni gruppo. */
-export function gruppoDi(c: Componente, titoli: Map<string, { titolo: string }>): string | null {
+export function gruppoDi(
+  c: Componente,
+  titoli: Map<string, { titolo: string; ruolo?: string | null }>,
+): string | null {
   if (!c.da) return null
-  if (titoli.has(c.da)) return `Contorno: ${minuscola(titoli.get(c.da)!.titolo)}`
+  const ricetta = titoli.get(c.da)
+
+  if (ricetta) return `${ricetta.ruolo === 'secondo' ? 'Secondo' : 'Contorno'}: ${minuscola(ricetta.titolo)}`
   if (c.da === 'contorno') return 'Contorno'
 
   return 'Accanto'

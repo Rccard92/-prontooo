@@ -333,6 +333,12 @@ export const profilo = pgTable('profilo', {
   fasceAttive: jsonb('fasce_attive').$type<string[]>().notNull().default([]),
   // Giorni in cui sei fuori a pranzo, 0 = lunedi. Quei pasti non entrano nel piano.
   giorniFuoriPranzo: jsonb('giorni_fuori_pranzo').$type<number[]>().notNull().default([]),
+  // Quello che c'e' tutte le settimane: la sera della pizza (0 = lunedi) e il
+  // pranzo della domenica in due tempi. Vuoto = un giorno vale l'altro.
+  abitudini: jsonb('abitudini')
+    .$type<{ pizza?: number | null; domenica?: boolean }>()
+    .notNull()
+    .default({}),
   // Minuti massimi per fascia: { colazione: 10, cena: 45 }
   minutiMassimi: jsonb('minuti_massimi').$type<Record<string, number>>().notNull().default({}),
   daEvitare: jsonb('da_evitare').$type<string[]>().notNull().default([]),

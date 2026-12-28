@@ -11,6 +11,7 @@ import { alternativeDei, chiaveComponente } from '@/lib/nutrizione/alternative'
 import { offertePerAlimenti } from '@/lib/offerte/archivio'
 import { kcalDeiPasti, oggi } from '@/lib/giornata/componi'
 import { chiaviTenute } from '@/lib/giornata/dalMazzo'
+import { eLaPizza } from '@/lib/giornata/abitudini'
 import { accantoA, gruppoDi } from '@/lib/giornata/accanto'
 import { contorniDei } from '@/lib/giornata/leggi-bilancio'
 import { numeroDiRicetta } from '@/lib/giornata/daRicetta'
@@ -140,7 +141,9 @@ export default async function Piatto({
     ricetta?.titolo ?? '',
     gruppi.map((g) => g.gruppo),
   )
-  const principale = pasto.fascia === 'pranzo' || pasto.fascia === 'cena'
+  // La pizza e' un'abitudine: non si sposta, non si tiene e non avanza.
+  const pizza = eLaPizza(pasto.previsti)
+  const principale = !pizza && (pasto.fascia === 'pranzo' || pasto.fascia === 'cena')
   // Le ricette del catalogo si spostano da qui: quando si mangiano, cosa sono.
   const spostabile = principale && pasto.stato === 'previsto' && numero !== null
   const [suaScelta, [carta]] = spostabile
@@ -237,7 +240,9 @@ export default async function Piatto({
           </div>
 
           <div className="p-5 sm:p-7">
-            {ricetta.stessa ? (
+            {pizza ? (
+              <span className="pillola mb-3 bg-lime-tenue text-inchiostro">La sera della pizza</span>
+            ) : ricetta.stessa ? (
               tuo ? null : (
                 <span className="pillola mb-3 bg-limone-tenue text-inchiostro">Te la propongo io</span>
               )
@@ -296,7 +301,7 @@ export default async function Piatto({
                     </button>
                   </form>
                 ) : null}
-                {ricetta.stessa && !tuo ? (
+                {ricetta.stessa && !tuo && !pizza ? (
                   <form action={tieniPiatto}>
                     <input type="hidden" name="pasto" value={pasto.id} />
                     <button type="submit" className="bottone-chiaro w-full whitespace-nowrap">
@@ -306,7 +311,7 @@ export default async function Piatto({
                   </form>
                 ) : null}
               </div>
-              {ricetta.stessa && pasto.stato === 'previsto' ? (
+              {ricetta.stessa && !pizza && pasto.stato === 'previsto' ? (
                 <form action={scartaPiatto} className="text-center">
                   <input type="hidden" name="pasto" value={pasto.id} />
                   <button type="submit" className="bottone-testo text-fumo">

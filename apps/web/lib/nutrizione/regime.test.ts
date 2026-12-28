@@ -35,7 +35,7 @@ test('le proteine si contano sul peso giusto, non su quello di troppo', () => {
     fabbisognoDi(corpoDi(p({ sesso: 'uomo', eta: 34, altezza: 178, pesoKg, attivita: 'sedentario', obiettivo })) as never)
 
   // Novanta chili per uno e settantotto: sui chili veri sarebbero 162 grammi.
-  assert.ok(corpo('90', 'dimagrire').proteine >= 130 && corpo('90', 'dimagrire').proteine <= 150)
+  assert.ok(corpo('90', 'dimagrire').proteine >= 110 && corpo('90', 'dimagrire').proteine <= 125)
   assert.equal(corpo('120', 'dimagrire').proteine, corpo('90', 'dimagrire').proteine)
 })
 

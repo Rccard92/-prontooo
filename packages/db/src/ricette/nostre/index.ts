@@ -1,6 +1,7 @@
 import type { PostoRicetta } from '../../schema'
 
 import { CONTORNI } from './contorni'
+import { DOMENICA, PIZZE } from './domenica'
 import { PRIMI } from './primi'
 import { SECONDI } from './secondi'
 import { UNICI } from './unici'
@@ -27,7 +28,7 @@ import { UNICI } from './unici'
  *
  * L'id e' la sua identita' nel database: cambiarlo vuol dire una ricetta nuova.
  */
-export const RUOLI_NOSTRI = ['primo', 'secondo', 'piatto_unico', 'contorno'] as const
+export const RUOLI_NOSTRI = ['primo', 'secondo', 'piatto_unico', 'contorno', 'pizza'] as const
 
 export type Nostra = {
   id: string
@@ -80,7 +81,10 @@ export function leggiNostre(testo: string): Nostra[] {
     })
 }
 
-export const NOSTRE: Nostra[] = [SECONDI, CONTORNI, PRIMI, UNICI].flatMap(leggiNostre)
+export const NOSTRE: Nostra[] = [SECONDI, CONTORNI, PRIMI, UNICI, DOMENICA, PIZZE].flatMap(leggiNostre)
+
+/** I primi che aspettano un secondo: da soli hanno poche proteine. */
+export const DELLA_DOMENICA = new Set(leggiNostre(DOMENICA).map((r) => r.id))
 
 /** I posti di una ricetta nostra: per ogni ruolo, l'alimento che pesa di piu'. */
 export function minimiDi(

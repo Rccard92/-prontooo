@@ -7,6 +7,7 @@ import { db, profilo } from '@prontooo/db'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { type Passo, prossimo } from '@/lib/benvenuto/passi'
+import { leggiAbitudini } from '@/lib/giornata/abitudini'
 import { oggi, preparaGiorni } from '@/lib/giornata/componi'
 import { settimanaDi, sposta } from '@/lib/giornata/settimana'
 import { leggiStrumenti } from '@/lib/cucina/strumenti'
@@ -158,6 +159,7 @@ export async function salvaPasti(dati: FormData) {
     {
       fasceAttive: [...fasce],
       giorniFuoriPranzo: [0, 1, 2, 3, 4, 5, 6].filter((i) => dati.get(`fuori-${i}`) === 'si'),
+      abitudini: leggiAbitudini((campo) => dati.get(campo)),
       persone: fra('persone', 1, 8, 1),
       minutiMassimi: { pranzo: fra('minuti-pranzo', 5, 240, 45), cena: fra('minuti-cena', 5, 240, 40) },
     },

@@ -194,7 +194,9 @@ Fatto: login multiutente, benvenuto a passi, scelta degli ingredienti per macro-
 
 Il catalogo a dicembre 2026: 2575 ricette raccolte, 1674 utilizzabili nel piano. I contorni nuovi aspettano una chiave Anthropic valida (`/stato` dice se lo e').
 
-**Dicembre 2026, le ricette girano intorno alle risposte.** Carta d'identita', regime, 179 ricette nostre, giornata composta tutta insieme (vedi sotto).
+**Dicembre 2026, le abitudini.** Pizza la sera che dici tu, pranzo della domenica, al massimo due cose accanto al piatto, piatti unici che bastano da soli (vedi "Le abitudini").
+
+**Dicembre 2026, le ricette girano intorno alle risposte.** Carta d'identita', regime, 230 ricette nostre, giornata composta tutta insieme (vedi sotto).
 
 **Dicembre 2026, si riparte dalle ricette.** Da settembre l'app non l'aveva usata nessuno, e il motivo era il cuore: piatti che non tornavano, il tiramisu' a colazione. Rifatti: il **mazzo**, la **dispensa**, la **settimana dal mazzo**, la **casa condivisa**, il **costo**, le **ricette di casa**, le **foto**, i **supermercati** e tutto il **design** (tutte sotto). Quello che manca sta nella roadmap, sezione 13.
 
@@ -227,13 +229,24 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 
 - **Regole dure**: esclusioni, fascia, stagione, gli strumenti che hai, minuti (nel weekend il tuo piatto lungo passa), niente contorno da solo. **Regole morbide**: quello che scade in casa, la proteina che non esce da un po', salute, abitudini, offerte. Una regola morbida pesa e basta, non svuota mai il mazzo
 - **Le proposte si dichiarano.** Finche' il mazzo e' corto (`BASTANO`) il buco lo riempie una ricetta del catalogo, con scritto "Te la propongo io" e il modo di tenerla o scartarla da li'
-- **Il pasto si completa** (`servi.ts`): un secondo prende il contorno, un primo senza verdura pure, a un piatto povero di proteine se ne aggiungono, e l'amido e' uno solo - con la pasta niente pane, a meno che manchino tante calorie. I grammi si muovono dentro limiti stretti finche' kcal e proteine tornano: farina e pangrattato non crescono, la verdura si ferma a 300 g, le uova vanno intere
+- **Accanto al piatto al massimo due cose** (`POSTI_ACCANTO`), pane compreso, e una sola verdura. Nasce da una zuppa di lenticchie servita con insalata di finocchi, cicoria, pane e petto di tacchino: ogni aggiunta faceva tornare un numero, e insieme erano tre cene. Mai la carne coi legumi. La verdura che manca si prova prima ad alzarla **nel** piatto
+- **Un piatto unico intero non si accompagna** (`ePastoIntero`: amido, proteina e almeno 90 g di verdura). A pranzo pesa di piu', e quasi meta' delle proposte sono piatti unici finche' non ne hai tenuti otto tuoi (`UNICI_PROPOSTI`)
+- **La frutta sta negli spuntini**, a fine pasto solo per chi gli spuntini non li fa
+- **Il pasto si completa** (`servi.ts`): un secondo prende il contorno, un primo senza verdura pure, a un piatto senza proteine se ne aggiungono, e l'amido e' uno solo - con la pasta niente pane, a meno che manchino tante calorie. I grammi si muovono dentro limiti stretti finche' kcal e proteine tornano: farina e pangrattato non crescono, la verdura si ferma a 300 g, le uova vanno intere
 - **Quello che si aggiunge porta `da`**: 'pane', 'frutta', 'proteina', 'contorno', o la chiave della ricetta del contorno (`catalogo-N`), che si mostra per nome e si cucina dalla stessa pagina. La ricetta non si riscrive, si accompagna
 - **La giornata si giudica intera** (`giorno.ts`, senza database): se ne compongono ventiquattro e vince quella coi conti migliori - calorie, proteine, verdura, niente famiglie ripetute, le frequenze della settimana. I pasti gia' mangiati o fermi contano
 - **`bilancio.ts` rifa' i conti su quello che c'e' in tavola**: la pagina di oggi dice se il giorno torna e, nel cassetto, quante volte a settimana si mangia ogni cosa. "Rifai questa settimana" la riscrive da oggi in avanti
 - `giorno.test.ts` compone due settimane per sei persone diverse: se cambi una regola di scelta, e' quello che dice se hai rotto qualcosa
 - **`preparaGiorni` riempie solo i giorni vuoti**, da oggi in poi. Un pasto `bloccato` (cucinato una volta per due giorni) non lo cambia nessuno
 - Le calorie sono di chi mangia; `profilo.persone` moltiplica **solo** la spesa, la pentola e quello che esce dalla dispensa
+
+### Le abitudini
+
+`lib/giornata/abitudini.ts`, senza database, e `profilo.abitudini`. Quello che c'e' tutte le settimane: la sera della pizza (0 = lunedi') e il pranzo della domenica. Spente finche' non le accendi, nel passo "i tuoi pasti" o nel profilo. Non sono sgarri da recuperare: il piano le sa e ci gira intorno, e il conto del giorno torna lo stesso.
+
+- **La pizza** e' un pasto fisso: 300 g, mai aggiustati, niente contorno e niente lista della spesa. Gli altri pasti si stringono, ma mai sotto il 70% del solito. Esce la prima che puoi mangiare: margherita, senza lattosio, senza glutine, marinara. Se nessuna va bene e' una cena normale. Sono ricette nostre con ruolo `pizza` e fasce vuote: ne' il mazzo ne' la ricerca le vedono
+- **La domenica** a pranzo c'e' un primo al sugo o al ragu' e un secondo di carne, e la cena scende al 23% del giorno. Chi non mangia carne ha il secondo della sua dieta, chi non mangia glutine la polenta o il risotto. Se la domenica il pranzo te lo porti dietro, e' un giorno normale
+- `altroPiatto` lo sa: cambiare la pizza da' una cena vera, cambiare il pranzo della domenica un'altra coppia
 
 ### Correggere una ricetta dal pasto
 
@@ -252,7 +265,7 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 
 ### Le ricette scritte da noi
 
-`packages/db/src/ricette/nostre/`: 179 fra secondi, contorni, primi e piatti unici, nel formato spiegato in `index.ts`. Nascono perche' i siti pubblicano pasta e feste, e nessuno pubblica la fettina con i broccoletti. Ingredienti e grammi sono per una persona, i valori si calcolano, e `carta.test.ts` rifiuta una ricetta che non mantiene quello che promette o un ricettario che lascia scoperta una dieta. `fonteUrl` comincia con `prontooo://ricetta/`: il link non si mostra (`eNostra`), e la normalizzazione non le tocca (`NON_NOSTRE`). L'id non si cambia: sarebbe un'altra ricetta. Non hanno foto.
+`packages/db/src/ricette/nostre/`: 230 fra secondi, contorni, primi e piatti unici, piu' cinque pizze, nel formato spiegato in `index.ts`. Nascono perche' i siti pubblicano pasta e feste, e nessuno pubblica la fettina con i broccoletti. Ingredienti e grammi sono per una persona, i valori si calcolano, e `carta.test.ts` rifiuta una ricetta che non mantiene quello che promette o un ricettario che lascia scoperta una dieta. `fonteUrl` comincia con `prontooo://ricetta/`: il link non si mostra (`eNostra`), e la normalizzazione non le tocca (`NON_NOSTRE`). L'id non si cambia: sarebbe un'altra ricetta. Non hanno foto.
 
 ## Il regime: tutte le risposte diventano una regola sola
 
@@ -329,6 +342,10 @@ La scelta fra alternative non e' un caso cieco: `lib/nutrizione/preferenze.ts` l
 
 Le **sostituzioni equivalenti** (`lib/nutrizione/sostituzioni.ts`) rispondono a "non ho il pollo, ho il merluzzo". Non si cambia a peso - il merluzzo ha meno proteine, e 150 g di merluzzo al posto di 150 g di pollo perdono mezza porzione - si cambia a nutriente, e quale nutriente comanda dipende dal ruolo: proteina a proteine, base a carboidrati, grasso a grassi, verdura a peso perche' li' conta il volume.
 
+### Il PDF del nutrizionista
+
+`lib/lista/importa.ts` e `pdf.ts`. Il lettore ragiona a righe, e un PDF le righe non ce le ha: `righeDa` le ricostruisce dall'altezza delle parole. Fondere le pagine con unpdf dava una riga sola lunga dieci pagine, e non si leggeva nemmeno un giorno. La riga "Alternative: ..." si aggiunge al posto di sopra. Le diete vere hanno dentro i dati di chi le ha scritte e di chi le segue: nei test si usano solo PDF finti, e il repo e' pubblico.
+
 ### Da quanto pesi a quanti grammi di pasta
 
 `apps/web/lib/nutrizione/fabbisogno.ts`. Le porzioni del vocabolario sono numeri di riferimento scritti a mano - 80 g di pasta, 150 g di pollo - ragionevoli per un adulto medio e **non** tarati su nessuno. Se il profilo ha i dati del corpo diventano le tue:
@@ -339,7 +356,7 @@ Le **sostituzioni equivalenti** (`lib/nutrizione/sostituzioni.ts`) rispondono a 
 4. il totale si divide fra i pasti con le quote classiche, **normalizzate sulle fasce che hai davvero**: chi non fa merenda non perde quel 10%, se lo vede ridistribuito
 5. ogni pasto si compone con le porzioni di riferimento e poi si scala col fattore che serve, riusando `scalaComponenti` della ricalibrazione - lo stesso pezzo che sa tagliare dai grassi prima che dalla proteina
 
-Due vincoli che non si toccano: **mai sotto il metabolismo basale**, e chi dimagrisce prende **piu'** proteine (1,8 g/kg contro 1,4), perche' in deficit la proteina e' quello che tiene il muscolo mentre il resto cala. I macro si fissano su due vincoli - proteine dal peso, grassi al 27% delle calorie - e i carboidrati prendono quello che resta: fissarne tre da' percentuali che poi non tornano.
+Due vincoli che non si toccano: **mai sotto il metabolismo basale**, e chi dimagrisce prende **piu'** proteine (1,5 g/kg contro 1,3; 1,8 per la massa), perche' in deficit la proteina e' quello che tiene il muscolo mentre il resto cala. I macro si fissano su due vincoli - proteine dal peso, grassi al 27% delle calorie - e i carboidrati prendono quello che resta: fissarne tre da' percentuali che poi non tornano.
 
 I dati del corpo si danno al primo passo del benvenuto e si cambiano da `/profilo`: oggi dimagrire, fra un anno mantenere. E l'app dice che e' una stima: una formula non vede gli esami.
 

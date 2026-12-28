@@ -35,6 +35,7 @@ export const SENZA_LATTOSIO: Record<string, string> = {
   'Ricotta spalmabile': 'Ricotta senza lattosio',
   'Fiocchi di latte': 'Yogurt greco senza lattosio',
   Kefir: 'Yogurt bianco senza lattosio',
+  'Pizza margherita': 'Pizza margherita senza lattosio',
   Skyr: 'Yogurt greco senza lattosio',
 }
 

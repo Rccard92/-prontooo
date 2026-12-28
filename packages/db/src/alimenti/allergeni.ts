@@ -32,7 +32,7 @@ export const ANCHE: Partial<Record<Etichetta, string[]>> = {
   sesamo: ['Tahina', 'Semi di sesamo', 'Hummus di ceci'],
   frutta_guscio: ['Burro di arachidi', 'Barretta proteica'],
   uova: ['Cornetto', 'Brioche col tuppo', 'Biscotti secchi', 'Gelato'],
-  latte: ['Muffin', 'Plumcake', 'Torta fatta in casa', 'Biscotti secchi', 'Barretta proteica', 'Chips proteici'],
+  latte: ['Pizza margherita senza lattosio', 'Muffin', 'Plumcake', 'Torta fatta in casa', 'Biscotti secchi', 'Barretta proteica', 'Chips proteici'],
   // Il ripieno dei ravioli non si sa: potrebbe essere brasato.
   non_vegetariano: ['Ravioli'],
   non_vegano: ['Miele'],

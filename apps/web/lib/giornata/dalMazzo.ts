@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNotNull, isNull, like, lte, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, like, lte, ne, or, sql } from 'drizzle-orm'
 
 import {
   type Alimento,
@@ -34,8 +34,18 @@ import { leggiProfilo } from '../profilo/leggi'
 import { FASCE } from '../ricette/fasce'
 import { porzioniVere } from '../ricette/porzioni'
 
+import {
+  bersagliConPizza,
+  bersagliDomenica,
+  eLaPizza,
+  perLaDomenica,
+  pranzoDellaDomenica,
+  scegliPizza,
+  serataPizza,
+  serviPizza,
+} from './abitudini'
 import { LIMITI, numeroDiRicetta } from './daRicetta'
-import { type PastoComposto, difetti, miglioreGiornata } from './giorno'
+import { type PastoComposto, difetti, miglioreGiornata, pranzoInDueTempi } from './giorno'
 import type { Componente, TipoGiorno } from './modello'
 import {
   type Contesto,
@@ -65,6 +75,8 @@ type Mondo = {
   /** Le decisioni del mazzo: quelle volute e quelle scartate. */
   scelte: Map<string, { voluta: boolean; etichette: Etichettatura }>
   piatti: Piatto[]
+  /** Le pizze stanno per conto loro: escono solo la sera della pizza. */
+  pizze: Piatto[]
   contesto: Contesto
   /** I pasti di quel giorno che ci sono gia'. */
   stessoGiorno: (PastoComposto & { fermo: boolean; stato: string })[]
@@ -224,6 +236,31 @@ function bersagliOggi(p: ProfiloLetto, tipoGiorno: TipoGiorno, fasce: string[]) 
   )
 }
 
+/**
+ * Il giorno secondo le tue abitudini: la pizza, il pranzo della domenica.
+ *
+ * Una pizza che non puoi mangiare non c'e', e allora e' un giorno come gli
+ * altri: le esclusioni vengono prima di qualunque abitudine.
+ */
+function giornoTuo(p: ProfiloLetto, data: string, tipoGiorno: TipoGiorno, mondo: Mondo) {
+  const fasce: string[] = fasceDi(p)
+  const f = fabbisognoOggi(p, tipoGiorno) ?? GENERICO
+  const pizza =
+    fasce.includes('cena') && serataPizza(p?.abitudini, data) ? scegliPizza(mondo.pizze, mondo.contesto) : null
+  const domenica =
+    fasce.includes('pranzo') && pranzoDellaDomenica(p?.abitudini, data, p?.giorniFuoriPranzo)
+
+  return {
+    pizza,
+    domenica,
+    bersagli: pizza
+      ? bersagliConPizza(f, fasce, pizza)
+      : domenica
+        ? bersagliDomenica(f, fasce)
+        : bersagliOggi(p, tipoGiorno, fasce),
+  }
+}
+
 function fasceDi(p: ProfiloLetto) {
   return FASCE.filter((f) => !p || p.fasceAttive.length === 0 || p.fasceAttive.includes(f))
 }
@@ -341,20 +378,27 @@ async function leggiMondo(
     sql`jsonb_array_length(${ricette.passaggi}) > 0`,
   )
 
-  const [sue, nostre, campione] = await Promise.all([
+  const [sue, nostre, campione, pizze] = await Promise.all([
     tenute.length === 0
       ? Promise.resolve([])
       : db().select(CAMPI_RICETTA).from(ricette).where(and(buona, inArray(ricette.id, tenute))),
     db()
       .select(CAMPI_RICETTA)
       .from(ricette)
-      .where(and(tutte, like(ricette.fonteUrl, `${PREFISSO_NOSTRE}%`))),
+      .where(and(tutte, like(ricette.fonteUrl, `${PREFISSO_NOSTRE}%`), ne(ricette.ruolo, 'pizza'))),
     db()
       .select(CAMPI_RICETTA)
       .from(ricette)
       .where(proposte)
       .orderBy(sql`random()`)
       .limit(conLeOfferte ? CAMPIONE_OFFERTE : CAMPIONE),
+    serataPizza(p?.abitudini, data)
+      ? db()
+          .select(CAMPI_RICETTA)
+          .from(ricette)
+          .where(and(buona, eq(ricette.ruolo, 'pizza')))
+          .orderBy(asc(ricette.id))
+      : Promise.resolve([]),
   ])
 
   // Quello che hai gia' impegnato in altri giorni non e' piu' "da salvare":
@@ -424,6 +468,12 @@ async function leggiMondo(
         stato: g.stato,
         fermo: g.stato !== 'previsto' || g.bloccato,
       })),
+    pizze: await comePiatti(
+      pizze.filter((r) => scelte.get(PREFISSO_CATALOGO + r.id)?.voluta !== false),
+      scelte,
+      perId,
+      gemello,
+    ),
     piatti: [
       ...combinazioni(scelte, vocabolario, gemello),
       ...(await comePiatti([...sue, ...nostre, ...campione], scelte, perId, gemello)),
@@ -467,15 +517,23 @@ export async function componiDalMazzo(
   const fuori = p?.giorniFuoriPranzo.includes(giornoDellaSettimana(data)) ?? false
   const fabbisogno = fabbisognoOggi(p, tipoGiorno)
   const fermi = mondo.stessoGiorno.filter((x) => x.fermo)
+  const tuo = giornoTuo(p, data, tipoGiorno, mondo)
+  const cenaDecisa = fermi.some((x) => x.fascia === 'cena')
+  const pizza = tuo.pizza && !cenaDecisa ? tuo.pizza : null
 
   const pasti = miglioreGiornata(mondo, {
-    fasce: fasce.filter((f) => !fermi.some((x) => x.fascia === f)),
-    bersagli: bersagliOggi(p, tipoGiorno, fasce),
+    fasce: fasce.filter((f) => !fermi.some((x) => x.fascia === f) && !(pizza && f === 'cena')),
+    // La cena l'hai gia' decisa e non e' la pizza: il giorno si divide come sempre.
+    bersagli: tuo.pizza && !pizza ? bersagliOggi(p, tipoGiorno, fasce) : tuo.bersagli,
     // Un pasto saltato non si recupera sugli altri.
-    fissi: fermi
-      .filter((x) => ['previsto', 'mangiato'].includes(x.stato))
-      .map(({ fascia, componenti, ricetta }) => ({ fascia, componenti, ricetta })),
+    fissi: [
+      ...fermi
+        .filter((x) => ['previsto', 'mangiato'].includes(x.stato))
+        .map(({ fascia, componenti, ricetta }) => ({ fascia, componenti, ricetta })),
+      ...(pizza ? [{ fascia: 'cena', componenti: serviPizza(pizza), ricetta: pizza.chiave }] : []),
+    ],
     daPortare: fuori ? ['pranzo'] : [],
+    domenica: tuo.domenica,
   })
 
   return {
@@ -514,9 +572,17 @@ export async function altroPiatto(
   const { contesto, piatti, perId, vocabolario, stessoGiorno } = mondo
   const altri = stessoGiorno.filter((x) => x.fascia !== pasto.fascia && x.stato !== 'saltato')
   const mangiati = altri.flatMap((x) => vociDi(x.componenti, perId))
-  const suo = bersagliOggi(p, 'standard', fasceDi(p)).get(pasto.fascia)
+  // Chi cambia la pizza stasera vuole una cena, non mille calorie di merluzzo.
+  const eraPizza = eLaPizza(pasto.previsti)
+  const domenica =
+    pasto.fascia === 'pranzo' && pranzoDellaDomenica(p?.abitudini, data, p?.giorniFuoriPranzo)
+  const suo = (
+    domenica
+      ? bersagliDomenica(fabbisognoOggi(p) ?? GENERICO, fasceDi(p))
+      : bersagliOggi(p, 'standard', fasceDi(p))
+  ).get(pasto.fascia)
   const bersaglio = {
-    kcal: kcalComponenti(pasto.previsti, perId) || suo?.kcal || 500,
+    kcal: (eraPizza ? 0 : kcalComponenti(pasto.previsti, perId)) || suo?.kcal || 500,
     proteine: suo?.proteine ?? 0,
   }
   const evita = [
@@ -524,11 +590,13 @@ export async function altroPiatto(
     ...altri.map((x) => x.ricetta).filter((x): x is string => x !== null),
   ]
   const giornata = { fasce: [pasto.fascia], bersagli: new Map([[pasto.fascia, bersaglio]]) }
+  const inDue = domenica ? perLaDomenica(piatti, contesto) : null
 
   let vince: { pasto: PastoComposto; voto: number } | null = null
 
   for (let i = 0; i < ALTERNATIVE; i += 1) {
-    const piatto = scegliPiatto(pasto.fascia, piatti, contesto, mangiati, { evita })
+    const due = pranzoInDueTempi(inDue, mondo, mangiati, evita, Math.random)
+    const piatto = due?.primo ?? scegliPiatto(pasto.fascia, piatti, contesto, mangiati, { evita })
 
     if (!piatto) return null
 
@@ -540,6 +608,7 @@ export async function altroPiatto(
         contorni: piatti,
         glutineGia: mangiati.some((v) => v.alimento.etichette.includes('glutine')),
         oggiGia: famiglieDi(mangiati),
+        secondo: due?.secondo,
       }),
     }
     // Un pizzico di caso, senno' "cambia" due volte ridarebbe lo stesso piatto.

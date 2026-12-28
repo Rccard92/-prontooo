@@ -12,6 +12,7 @@ import {
   scopertePerUtente,
   settimana,
 } from '@/lib/giornata/componi'
+import { eLaPizza } from '@/lib/giornata/abitudini'
 import { accantoA } from '@/lib/giornata/accanto'
 import type { Bilancio } from '@/lib/giornata/bilancio'
 import { type Contorno, bilancioSettimana, contorniDei } from '@/lib/giornata/leggi-bilancio'
@@ -124,8 +125,9 @@ function Attrezzi({
   ricetta: RicettaDelPasto
   tenuta: boolean
 }) {
+  const pizza = eLaPizza(pasto.previsti)
   const altroPasto =
-    !ricetta.id.startsWith(PREFISSO_CATALOGO) || !ricetta.stessa
+    pizza || !ricetta.id.startsWith(PREFISSO_CATALOGO) || !ricetta.stessa
       ? null
       : pasto.fascia === 'cena'
         ? 'pranzo'
@@ -163,7 +165,7 @@ function Attrezzi({
               </button>
             </form>
           ) : null}
-          {ricetta.stessa ? (
+          {ricetta.stessa && !pizza ? (
             <>
               {tenuta ? null : (
                 <form action={tieniPiatto}>
@@ -321,7 +323,9 @@ function SchedaPasto({
             {ricetta && !ricetta.stessa ? (
               <span className={`pillola ${stileLivello[ricetta.livello]}`}>{NOME_LIVELLO[ricetta.livello]}</span>
             ) : null}
-            {ricetta?.stessa && !tenuta ? (
+            {eLaPizza(pasto.previsti) ? (
+              <span className="pillola bg-lime-tenue text-inchiostro">La sera della pizza</span>
+            ) : ricetta?.stessa && !tenuta ? (
               <span className="pillola bg-limone-tenue text-inchiostro">Te la propongo io</span>
             ) : null}
           </p>

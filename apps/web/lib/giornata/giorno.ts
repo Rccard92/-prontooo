@@ -3,6 +3,7 @@ import { type Famiglia, famiglieDi, verduraIn } from '@prontooo/db/carta'
 
 import { FASCE } from '../ricette/fasce'
 
+import { eLaPizza, perLaDomenica, spintaDomenica } from './abitudini'
 import type { Componente } from './modello'
 import {
   type Contesto,
@@ -11,11 +12,21 @@ import {
   adattoAlPeso,
   eLeggera,
   peso,
+  pesca,
   scegliPiatto,
   urgenzaFamiglia,
   volteInSettimana,
 } from './piatti-scelti'
-import { type Bersaglio, famiglieServite, nutrientiComponenti, servi, vociDi } from './servi'
+import {
+  type Bersaglio,
+  famiglieServite,
+  fruttoPer,
+  mancaUnFrutto,
+  nutrientiComponenti,
+  pezziAccanto,
+  servi,
+  vociDi,
+} from './servi'
 
 /**
  * Una giornata intera, provata molte volte e tenuta la migliore.
@@ -44,6 +55,8 @@ export type Giornata = {
   /** Quello che oggi e' gia' deciso, e che conta come gli altri. */
   fissi?: PastoComposto[]
   daPortare?: string[]
+  /** Il pranzo in due tempi: primo e poi secondo. */
+  domenica?: boolean
 }
 
 /** Quante giornate si provano. Oltre, il voto migliore quasi non sale piu'. */
@@ -57,7 +70,37 @@ const riempi = (perId: Map<number, Alimento>, componenti: Componente[]): Ingredi
 
 const stringi = (v: number, quanto: number) => Math.min(quanto, Math.max(-quanto, v))
 
-function unaGiornata(t: Tavolo, g: Giornata, caso: () => number) {
+type Domenica = ReturnType<typeof perLaDomenica> | null
+
+/** Il primo e il secondo, scelti insieme. Nullo = uno dei due non c'e'. */
+export function pranzoInDueTempi(
+  d: Domenica,
+  t: Tavolo,
+  mangiati: Ingrediente[],
+  evita: string[],
+  caso: () => number,
+): { primo: Piatto; secondo: Piatto } | null {
+  const scegli = (elenco: Piatto[], fascia: string, oggi: Ingrediente[]) => {
+    const buoni = elenco.filter((p) => !evita.includes(p.chiave))
+
+    return pesca(
+      buoni,
+      buoni.map((p) => peso(p, fascia, t.contesto, oggi) * (p.tuo ? 3 : 1) * spintaDomenica(p)),
+      caso,
+    )
+  }
+  const primo = d && scegli(d.primi, 'pranzo', mangiati)
+  // La carne del ragu' e quella del secondo sono lo stesso pasto: non si
+  // chiede al secondo di essere di un'altra famiglia.
+  const secondo = d && scegli(d.secondi, 'cena', mangiati)
+
+  return primo && secondo ? { primo, secondo } : null
+}
+
+/** Il frutto sta a meta' mattina o a merenda, prima dove non ce n'e' gia'. */
+const DOVE_LA_FRUTTA = ['merenda', 'spuntino']
+
+function unaGiornata(t: Tavolo, g: Giornata, domenica: Domenica, caso: () => number) {
   const pasti: PastoComposto[] = [...(g.fissi ?? [])]
   const mangiati = pasti.flatMap((x) => riempi(t.perId, x.componenti))
   const avanzo = { kcal: 0, proteine: 0 }
@@ -78,11 +121,12 @@ function unaGiornata(t: Tavolo, g: Giornata, caso: () => number) {
 
   const componi = (fascia: string, b: Bersaglio) => {
     const evita = pasti.map((x) => x.ricetta).filter((x): x is string => x !== null)
+    const inDue = fascia === 'pranzo' ? pranzoInDueTempi(domenica, t, mangiati, evita, caso) : null
     const scelta = (daPortare: boolean) =>
       scegliPiatto(fascia, t.piatti, t.contesto, mangiati, { evita, daPortare, caso })
     // Finche' non hai segnato niente "da ufficio" un pranzo qualunque e' meglio
     // di nessun pranzo.
-    const piatto = (g.daPortare?.includes(fascia) ? scelta(true) : null) ?? scelta(false)
+    const piatto = inDue?.primo ?? (g.daPortare?.includes(fascia) ? scelta(true) : null) ?? scelta(false)
 
     if (!piatto) return
 
@@ -91,6 +135,8 @@ function unaGiornata(t: Tavolo, g: Giornata, caso: () => number) {
       contorni: t.piatti,
       glutineGia: mangiati.some((i) => i.alimento.etichette.includes('glutine')),
       oggiGia: famiglieDi(mangiati),
+      secondo: inDue?.secondo,
+      fruttaAFinePasto: !DOVE_LA_FRUTTA.some((f) => g.bersagli.has(f)),
       caso,
     })
 
@@ -127,6 +173,30 @@ function unaGiornata(t: Tavolo, g: Giornata, caso: () => number) {
     componi(fascia, { kcal: suo.kcal + kcal, proteine: suo.proteine + proteine })
   })
 
+  // Se la giornata e' corta la riempie un frutto, ma lontano dai pasti: accanto
+  // al piatto c'e' gia' quello che ci va.
+  let manca =
+    [...g.bersagli].filter(([f]) => pasti.some((x) => x.fascia === f)).reduce((s, [, b]) => s + b.kcal, 0) -
+    nutrientiComponenti(
+      pasti.filter((x) => g.bersagli.has(x.fascia)).flatMap((x) => x.componenti),
+      t.perId,
+    ).kcal
+
+  for (const fascia of DOVE_LA_FRUTTA) {
+    if (manca <= mancaUnFrutto(t.contesto)) break
+
+    const pasto = g.fasce.includes(fascia) ? pasti.find((x) => x.fascia === fascia) : undefined
+
+    if (!pasto || riempi(t.perId, pasto.componenti).some((i) => i.alimento.gruppo === 'frutta')) continue
+
+    const frutto = fruttoPer(t.contesto, t.vocabolario, caso)
+
+    if (!frutto) break
+
+    pasto.componenti = [...pasto.componenti, frutto]
+    manca -= nutrientiComponenti([frutto], t.perId).kcal
+  }
+
   return { pasti, gusto }
 }
 
@@ -151,12 +221,14 @@ export function difetti(pasti: PastoComposto[], g: Giornata, t: Tavolo): number 
   const verdura = (t.contesto.regime?.verdura ?? 120) * 0.8
 
   for (const p of pasti) {
-    if (eLeggera(p.fascia)) continue
+    if (eLeggera(p.fascia) || eLaPizza(p.componenti)) continue
 
     const famiglie = famiglieServite(p.componenti, t.perId)
 
     if (verduraIn(vociDi(p.componenti, t.perId)) < verdura) voto += 0.4
-    if (p.componenti.some((k) => k.da === 'proteina')) voto += 0.08
+    // Meglio un piatto che basta a se' stesso di uno con tre cose accanto.
+    voto += 0.12 * Math.max(0, pezziAccanto(p.componenti) - 1)
+    if (p.componenti.some((k) => k.da === 'proteina')) voto += 0.15
 
     for (const f of famiglie) {
       if (oggi.includes(f)) voto += 0.35
@@ -189,9 +261,10 @@ export function miglioreGiornata(
   prove = PROVE,
 ): PastoComposto[] {
   let vince: { pasti: PastoComposto[]; voto: number } | null = null
+  const domenica = g.domenica ? perLaDomenica(t.piatti, t.contesto) : null
 
   for (let i = 0; i < prove; i += 1) {
-    const { pasti, gusto } = unaGiornata(t, g, caso)
+    const { pasti, gusto } = unaGiornata(t, g, domenica, caso)
     const voto = difetti(pasti, g, t) - 0.07 * gusto
 
     if (!vince || voto < vince.voto) vince = { pasti, voto }

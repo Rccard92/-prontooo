@@ -2,7 +2,7 @@ import { and, asc, eq, ne } from 'drizzle-orm'
 
 import { type NuovaListaVoce, alimenti, db, liste, listaVoci } from '@prontooo/db'
 
-import { agganciaAlimento, leggiDieta, type VocePdf } from './pdf'
+import { type VocePdf, agganciaAlimento, leggiDieta, righeDa } from './pdf'
 
 export type Anteprima = {
   voci: (VocePdf & { alimentoId: number | null; alimentoNome: string | null })[]
@@ -10,13 +10,29 @@ export type Anteprima = {
   giorniTrovati: number
 }
 
-/** Estrae il testo da un PDF con testo selezionabile. */
+/**
+ * Estrae il testo da un PDF con testo selezionabile, riga per riga.
+ *
+ * Le righe si ricostruiscono qui: fondendo le pagine unpdf restituisce una
+ * riga sola lunga dieci pagine, e il lettore, che ragiona a righe, non ci
+ * trovava nemmeno un giorno.
+ */
 export async function testoDelPdf(dati: ArrayBuffer): Promise<string> {
-  const { extractText, getDocumentProxy } = await import('unpdf')
+  const { getDocumentProxy } = await import('unpdf')
   const documento = await getDocumentProxy(new Uint8Array(dati))
-  const { text } = await extractText(documento, { mergePages: true })
+  const pagine: string[] = []
 
-  return Array.isArray(text) ? text.join('\n') : text
+  for (let n = 1; n <= documento.numPages; n += 1) {
+    const { items } = await (await documento.getPage(n)).getTextContent()
+
+    pagine.push(
+      righeDa(
+        items.flatMap((i) => ('str' in i ? [{ testo: i.str, y: Number(i.transform[5]), aCapo: i.hasEOL }] : [])),
+      ),
+    )
+  }
+
+  return pagine.join('\n')
 }
 
 /**

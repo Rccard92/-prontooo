@@ -25,6 +25,7 @@ import { Invia } from '../../componenti/invia'
 import { Marchio } from '../../componenti/marchio'
 import { Misura, Sesso } from '../../componenti/misure'
 import { Condizioni, CosaTogliere } from '../../componenti/salute'
+import { LeTueAbitudini } from '../../componenti/abitudini'
 import { GiorniFuori } from '../../componenti/settimana'
 import { PranziECene } from '../../componenti/pranzi-cene'
 import { SceltaStrumenti } from '../../componenti/strumenti'
@@ -295,6 +296,8 @@ export default async function Benvenuto({
                 In quei giorni pesco prima fra i piatti che segni per l&rsquo;ufficio.
               </p>
             </fieldset>
+
+            <LeTueAbitudini scelte={p?.abitudini ?? {}} />
             <Avanti />
           </form>
         ) : null}

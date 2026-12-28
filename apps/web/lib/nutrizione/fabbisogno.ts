@@ -64,11 +64,14 @@ const FATTORE_OBIETTIVO: Record<Obiettivo, number> = {
  * Proteine per chilo di peso.
  *
  * Chi dimagrisce ne vuole di piu', non di meno: in deficit la proteina e'
- * quello che tiene il muscolo mentre il resto cala.
+ * quello che tiene il muscolo mentre il resto cala. Uno e mezzo pero' basta a
+ * chi non si allena sul serio: a 1,8 su 1890 calorie i conti tornavano solo
+ * mettendo del tacchino accanto alla zuppa di lenticchie. Chi si allena
+ * sceglie "proteica", e li' restano due.
  */
 const PROTEINE_PER_KG: Record<Obiettivo, number> = {
-  mantenere: 1.4,
-  dimagrire: 1.8,
+  mantenere: 1.3,
+  dimagrire: 1.5,
   massa: 1.8,
 }
 
@@ -195,7 +198,7 @@ export function fabbisognoDi(dati: DatiCorpo, fattoreGiorno = 1): Fabbisogno {
  * sulle fasce che hai davvero: chi non fa merenda non deve perdere quel 10%,
  * deve vederlo ridistribuito sugli altri pasti.
  */
-const QUOTA_FASCIA: Record<string, number> = {
+export const QUOTA_FASCIA: Record<string, number> = {
   colazione: 0.2,
   spuntino: 0.05,
   pranzo: 0.35,
@@ -233,7 +236,7 @@ export function kcalPerFascia(giornaliero: number, fasce: string[]): Map<string,
  * proteine vorrebbe dire non mangiare mai una mela. Le fanno pranzo e cena, e
  * una colazione con dentro qualcosa.
  */
-const QUOTA_PROTEINE: Record<string, number> = {
+export const QUOTA_PROTEINE: Record<string, number> = {
   colazione: 0.18,
   spuntino: 0.06,
   pranzo: 0.33,
@@ -247,19 +250,24 @@ export function bersagliPerFascia(
   fasce: string[],
   /** La sera si mangia meno: quello che si toglie va a pranzo e a colazione. */
   cenaLeggera = false,
+  /** Un giorno diviso in un altro modo: il pranzo della domenica. */
+  quote: { kcal: Record<string, number>; proteine: Record<string, number> } = {
+    kcal: { ...QUOTA_FASCIA, ...(cenaLeggera ? { cena: 0.23 } : {}) },
+    proteine: QUOTA_PROTEINE,
+  },
 ): Map<string, { kcal: number; proteine: number }> {
-  const kcal: Record<string, number> = { ...QUOTA_FASCIA, ...(cenaLeggera ? { cena: 0.23 } : {}) }
+  const { kcal, proteine } = quote
   const presenti = fasce.filter((x) => kcal[x] !== undefined)
   const somma = (q: Record<string, number>) => presenti.reduce((t, x) => t + (q[x] ?? 0), 0)
   const suKcal = somma(kcal)
-  const suProteine = somma(QUOTA_PROTEINE)
+  const suProteine = somma(proteine)
 
   return new Map(
     presenti.map((x) => [
       x,
       {
         kcal: Math.round((f.giornaliero * kcal[x]!) / suKcal),
-        proteine: Math.round((f.proteine * QUOTA_PROTEINE[x]!) / suProteine),
+        proteine: Math.round((f.proteine * (proteine[x] ?? 0)) / suProteine),
       },
     ]),
   )

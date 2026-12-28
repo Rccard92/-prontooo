@@ -119,8 +119,10 @@ export default async function Ingredienti({
             <Nervature className="-top-14 -right-20 size-60 text-bianco/8" />
             <p className="relative font-marchio text-xl font-bold tracking-[-0.02em]">{lista.nome}</p>
             <p className="cifre relative mt-1 text-bianco/80">
-              {voci.length} voci, circa {totaleGiorno.kcal} kcal e {totaleGiorno.proteine} g di
-              proteine al giorno
+              {/* Una dieta letta dal PDF ha dentro sette giorni: sommarli non e' un giorno. */}
+              {lista.origine === 'pdf'
+                ? `${voci.length} voci, messe insieme da tutti i giorni della dieta`
+                : `${voci.length} voci, circa ${totaleGiorno.kcal} kcal e ${totaleGiorno.proteine} g di proteine al giorno`}
             </p>
             <Link href="/ingredienti/gusti" className="bottone bottone-lime relative mt-4 w-full">
               Cambia i gusti

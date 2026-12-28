@@ -182,7 +182,8 @@ async function seedNostre() {
       minutiTotali: r.minuti,
       porzioni: 1,
       ruolo: r.ruolo as string,
-      fasce: ['pranzo', 'cena'],
+      // La pizza la mette solo la sera scelta nel profilo: nessun altro la pesca.
+      fasce: r.ruolo === 'pizza' ? [] : ['pranzo', 'cena'],
       passaggi: r.passaggi,
       posti: minimiDi(ingredienti),
       etichette: etichetteRicetta(ingredienti.map((i) => i.alimento.etichette), r.libere),

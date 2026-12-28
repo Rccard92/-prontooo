@@ -40,6 +40,8 @@ export function paroleDi(testo: string): string[] {
 export async function cercaRicette(utenteId: number, f: Filtri) {
   const dove = and(
     await visibili(utenteId),
+    // Le pizze sono un'abitudine, non una ricetta: si accendono dal profilo.
+    sql`${ricette.ruolo} is distinct from 'pizza'`,
     // Una ricetta letta e non capita resta sfogliabile, in fondo.
     ...paroleDi(f.testo).map((p) =>
       or(

@@ -13,6 +13,7 @@ import { NOME_REPARTO, type Reparto } from '@prontooo/db/alimenti'
 
 import { conviventi } from '../casa/archivio'
 import { quantitaInCasa } from '../dispensa/archivio'
+import { eUnaPizza } from '../giornata/abitudini'
 
 /**
  * La lista della spesa e' **derivata**, non salvata.
@@ -119,7 +120,8 @@ export async function listaSpesa(
   const componenti = daCucinare
     .filter((p) => p.data >= settimana)
     .flatMap((p) => p.previsti.map((c) => ({ ...c, quantita: c.quantita * (p.persone ?? 1) })))
-    .filter((c) => c.alimentoId !== null && c.quantita > 0)
+    // La pizza si ordina o si fa in casa: trecento grammi di pizza in lista no.
+    .filter((c) => c.alimentoId !== null && c.quantita > 0 && !eUnaPizza(c.nome))
 
   if (componenti.length === 0) return []
 

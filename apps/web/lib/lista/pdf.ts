@@ -59,6 +59,27 @@ const FASCIA_NORMALE: Record<string, string> = {
   CENA: 'cena',
 }
 
+/**
+ * Rimette insieme le righe dai pezzi di testo di una pagina.
+ *
+ * Un PDF non ha righe, ha parole appoggiate in un punto. Si va a capo dove lo
+ * dice il file, oppure dove l'altezza cambia: non tutti lo dicono. Due punti
+ * di tolleranza, perche' un apice o una frazione stanno sulla stessa riga.
+ */
+export function righeDa(pezzi: { testo: string; y: number; aCapo?: boolean }[]): string {
+  let righe = ''
+  let altezza: number | null = null
+
+  for (const p of pezzi) {
+    if (p.testo.trim() && altezza !== null && Math.abs(p.y - altezza) > 2 && !righe.endsWith('\n')) righe += '\n'
+    righe += p.testo
+    if (p.testo.trim()) altezza = p.y
+    if (p.aCapo && !righe.endsWith('\n')) righe += '\n'
+  }
+
+  return righe
+}
+
 /** "Yogurt greco 5% 150g" -> nome e quantita'. */
 export function spezzaAlternativa(testo: string): { nome: string; quantita: number; unita: 'g' | 'ml' } | null {
   const pulito = testo.trim().replace(/\s+/g, ' ')
@@ -98,6 +119,8 @@ export function leggiDieta(testo: string): EsitoLettura {
   const rigaDiFirma = new Map<string, number>()
 
   let fascia: string | null = null
+  // L'ultimo posto letto: le "Alternative:" della riga sotto sono le sue.
+  let ultima: number | null = null
 
   const prossimaRiga = (f: string): number => {
     const n = righePerFascia.get(f) ?? 0
@@ -121,10 +144,35 @@ export function leggiDieta(testo: string): EsitoLettura {
 
     if (fasciaTrovata && riga.length < 30) {
       fascia = FASCIA_NORMALE[fasciaTrovata] ?? null
+      ultima = null
       continue
     }
 
     if (!fascia) continue
+
+    if (ultima !== null && /^alternative\s*:/i.test(riga)) {
+      const posto = ultima
+
+      for (const pezzo of riga.replace(/^alternative\s*:/i, '').split(/;|\s+o\s+/i)) {
+        const letta = spezzaAlternativa(pezzo)
+        const chiave = `${fascia}|${letta?.nome.toLowerCase()}`
+
+        if (!letta || visti.has(chiave)) continue
+
+        visti.add(chiave)
+        voci.push({
+          fascia,
+          riga: posto,
+          ordine: voci.filter((v) => v.fascia === fascia && v.riga === posto).length,
+          testo: letta.nome,
+          quantita: letta.quantita,
+          unita: letta.unita,
+        })
+      }
+
+      continue
+    }
+
     if (!riga.startsWith('-') && !riga.startsWith('•')) continue
 
     const contenuto = riga.replace(/^[-•]\s*/, '')
@@ -183,7 +231,10 @@ export function leggiDieta(testo: string): EsitoLettura {
       rigaDiFirma.set(chiaveRiga, numeroRiga)
     }
 
-    let ordine = 0
+    ultima = numeroRiga
+
+    // Il posto puo' averne gia' altre, dalla riga delle alternative.
+    let ordine = voci.filter((v) => v.fascia === fascia && v.riga === numeroRiga).length
 
     for (const letta of lette) {
       if (!letta) continue
@@ -225,11 +276,24 @@ export function agganciaAlimento(
   if (esatto) return esatto.id
 
   // Contenimento: "Yogurt greco 5% alla frutta" trova "Yogurt greco 5%".
+  // Fra quelli che ci stanno dentro vince il piu' preciso.
   const contenuto = alimenti
-    .filter((a) => cercato.includes(normalizza(a.nome)) || normalizza(a.nome).includes(cercato))
+    .filter((a) => cercato.includes(normalizza(a.nome)))
     .sort((a, b) => b.nome.length - a.nome.length)[0]
 
   if (contenuto) return contenuto.id
+
+  // Al contrario vince quello che comincia cosi', e il piu' corto: "Farro" e'
+  // il farro perlato, non la farina di farro.
+  const contiene = alimenti
+    .map((a) => ({ a, nome: normalizza(a.nome) }))
+    .filter((x) => x.nome.includes(cercato))
+    .sort(
+      (x, y) =>
+        Number(y.nome.startsWith(cercato)) - Number(x.nome.startsWith(cercato)) || x.nome.length - y.nome.length,
+    )[0]
+
+  if (contiene) return contiene.a.id
 
   // Parole in comune: almeno due, e la prima deve combaciare.
   const parole = cercato.split(' ').filter((p) => p.length > 3)
@@ -301,6 +365,10 @@ const SINONIMI: Record<string, string> = {
   'frutta fresca stagione': 'mela',
   'frutta secca oleosa mista': 'frutta secca mista',
   'burro mandorle': 'crema nocciole 100%',
+  'burro mandorle sale': 'crema nocciole 100%',
+  'pasta piselli': 'pasta lenticchie',
+  'filetti pesce magro': 'merluzzo',
+  'vitello straccetti': 'fettina vitello',
   "burro d arachidi 100% naturale": 'burro arachidi',
   'crema spalmabile nocciole cacao': 'crema nocciole 100%',
   'crema nocciola cacao': 'crema nocciole 100%',
