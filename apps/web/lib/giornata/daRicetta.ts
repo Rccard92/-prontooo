@@ -4,6 +4,7 @@ import { type Alimento, alimenti, db, ricettaIngredienti, ricette } from '@pront
 import { SENZA_LATTOSIO } from '@prontooo/db/alimenti'
 
 import { type Nutrienti, nutrientiDi, sommaNutrienti } from '../lista/modello'
+import { ammesso, singoli } from '../nutrizione/esclusioni'
 import { eFascia } from '../ricette/fasce'
 
 import type { Componente } from './modello'
@@ -191,9 +192,14 @@ async function ingredientiDi(ricettaId: number): Promise<RigaIngrediente[]> {
 function senzaLattosio(
   righe: RigaIngrediente[],
   gemelli: Map<string, Alimento>,
+  nonPiace: Set<string>,
 ): RigaIngrediente[] {
   return righe.map((riga) => {
-    const gemello = riga.alimento === null ? undefined : gemelli.get(riga.alimento.nome)
+    // Chi non mangia lo yogurt non vuole nemmeno quello senza lattosio.
+    const gemello =
+      riga.alimento === null || nonPiace.has(riga.alimento.nome)
+        ? undefined
+        : gemelli.get(riga.alimento.nome)
 
     return gemello ? { ...riga, alimento: gemello } : riga
   })
@@ -256,6 +262,7 @@ export async function pastiDalleRicette(
   ])
 
   const esclusi = new Set(esclusioni)
+  const nonPiace = new Set(singoli(esclusioni))
   const evitate = new Set<number>(daSaltare)
   const esito = new Map<string, PastoDaRicetta>()
 
@@ -313,13 +320,11 @@ export async function pastiDalleRicette(
     const mucchio = [...vicine].sort(() => Math.random() - 0.5).slice(0, DA_PROVARE)
 
     for (const candidata of mucchio) {
-      const righe = senzaLattosio(await ingredientiDi(candidata.id), gemelli)
+      const righe = senzaLattosio(await ingredientiDi(candidata.id), gemelli, nonPiace)
 
       // La verifica che conta: quello che e' rimasto nel piatto, non quello
       // che la ricetta aveva scritto prima della sostituzione.
-      const etichette = new Set(righe.flatMap((r) => r.alimento?.etichette ?? []))
-
-      if ([...etichette].some((e) => esclusi.has(e))) continue
+      if (righe.some((r) => !ammesso(r.alimento, esclusioni))) continue
 
       const pesabili = righe.filter((r) => r.alimento !== null && r.grammi > 0)
 

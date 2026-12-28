@@ -80,7 +80,7 @@ Il primo che si iscrive entra senza invito. Dal secondo in poi serve `CODICE_INV
 ## Regole di dominio
 
 - **Gli allergeni si derivano dagli ingredienti canonici, mai dai tag della fonte.** Un sito che dichiara "senza glutine" non è attendibile
-- Le esclusioni per allergia sono rigide e non aggirabili dal suggeritore. Le esclusioni per preferenza sono morbide
+- Le esclusioni sono rigide e non aggirabili dal suggeritore: le categorie e anche i singoli ingredienti che non piacciono, chiesti cosi' da chi la usa. Salute, abitudini e offerte invece sono morbide: pesano e basta
 - La lista della spesa è **derivata** dal piano, non è un'entità salvata. Cambia il piano, cambia la lista
 - Un match offerta ↔ ingrediente sotto soglia di confidenza si mostra come "da verificare", mai come certo
 - Conad e le altre cooperative variano per punto vendita: va usato sempre il volantino del negozio scelto, mai quello di un altro
@@ -364,7 +364,7 @@ Una ricetta del catalogo non ancora normalizzata, o normalizzata ma con una riga
 
 ### Il benvenuto a passi
 
-`apps/web/app/benvenuto/[passo]` e i passi in `apps/web/lib/benvenuto/passi.ts`. Chi si iscrive non trova una colonna di schede da compilare - quella la chiudi - ma una domanda per volta: **corpo**, **movimento**, **come stai**, **cosa non mangi**, **con cosa cucini**, **i tuoi pasti** (quali, per quanti, in quanto tempo), **dove fai la spesa** e in fondo **le ricette**: si sfoglia il mazzo e si preparano i primi giorni. La spunta degli ingredienti su `/ingredienti/gusti` resta raggiungibile dal profilo.
+`apps/web/app/benvenuto/[passo]` e i passi in `apps/web/lib/benvenuto/passi.ts`. Chi si iscrive non trova una colonna di schede da compilare - quella la chiudi - ma una domanda per volta: **corpo**, **movimento**, **come stai**, **cosa non mangi**, **cosa non ti piace**, **con cosa cucini**, **i tuoi pasti** (quali, per quanti, in quanto tempo), **dove fai la spesa** e in fondo **le ricette**: si sfoglia il mazzo e si preparano i primi giorni. La spunta degli ingredienti su `/ingredienti/gusti` serve solo a chi si fa la lista a mano, e ci si arriva da `/ingredienti`.
 
 Ogni passo **scrive subito** invece di tenere tutto in memoria fino alla fine. Serve a due cose: se chiudi il telefono a meta' non ricominci da capo, e soprattutto il passo dopo puo' leggere quello che hai appena scelto. E' cosi' che chi al quarto passo toglie il pesce, al sesto non se lo trova fra le carte da sfogliare - l'esclusione e' gia' nel database quando il mazzo fa la sua query. Una domanda che dipende da una risposta ancora in un campo nascosto non sarebbe personalizzata, sarebbe indovinata.
 
@@ -382,6 +382,15 @@ Non vanno mai mischiate nella stessa lista, ed e' questo che rendeva inutile la 
 - **Attenuazioni** (`profilo.attenuazioni`): la via di mezzo, in `lib/nutrizione/attenuazioni.ts`. Esistono per due etichette sole e fanno due cose diverse. Il **glutine si riduce**: una fonte per pasto, non piu' di `PASTI_CON_GLUTINE` pasti al giorno, e se togliendola la riga resta vuota passa lo stesso - `preferiSenza` e' tutta qui, ed e' la differenza fra ridurre e togliere. Il **lattosio si sostituisce**: la mozzarella diventa mozzarella senza lattosio, stesso posto e stessi grammi (`packages/db/src/alimenti/lattosio.ts`). Gli stagionati restano dove sono, il lattosio se l'e' mangiato la stagionatura. Un'attenuazione su un'etichetta che escludi non ha senso e si scarta: vince l'esclusione, che e' la scelta piu' netta
 
 Perche' esistono: fra l'allergia e il niente c'e' il caso piu' comune di tutti - gli esami dicono che non sei celiaco, ma quando esageri con pasta e pane stai gonfio. Togliere il glutine a quella persona la fa vivere da celiaco senza esserlo, e senza la diagnosi nessuno controlla che la dieta resti completa.
+
+### Cosa non ti piace
+
+`lib/nutrizione/gusti.ts` e `app/componenti/gusti.tsx`, uguale nel benvenuto e nel profilo. Si dice **quello che non vuoi**, non quello che usi: sono cinque cose invece di duecento. I nomi stanno in `profilo.daEvitare`, alimenti del vocabolario piu' gli `AROMI`, che nel vocabolario non ci sono.
+
+- **`nonMangia(profilo)`** mette insieme categorie e singoli in un elenco solo, coi singoli scritti `=Melanzane`. E' quello che si passa a chi sceglie il cibo, e si controlla con `ammesso`. Leggere `profilo.esclusioni` da solo vuol dire dimenticarsi meta' delle risposte
+- **Se fa il piatto, la ricetta non si propone. Se insaporisce e basta, resta** e accanto c'e' scritto "Fai senza aglio" (`daLasciareFuori`, sulle righe senza un alimento collegato). Altrimenti chi non sopporta l'aglio perderebbe mezzo catalogo per uno spicchio
+- **Quanto costa si dice subito**: togliere un ingrediente che sta in tante ricette mostra quante ne perdi
+- Sono gusti, non allergie: quelle stanno fra le categorie
 
 `profilo.alimentiScelti` sono gli ingredienti spuntati su `/ingredienti/gusti`: la stessa spunta che costruisce la lista, e che serve poi a pesare le alternative e a proporre le sostituzioni.
 

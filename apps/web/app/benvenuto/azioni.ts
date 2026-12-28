@@ -14,6 +14,7 @@ import { leggiCosaTogliere } from '@/lib/nutrizione/attenuazioni'
 import { erroreLink, leggiSupermercati } from '@/lib/offerte/insegne'
 import { FASCE } from '@/lib/ricette/fasce'
 import { CONDIZIONI, chiaveRegola } from '@/lib/nutrizione/condizioni'
+import { leggiDaEvitare } from '@/lib/nutrizione/gusti'
 import { ATTIVITA, OBIETTIVI, SESSI } from '@/lib/nutrizione/fabbisogno'
 
 function decimale(dati: FormData, campo: string): number | null {
@@ -99,6 +100,10 @@ export async function salvaEsclusioni(dati: FormData) {
   })
 
   await scrivi(scelte, 'togliere')
+}
+
+export async function salvaNonMiPiace(dati: FormData) {
+  await scrivi({ daEvitare: leggiDaEvitare(dati) }, 'gusti')
 }
 
 export async function salvaCondizioni(dati: FormData) {

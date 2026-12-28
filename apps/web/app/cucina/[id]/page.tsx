@@ -13,6 +13,7 @@ import { kcalDeiPasti, oggi } from '@/lib/giornata/componi'
 import { chiaviTenute } from '@/lib/giornata/dalMazzo'
 import { numeroDiRicetta } from '@/lib/giornata/daRicetta'
 import { sposta } from '@/lib/giornata/settimana'
+import { daLasciareFuori } from '@/lib/nutrizione/gusti'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 import { conservazione, difficolta } from '@/lib/ricette/conserva'
 import { NOME_FASCIA, eFascia } from '@/lib/ricette/fasce'
@@ -33,6 +34,7 @@ import {
 import { Icona, eIcona } from '../../componenti/icone'
 import { durata } from '../../componenti/navigazione'
 import { FotoPiatto } from '../../componenti/piatto'
+import { FaiSenza } from '../../componenti/gusti'
 import { ComeLaFaiTu } from '../../componenti/strumenti'
 import { Avviso, Bollo, Pagina, Riquadro, Torna } from '../../componenti/ui'
 
@@ -402,6 +404,7 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
             sapere cosa viene dopo dovevi toccare, e per rileggere una riga
             dovevi tornare indietro - con le mani sporche, che e' proprio il
             momento in cui il telefono non lo vuoi toccare. */}
+        <FaiSenza nomi={daLasciareFuori(ricetta.liberi, suo?.daEvitare ?? [])} />
         <ComeLaFaiTu voci={adattamenti(cotture[0]?.cotture, suo?.strumenti)} />
 
         {ricetta.passi.length > 0 ? (

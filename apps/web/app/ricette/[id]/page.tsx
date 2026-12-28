@@ -11,10 +11,12 @@ import { PREFISSO_CATALOGO, carteDi, laScelta } from '@/lib/mazzo/archivio'
 import { type Etichettatura, FASCE_MAZZO, NOME_FASCIA, NOME_PORTATA, PORTATE } from '@/lib/mazzo/etichette'
 import { NOME_STAGIONE, STAGIONI_ANNO } from '@/lib/mazzo/stagioni'
 import { leggiAlimenti, leggiProfilo } from '@/lib/profilo/leggi'
+import { daLasciareFuori, elenco } from '@/lib/nutrizione/gusti'
 import { conservazione, difficolta } from '@/lib/ricette/conserva'
 import { ingredientiDi, laVede } from '@/lib/ricette/mie'
 import { porzioniVere } from '@/lib/ricette/porzioni'
 
+import { FaiSenza } from '../../componenti/gusti'
 import { Icona, iconaDi } from '../../componenti/icone'
 import { Invia } from '../../componenti/invia'
 import { durata } from '../../componenti/navigazione'
@@ -76,6 +78,17 @@ export default async function PaginaRicetta({
   const dura = conservazione(
     ricetta.titolo,
     ingredienti.map((i) => i.gruppo).filter((g): g is string => g !== null),
+  )
+
+  // Quello che non ti piace: se fa il piatto la ricetta non si propone, se
+  // insaporisce e basta si lascia fuori.
+  const nonPiace = suo?.daEvitare ?? []
+  const nelPiatto = [
+    ...new Set(ingredienti.map((i) => i.alimento).filter((n) => n !== null && nonPiace.includes(n))),
+  ].map((n) => n!.toLowerCase())
+  const senza = daLasciareFuori(
+    ingredienti.filter((i) => i.alimentoId === null).map((i) => i.rigaGrezza),
+    nonPiace,
   )
 
   const gruppi = [...new Set(ingredienti.map((i) => i.gruppo).filter((g): g is string => g !== null))]
@@ -281,6 +294,13 @@ export default async function PaginaRicetta({
             {diCasa ? ' Correggilo qui sotto e ci entra.' : ' Puoi cucinarla lo stesso da qui.'}
           </Avviso>
         )}
+
+        {nelPiatto.length > 0 ? (
+          <Avviso className="mb-3">
+            Non ti piace: <strong>{elenco(nelPiatto)}</strong>. Per questo nel piano non la metto.
+          </Avviso>
+        ) : null}
+        <FaiSenza nomi={senza} className="mb-3" />
 
         <ul className="scheda divide-y divide-bordo px-4">
           {ingredienti.map((riga) => (

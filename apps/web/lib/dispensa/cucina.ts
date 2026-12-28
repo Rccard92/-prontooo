@@ -4,6 +4,7 @@ import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@pronto
 
 import { conviventi } from '@/lib/casa/archivio'
 import { PREFISSO_CATALOGO, conQuestiStrumenti, perIlPeso } from '@/lib/mazzo/archivio'
+import { ammesso, nonMangia } from '@/lib/nutrizione/esclusioni'
 import { vuoleDimagrire } from '@/lib/nutrizione/limiti'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 
@@ -92,7 +93,7 @@ export async function cosaCucino(
   )
 
   const suo = await leggiProfilo(utenteId)
-  const esclusi = new Set(suo?.esclusioni ?? [])
+  const esclusioni = nonMangia(suo)
 
   const righe = await db()
     .select({
@@ -139,7 +140,9 @@ export async function cosaCucino(
   const vietate = new Set<number>()
 
   for (const r of righe) {
-    if ([...r.etichetteRicetta, ...r.etichette].some((e) => esclusi.has(e))) vietate.add(r.id)
+    const inTutto = { nome: r.alimento, etichette: [...r.etichetteRicetta, ...r.etichette] }
+
+    if (!ammesso(inTutto, esclusioni)) vietate.add(r.id)
 
     const ricetta = per.get(r.id) ?? {
       id: r.id,

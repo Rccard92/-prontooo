@@ -18,6 +18,7 @@ import { leggiProfilo } from '@/lib/profilo/leggi'
 import { FASCE, NOME_FASCIA } from '@/lib/ricette/fasce'
 
 import { Contatore } from '../../componenti/contatore'
+import { NonMiPiace } from '../../componenti/gusti'
 import { Icona, type NomeIcona } from '../../componenti/icone'
 import { Invia } from '../../componenti/invia'
 import { Marchio } from '../../componenti/marchio'
@@ -34,6 +35,7 @@ import {
   salvaCucina,
   salvaEsclusioni,
   salvaMovimento,
+  salvaNonMiPiace,
   salvaPasti,
   salvaSpesa,
 } from '../azioni'
@@ -45,6 +47,7 @@ const ASPETTO: Record<Passo, { icona: NomeIcona; luce: string }> = {
   movimento: { icona: 'corsa', luce: 'luce-spuntino' },
   salute: { icona: 'salute', luce: 'luce-merenda' },
   togliere: { icona: 'vietato', luce: 'luce-pranzo' },
+  gusti: { icona: 'verdura', luce: 'luce-colazione' },
   cucina: { icona: 'pentola', luce: 'luce-merenda' },
   pasti: { icona: 'oggi', luce: 'luce-colazione' },
   spesa: { icona: 'negozio', luce: 'luce-cena' },
@@ -227,6 +230,16 @@ export default async function Benvenuto({
               {suggerite.length > 0
                 ? 'Quella in giallo te la propone una condizione che hai appena acceso: è un suggerimento, non l’ho spuntata io. Se non devi togliere niente, vai avanti così.'
                 : 'Se non devi togliere niente, vai avanti così.'}
+            </p>
+            <Avanti />
+          </form>
+        ) : null}
+
+        {passo === 'gusti' ? (
+          <form action={salvaNonMiPiace} className="mt-7">
+            <NonMiPiace daEvitare={p?.daEvitare ?? []} esclusioni={p?.esclusioni ?? []} />
+            <p className="mt-6 text-[0.9375rem] text-fumo">
+              Mangi di tutto? Vai avanti così. Si cambia quando vuoi dal profilo.
             </p>
             <Avanti />
           </form>

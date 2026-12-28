@@ -14,7 +14,7 @@ import { type VoceConAlimento, vociDi, listaAttiva, righePerFascia } from '../li
 import { leggiProfilo } from '../profilo/leggi'
 import { restaFritto, siPuoFare } from '../cucina/strumenti'
 import { vuoleDimagrire } from '../nutrizione/limiti'
-import { ammessi } from '../nutrizione/esclusioni'
+import { ammessi, ammesso, nonMangia } from '../nutrizione/esclusioni'
 import {
   PASTI_CON_GLUTINE,
   attive,
@@ -252,12 +252,12 @@ export async function componiGiorno(
   const moltiplicatori = MOLTIPLICATORI[tipoGiorno]
   const mese = meseCorrente()
 
-  const esclusioni = impostazioni?.esclusioni ?? []
+  const esclusioni = nonMangia(impostazioni)
 
   // Le esclusioni si applicano **prima** di tutto il resto e su tutta la
   // lista: sono rigide, e devono valere anche su una lista vecchia, importata
   // da un PDF o spuntata prima di metterle. E' questa la rete di sicurezza.
-  const ammesse = ammessi(voci, esclusioni, (v) => v.alimento?.etichette)
+  const ammesse = ammessi(voci, esclusioni, (v) => v.alimento)
   const scoperte = scoperteDelMese(ammesse, mese)
 
   // Le attenuazioni sono la via di mezzo, e stanno **dopo** le esclusioni:
@@ -318,7 +318,8 @@ export async function componiGiorno(
 
         // Qui la mozzarella diventa mozzarella senza lattosio: stesso posto,
         // stessi grammi, il nome che devi cercare al banco.
-        const gemello = gemelli.get(nome) ?? null
+        const proposto = gemelli.get(nome) ?? null
+        const gemello = ammesso(proposto, esclusioni) ? proposto : null
 
         return {
           ruolo,

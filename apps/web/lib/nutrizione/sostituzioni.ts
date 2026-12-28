@@ -1,5 +1,7 @@
 import type { Nutrienti } from '@prontooo/db/alimenti'
 
+import { ammesso } from './esclusioni'
+
 /**
  * Le sostituzioni equivalenti.
  *
@@ -108,7 +110,7 @@ export function sostituzioni(
     // Stesso gruppo: il pollo si cambia con un'altra carne o un altro
     // secondo, non con la marmellata perche' i conti tornano.
     .filter((c) => c.gruppo === originale.gruppo || c.ruoli.includes(ruolo))
-    .filter((c) => !esclusioni.some((e) => c.etichette.includes(e)))
+    .filter((c) => ammesso(c, esclusioni))
     .map((c) => {
       const nuova = quantitaEquivalente(originale, quantita, c, ruolo)
 
@@ -123,7 +125,8 @@ export function sostituzioni(
         unita: c.unita,
         kcal: Math.round(per100(c.nutrienti.kcal, nuova)),
         scarto: bersaglio === 0 ? 0 : Math.round(Math.abs((reso - bersaglio) / bersaglio) * 100),
-        fuoriLista: !scelti.has(c.id),
+        // Chi non ha mai spuntato niente non ha una lista da cui stare fuori.
+        fuoriLista: scelti.size > 0 && !scelti.has(c.id),
       }
     })
     .filter((s): s is Sostituzione => s !== null)

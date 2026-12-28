@@ -37,26 +37,28 @@ describe('ammessi', () => {
 
   it('toglie dall elenco quello che non puo entrare', () => {
     assert.deepEqual(
-      ammessi(tutti, ['pesce'], (a) => a.etichette).map((a) => a.nome),
+      ammessi(tutti, ['pesce'], (a) => a).map((a) => a.nome),
       ['Pasta di semola', 'Riso'],
     )
   })
 
   it('puo svuotare l elenco, e va bene cosi', () => {
-    assert.deepEqual(ammessi(tutti, ['glutine', 'pesce'], (a) => a.etichette).map((a) => a.nome), [
+    assert.deepEqual(ammessi(tutti, ['glutine', 'pesce'], (a) => a).map((a) => a.nome), [
       'Riso',
     ])
   })
 
   it('senza esclusioni restituisce tutto', () => {
-    assert.equal(ammessi(tutti, [], (a) => a.etichette).length, 3)
+    assert.equal(ammessi(tutti, [], (a) => a).length, 3)
   })
 
   it('tiene le voci di cui non sa le etichette', () => {
     const conIgnoto = [...tutti, { nome: 'Da collegare', etichette: null }]
 
     assert.equal(
-      ammessi(conIgnoto, ['glutine'], (a) => a.etichette).some((a) => a.nome === 'Da collegare'),
+      ammessi(conIgnoto, ['glutine'], (a) =>
+        a.etichette ? { nome: a.nome, etichette: a.etichette } : null,
+      ).some((a) => a.nome === 'Da collegare'),
       true,
     )
   })

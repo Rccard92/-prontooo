@@ -16,6 +16,7 @@ import { propostaStagioni } from './stagioni'
 import { conviventi } from '../casa/archivio'
 import { gruppiDi } from '../cibo'
 import { type MieiStrumenti, impossibiliCon, senzaFriggere } from '../cucina/strumenti'
+import { ammesso, categorie, nonMangia, singoli } from '../nutrizione/esclusioni'
 import { PORZIONE_LEGGERA, QUOTA_GRASSI, vuoleDimagrire } from '../nutrizione/limiti'
 import { leggiProfilo } from '../profilo/leggi'
 import { porzioniVere } from '../ricette/porzioni'
@@ -95,12 +96,14 @@ async function combinazioniVietate(esclusioni: string[]): Promise<string[]> {
     .from(alimenti)
   const vietati = new Set(
     righe
-      .filter((a) =>
-        a.etichette.some(
-          (e) =>
-            esclusioni.includes(e) && !(e === 'lattosio' && SENZA_LATTOSIO[a.nome] !== undefined),
-        ),
-      )
+      .filter((a) => {
+        const etichette =
+          SENZA_LATTOSIO[a.nome] === undefined
+            ? a.etichette
+            : a.etichette.filter((e) => e !== 'lattosio')
+
+        return !ammesso({ nome: a.nome, etichette }, esclusioni)
+      })
       .map((a) => a.nome),
   )
 
@@ -116,12 +119,25 @@ async function combinazioniVietate(esclusioni: string[]): Promise<string[]> {
  * non si sa cos'e', e di quella ricetta non si puo' giurare niente.
  */
 export function senzaEsclusi(esclusioni: string[]) {
-  const rigide = esclusioni.filter((e) => e !== 'lattosio')
+  const rigide = categorie(esclusioni).filter((e) => e !== 'lattosio')
+  const nonPiace = singoli(esclusioni)
 
   return [
     sql`jsonb_array_length(${ricette.posti}) > 0`,
     ...(rigide.length > 0
       ? [sql`not (${ricette.etichette} ?| ${sql.param(`{${rigide.join(',')}}`)}::text[])`]
+      : []),
+    // Quello che non ti piace, alimento per alimento. Le righe che insaporiscono
+    // e basta non hanno un alimento: la ricetta resta, e si fa senza.
+    ...(nonPiace.length > 0
+      ? [
+          sql`not exists (
+            select 1 from ${ricettaIngredienti}
+            join ${alimenti} on ${alimenti.id} = ${ricettaIngredienti.alimentoId}
+            where ${ricettaIngredienti.ricettaId} = ${ricette.id}
+              and ${inArray(alimenti.nome, nonPiace)}
+          )`,
+        ]
       : []),
     // Il lattosio si puo' sostituire, ma solo dove il gemello c'e'.
     ...(esclusioni.includes('lattosio')
@@ -176,7 +192,7 @@ type Gusti = Awaited<ReturnType<typeof leggiProfilo>>
 
 /** Le ricette che il mazzo dei piatti mostra a questa persona. */
 function nelMazzo(p: Gusti, casa: number[]) {
-  const esclusioni = p?.esclusioni ?? []
+  const esclusioni = nonMangia(p)
 
   return [
     ...conQuestiStrumenti(p?.strumenti),
@@ -211,7 +227,7 @@ export async function prossimeCarte(
   quante: number,
 ): Promise<Carta[]> {
   const p = await leggiProfilo(utenteId)
-  const esclusioni = p?.esclusioni ?? []
+  const esclusioni = nonMangia(p)
 
   if (tipo === 'leggeri') {
     const fuori = new Set([
@@ -462,7 +478,7 @@ export async function conteggio(utenteId: number, tipo: TipoMazzo): Promise<Cont
   }
 
   const p = await leggiProfilo(utenteId)
-  const esclusioni = p?.esclusioni ?? []
+  const esclusioni = nonMangia(p)
   let totale = COMBINAZIONI.length - (tipo === 'leggeri' ? (await combinazioniVietate(esclusioni)).length : 0)
 
   if (tipo === 'piatti') {

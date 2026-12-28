@@ -6,6 +6,7 @@ import { db, profilo as tabellaProfilo } from '@prontooo/db'
 import { FASCE, NOME_FASCIA } from '@/lib/ricette/fasce'
 import { leggiCosaTogliere } from '@/lib/nutrizione/attenuazioni'
 import { CONDIZIONI, chiaveRegola, esclusioniSuggeriteDa } from '@/lib/nutrizione/condizioni'
+import { leggiDaEvitare, riassunto } from '@/lib/nutrizione/gusti'
 import { ESCLUSIONI, IMPOSTAZIONI } from '@/lib/nutrizione/impostazioni'
 import {
   ATTIVITA,
@@ -21,10 +22,11 @@ import { NOME_STRUMENTO, STRUMENTI, leggiStrumenti } from '@/lib/cucina/strument
 import { laCasa } from '@/lib/casa/archivio'
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { erroreLink, leggiSupermercati } from '@/lib/offerte/insegne'
-import { GIORNI, PROFILO_PREDEFINITO, leggiAlimenti, leggiProfilo } from '@/lib/profilo/leggi'
+import { GIORNI, PROFILO_PREDEFINITO, leggiProfilo } from '@/lib/profilo/leggi'
 
 import { Contatore } from '../componenti/contatore'
-import { Icona, type NomeIcona, iconaDi } from '../componenti/icone'
+import { NonMiPiace } from '../componenti/gusti'
+import { Icona, type NomeIcona } from '../componenti/icone'
 import { Invia } from '../componenti/invia'
 import { Misura, Sesso } from '../componenti/misure'
 import { Condizioni, CosaTogliere } from '../componenti/salute'
@@ -100,11 +102,6 @@ async function salva(dati: FormData) {
     (i) => dati.get(`fuori-${i}`) === 'si',
   )
 
-  const daEvitare = String(dati.get('daEvitare') ?? '')
-    .split(',')
-    .map((v) => v.trim())
-    .filter(Boolean)
-
   const cosaTogliere = leggiCosaTogliere((campo) => {
     const valore = dati.get(campo)
 
@@ -129,8 +126,6 @@ async function salva(dati: FormData) {
     return typeof valore === 'string' ? valore : null
   })
 
-  const scelti = dati.getAll('alimento').map((v) => Number(v)).filter(Number.isInteger)
-
   const impostazione = String(dati.get('impostazione') ?? 'equilibrata')
 
   const utenteId = await utenteObbligatorio()
@@ -148,11 +143,10 @@ async function salva(dati: FormData) {
     fasceAttive: (fasceAttive.length > 0 ? [...fasceAttive] : ['pranzo', 'cena']) as string[],
     giorniFuoriPranzo,
     minutiMassimi,
-    daEvitare,
+    daEvitare: leggiDaEvitare(dati),
     esclusioni: cosaTogliere.esclusioni as string[],
     attenuazioni: cosaTogliere.attenuazioni as string[],
     impostazione: IMPOSTAZIONI.some((i) => i.id === impostazione) ? impostazione : 'equilibrata',
-    alimentiScelti: scelti,
     settimaneAntiRipetizione: numero(dati, 'antiRipetizione', 3),
     sesso: corpo.sesso,
     eta: corpo.eta,
@@ -220,23 +214,6 @@ function Sezione({
   )
 }
 
-const NOME_GRUPPO: Record<string, string> = {
-  cereale: 'Cereali e riso',
-  tubero: 'Patate',
-  pane: 'Pane e sostituti',
-  legume: 'Legumi',
-  carne: 'Carne',
-  pesce: 'Pesce',
-  uova: 'Uova',
-  latticino: 'Latticini',
-  verdura: 'Verdure',
-  frutta: 'Frutta',
-  grasso: 'Condimenti',
-  frutta_secca: 'Frutta secca e semi',
-  dolce: 'Dolce',
-  bevanda: 'Bevande',
-}
-
 export default async function Profilo({
   searchParams,
 }: {
@@ -252,8 +229,6 @@ export default async function Profilo({
     utenteId,
     aggiornatoIl: new Date(),
   }
-  const alimenti = await leggiAlimenti()
-  const scelti = new Set(p.alimentiScelti)
 
   const corpo: Partial<DatiCorpo> = {
     sesso: (p.sesso ?? undefined) as DatiCorpo['sesso'] | undefined,
@@ -271,11 +246,6 @@ export default async function Profilo({
   // valore che `registra` confronta, quindi non c'e' modo che quello mostrato
   // e quello che funziona siano due cose diverse.
   const invito = process.env.CODICE_INVITO?.trim() ?? ''
-
-  const perGruppo = new Map<string, typeof alimenti>()
-  for (const a of alimenti) {
-    perGruppo.set(a.gruppo, [...(perGruppo.get(a.gruppo) ?? []), a])
-  }
 
   const apri = (id: string) => aperta === id || (primaVolta && id === 'corpo')
   const nomi = (elenco: string[], se: string) => (elenco.length > 0 ? elenco.join(', ') : se)
@@ -485,6 +455,17 @@ export default async function Profilo({
           </Sezione>
 
           <Sezione
+            id="gusti"
+            icona="verdura"
+            titolo="Cosa non ti piace"
+            adesso={nomi(riassunto(p.daEvitare), 'Mi va bene tutto')}
+            spiega="Segna solo quello che non vuoi nel piatto. Tutto il resto lo do per buono."
+            aperta={apri('gusti')}
+          >
+            <NonMiPiace daEvitare={p.daEvitare} esclusioni={p.esclusioni} />
+          </Sezione>
+
+          <Sezione
             id="salute"
             icona="salute"
             titolo="Come stai di salute"
@@ -523,41 +504,6 @@ export default async function Profilo({
                 </label>
               ))}
             </div>
-          </Sezione>
-
-          <Sezione
-            id="alimenti"
-            icona="verdura"
-            titolo="Gli ingredienti che usi"
-            adesso={scelti.size > 0 ? `${scelti.size} scelti` : 'Nessuno scelto'}
-            spiega="Servono per proporti i cambi quando in casa manca qualcosa. I piatti li scegli da Ricette."
-            aperta={apri('alimenti')}
-          >
-            <div className="grid gap-6">
-              {[...perGruppo.entries()].map(([gruppo, voci]) => (
-                <fieldset key={gruppo}>
-                  <legend className="nome-campo flex items-center gap-2">
-                    <Icona nome={iconaDi(gruppo)} className="size-5 text-basilico" />
-                    {NOME_GRUPPO[gruppo] ?? gruppo}
-                  </legend>
-                  <div className="flex flex-wrap gap-2">
-                    {voci.map((a) => (
-                      <label key={a.id} className="gettone px-3.5 whitespace-normal">
-                        <input
-                          type="checkbox"
-                          name="alimento"
-                          value={a.id}
-                          defaultChecked={scelti.has(a.id)}
-                          className="sr-only"
-                        />
-                        {a.nome}
-                      </label>
-                    ))}
-                  </div>
-                </fieldset>
-              ))}
-            </div>
-            <input type="hidden" name="daEvitare" value={p.daEvitare.join(', ')} />
           </Sezione>
         </div>
 

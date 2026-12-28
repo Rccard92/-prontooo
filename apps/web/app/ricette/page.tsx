@@ -1,6 +1,7 @@
 import Link from 'next/link'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
+import { nonMangia } from '@/lib/nutrizione/esclusioni'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 import { PER_PAGINA, cercaRicette } from '@/lib/ricette/cerca'
 import { eRuolo } from '@/lib/ricette/mie'
@@ -127,7 +128,7 @@ export default async function Catalogo({ searchParams }: { searchParams: Promise
   let esclusioni: string[] = []
 
   try {
-    esclusioni = (await leggiProfilo(utenteId))?.esclusioni ?? []
+    esclusioni = nonMangia(await leggiProfilo(utenteId))
     esito = await cercaRicette(utenteId, {
       testo: cerca.q ?? '',
       ruolo: cerca.ruolo ?? null,

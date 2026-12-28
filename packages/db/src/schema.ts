@@ -303,8 +303,8 @@ export type NuovoRicettaIngrediente = typeof ricettaIngredienti.$inferInsert
  * Non c'e' un campo allergie di proposito. Le allergie si rispettano solo
  * passando dagli ingredienti canonici, e finche' quella pipeline non esiste
  * chiederle sarebbe una promessa che l'app non puo' mantenere. `daEvitare`
- * e' un'altra cosa: sono preferenze, e si applicano con una ricerca sul testo
- * della riga ingrediente. Approssimata, e dichiarata tale nella UI.
+ * e' un'altra cosa: sono i nomi degli alimenti che non ti piacciono, dal
+ * vocabolario o fra gli aromi. Vedi apps/web/lib/nutrizione/gusti.ts.
  */
 /**
  * Le impostazioni di un utente. `id` e' l'id dell'utente, non una chiave sua:

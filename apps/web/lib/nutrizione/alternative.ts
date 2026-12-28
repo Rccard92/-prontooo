@@ -4,6 +4,7 @@ import { alimenti, db, profilo } from '@prontooo/db'
 
 import type { Componente } from '../giornata/modello'
 
+import { nonMangia } from './esclusioni'
 import { type Sostituibile, type Sostituzione, sostituzioni } from './sostituzioni'
 
 function numero(valore: string | null): number {
@@ -60,7 +61,7 @@ export async function alternativeDei(
 
   const perId = new Map(tutti.map((a) => [a.id, a]))
   const scelti = new Set(impostazioni?.alimentiScelti ?? [])
-  const esclusioni = impostazioni?.esclusioni ?? []
+  const esclusioni = nonMangia(impostazioni)
 
   for (const pasto of pasti) {
     pasto.previsti.forEach((componente, indice) => {

@@ -22,6 +22,7 @@ import { type Etichettatura, propostaPerRicetta } from '../mazzo/etichette'
 import { conQuestiStrumenti, perIlPeso } from '../mazzo/archivio'
 import { propostaStagioni } from '../mazzo/stagioni'
 import { attive, senzaLeEscluse } from '../nutrizione/attenuazioni'
+import { nonMangia, singoli } from '../nutrizione/esclusioni'
 import { type DatiCorpo, datiCompleti, fabbisognoDi, kcalPerFascia } from '../nutrizione/fabbisogno'
 import { type Limiti, limitiPer, vuoleDimagrire } from '../nutrizione/limiti'
 import { pesiDiScelta } from '../nutrizione/preferenze'
@@ -237,7 +238,7 @@ async function leggiMondo(
   const p = await leggiProfilo(utenteId)
   const settimane = p?.settimaneAntiRipetizione ?? 3
   const { da, a } = finestra(data, settimane)
-  const esclusioni = p?.esclusioni ?? []
+  const esclusioni = nonMangia(p)
   const attenuazioni = senzaLeEscluse(p?.attenuazioni ?? [], esclusioni)
   const cambiaIlLattosio =
     attive(attenuazioni, 'sostituisci').includes('lattosio') || esclusioni.includes('lattosio')
@@ -266,8 +267,10 @@ async function leggiMondo(
 
   const perId = new Map(tutti.map((x) => [x.id, x]))
   const vocabolario = new Map(tutti.map((x) => [x.nome, x]))
+  // Quello che non ti piace non si scambia: resta com'e', e il piatto cade.
+  const nonPiace = new Set(singoli(esclusioni))
   const gemello = (x: Alimento) =>
-    cambiaIlLattosio ? (vocabolario.get(SENZA_LATTOSIO[x.nome] ?? '') ?? x) : x
+    cambiaIlLattosio && !nonPiace.has(x.nome) ? (vocabolario.get(SENZA_LATTOSIO[x.nome] ?? '') ?? x) : x
 
   const scelte: Mondo['scelte'] = new Map(
     decise.map((d) => [

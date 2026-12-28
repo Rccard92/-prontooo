@@ -5,6 +5,7 @@ import { type MieiStrumenti, restaFritto, siPuoFare } from '../cucina/strumenti'
 import { type Nutrienti, nutrientiDi, sommaNutrienti } from '../lista/modello'
 import type { Etichettatura } from '../mazzo/etichette'
 import { vaBeneNel } from '../mazzo/stagioni'
+import { ammesso } from '../nutrizione/esclusioni'
 import { type Limiti, troppoGrasso } from '../nutrizione/limiti'
 
 import { dosiRagionevoli } from './dosi'
@@ -101,7 +102,7 @@ export function ammissibile(p: Piatto, fascia: string, c: Contesto): boolean {
   if (!eLeggera(fascia) && ['contorno', 'dolce'].includes(p.etichette.portata ?? '')) return false
   if (p.weekend && !eWeekend(c.data)) return false
   if (p.ingredienti.length === 0 || nutrientiDelPiatto(p).kcal <= 0) return false
-  if (p.ingredienti.some((i) => i.alimento.etichette.some((e) => c.esclusioni.includes(e)))) {
+  if (p.ingredienti.some((i) => !ammesso(i.alimento, c.esclusioni))) {
     return false
   }
 
@@ -423,9 +424,9 @@ export function servi(
     piatto.ingredienti
       .filter((i) => gruppi.includes(i.alimento.gruppo))
       .reduce((t, i) => t + i.grammi, 0)
-  const ammesso = (a: Alimento | undefined): a is Alimento =>
+  const puoEntrare = (a: Alimento | undefined): a is Alimento =>
     a !== undefined &&
-    !a.etichette.some((e) => c.esclusioni.includes(e)) &&
+    ammesso(a, c.esclusioni) &&
     !(glutineGia && c.riduci.includes('glutine') && a.etichette.includes('glutine'))
 
   if (grammi(['verdura', 'legume']) < 90) {
@@ -450,7 +451,7 @@ export function servi(
       const mese = meseDi(c.data)
       const verdure = CONTORNI_SEMPLICI.map((n) => vocabolario.get(n)).filter(
         (a): a is Alimento =>
-          ammesso(a) && (a.mesiStagione.length === 0 || a.mesiStagione.includes(mese)),
+          puoEntrare(a) && (a.mesiStagione.length === 0 || a.mesiStagione.includes(mese)),
       )
       const usate = new Set(
         c.usi.filter((u) => giorniFra(u.data, c.data) <= 2).flatMap((u) => u.alimenti),
@@ -479,7 +480,7 @@ export function servi(
           unita: verdura.unita,
           da: 'contorno',
         })
-        if (olio) {
+        if (puoEntrare(olio)) {
           accanto.push({
             ruolo: 'grasso',
             alimentoId: olio.id,
@@ -496,7 +497,7 @@ export function servi(
   // Pane, pasta, patate: se il piatto non ne ha, la meta' del pasto manca.
   const senzaBase = grammi(['cereale', 'pane']) < 35 && grammi(['tubero']) < 100
   const pane = senzaBase
-    ? ACCANTO.map((n) => vocabolario.get(n)).find((a): a is Alimento => ammesso(a))
+    ? ACCANTO.map((n) => vocabolario.get(n)).find((a): a is Alimento => puoEntrare(a))
     : undefined
 
   if (pane) {
@@ -549,7 +550,7 @@ export function servi(
       .map((n) => vocabolario.get(n))
       .find(
         (a): a is Alimento =>
-          ammesso(a) &&
+          puoEntrare(a) &&
           !(glutineNelPiatto && c.riduci.includes('glutine') && a.etichette.includes('glutine')),
       )
     const alGrammo = Number(fetta?.kcal ?? 0) / 100
@@ -577,7 +578,7 @@ export function servi(
     const mese = meseDi(c.data)
     const frutti = FRUTTA_DI_FINE_PASTO.map((n) => vocabolario.get(n)).filter(
       (a): a is Alimento =>
-        ammesso(a) && (a.mesiStagione.length === 0 || a.mesiStagione.includes(mese)),
+        puoEntrare(a) && (a.mesiStagione.length === 0 || a.mesiStagione.includes(mese)),
     )
     const frutto = pesca(
       frutti,

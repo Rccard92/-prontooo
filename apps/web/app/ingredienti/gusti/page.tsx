@@ -7,7 +7,7 @@ import { diStagione, meseCorrente } from '@prontooo/db/alimenti'
 
 import { utenteConProfilo } from '@/lib/accesso/sessione'
 import { CATEGORIE } from '@/lib/lista/gusti'
-import { ammessi } from '@/lib/nutrizione/esclusioni'
+import { ammessi, nonMangia } from '@/lib/nutrizione/esclusioni'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 import { NOME_FASCIA, eFascia } from '@/lib/ricette/fasce'
 
@@ -81,8 +81,8 @@ export default async function Gusti({
 
   // Chi ha tolto il pesce non deve vederselo fra le caselle da spuntare: la
   // scelta fatta nel profilo si propaga qui, altrimenti che senso avrebbe.
-  const esclusioni = profilo?.esclusioni ?? []
-  const vocabolario = ammessi(tuttiGliAlimenti, esclusioni, (a) => a.etichette)
+  const esclusioni = nonMangia(profilo)
+  const vocabolario = ammessi(tuttiGliAlimenti, esclusioni, (a) => a)
   const nascosti = tuttiGliAlimenti.length - vocabolario.length
 
   const gia = new Set(profilo?.alimentiScelti ?? [])
