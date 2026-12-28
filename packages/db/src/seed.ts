@@ -1,5 +1,5 @@
 import { config } from 'dotenv'
-import { asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 
 import { etichetteRicetta } from './alimenti/allergeni'
 import { NUTRIENTI } from './alimenti/nutrienti'
@@ -133,6 +133,13 @@ async function seedAlimenti() {
         stimato: sql`excluded.stimato`,
       },
     })
+
+  // Una bevanda stimata non regge nessun posto del piatto: le prime erano
+  // entrate come latticini.
+  await db()
+    .update(alimenti)
+    .set({ ruoli: [] })
+    .where(and(eq(alimenti.stimato, true), eq(alimenti.gruppo, 'bevanda')))
 
   console.log(
     senzaNutrienti.length === 0

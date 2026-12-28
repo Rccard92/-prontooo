@@ -144,7 +144,8 @@ const RUOLO: Record<Gruppo, string[]> = {
   grasso: ['grasso'],
   frutta_secca: ['semi'],
   dolce: ['spalmabile'],
-  bevanda: ['latticino'],
+  // Birra, cola, salsa di pesce: dentro una ricetta non reggono nessun posto.
+  bevanda: [],
 }
 
 const REPARTO: Record<Gruppo, string> = {

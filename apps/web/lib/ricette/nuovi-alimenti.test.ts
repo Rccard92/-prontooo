@@ -54,6 +54,15 @@ test('quello che non torna si butta', () => {
   assert.equal(comeAlimento({ ...wakame, cosa: 'non_si_capisce' }, 'x'), null)
 })
 
+test('la birra non occupa il posto del latticino', () => {
+  const a = comeAlimento(
+    { ...wakame, nome: 'Birra', gruppo: 'bevanda', kcal: 42, proteine: 0.3, carboidrati: 10, grassi: 0, fibre: 0 },
+    '1 birra',
+  )
+
+  assert.deepEqual(a?.ruoli, [])
+})
+
 test('le erbe non diventano verdura', () => {
   for (const n of ['Prezzemolo', 'erba cipollina']) assert.ok(eAroma(n), n)
   for (const n of ['Mizuna rossa', 'Finocchi']) assert.ok(!eAroma(n), n)
