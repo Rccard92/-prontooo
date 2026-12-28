@@ -104,7 +104,7 @@ class Trovati:
 
 # Da alzare quando si migliora il modo di cercare: chi l'altra volta non ha
 # trovato niente si riguarda subito, invece che il giorno dopo.
-LETTORE = "lettore-3"
+LETTORE = "lettore-4"
 
 # Un PDF che non e' il volantino: regolamenti, informative, moduli, bilanci. E
 # i volantini che non sono di spesa: Lidl pubblica anche quello dei viaggi.
@@ -131,6 +131,7 @@ UN_PDF_CON_ANTEPRIMA = re.compile(rf"""["'(=]({UN_INDIRIZZO}\.pdf)/renditions/""
 # Eurospin l'elenco lo carica dopo, da un file di dati.
 UN_ELENCO = re.compile(rf"""["'(=]({UN_INDIRIZZO}\.json(?:\?[^"'()\s<>\\]*)?)["')]""", re.IGNORECASE)
 UN_TESTO_LINK = re.compile(rf"""["']((?:https:)?//?{UN_INDIRIZZO})["']""")
+UN_CODICE = re.compile(r"/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?=/|$)", re.IGNORECASE)
 NON_E_UNA_PAGINA = re.compile(r"\.(?:css|js|mjs|svg|ico|woff2?|jpe?g|png|webp|avif|gif)(?:$|\?)", re.IGNORECASE)
 
 # Lidl serve i volantini da qui, col nome che sta nell'indirizzo della pagina.
@@ -171,6 +172,9 @@ def sfogliabili_in(testo: str, base: str) -> list[Volantino]:
         intero = urljoin(base, grezzo)
         pezzi = urlparse(intero)
         cartella, _, nome = pezzi.path.rpartition("/")
+        # Eurospin mette ogni pagina in una cartella sua, con un codice a caso:
+        # a tenerle insieme resta il nome.
+        cartella = UN_CODICE.sub("/*", cartella)
 
         for modello in (r"^(\d{1,3})(?=[-_.])", r"(?<=[-_])(\d{1,3})(?=\.[a-z]+$)", r"(\d{1,3})(?=\.[a-z]+$)"):
             numero = re.search(modello, nome, re.IGNORECASE)
@@ -183,7 +187,7 @@ def sfogliabili_in(testo: str, base: str) -> list[Volantino]:
                 int(numero.group(1)), intero
             )
 
-    migliori: dict[str, tuple[int, int, dict[int, str]]] = {}
+    migliori: dict[str, tuple[int, int, dict[int, str], str]] = {}
 
     for (cartella, stampo), pagine in serie.items():
         if len(pagine) < PAGINE_MINIME:
@@ -193,11 +197,14 @@ def sfogliabili_in(testo: str, base: str) -> list[Volantino]:
         voto = (len(pagine), piccola)
 
         if cartella not in migliori or voto > migliori[cartella][:2]:
-            migliori[cartella] = (*voto, pagine)
+            migliori[cartella] = (*voto, pagine, stampo)
 
     return [
-        Volantino(chiave=cartella, immagini=tuple(p[n] for n in sorted(p)))
-        for cartella, (_, _, p) in migliori.items()
+        Volantino(
+            chiave=f"{cartella}/{stampo}" if "*" in cartella else cartella,
+            immagini=tuple(p[n] for n in sorted(p)),
+        )
+        for cartella, (_, _, p, stampo) in migliori.items()
     ]
 
 
@@ -293,46 +300,29 @@ def link_nei_dati(testo: str, base: str) -> list[str]:
     )
 
 
-def indizi(cliente: httpx.Client, testo: str, base: str) -> str:
-    """Una pagina vuota che si riempie da sola: dove va a prendere i dati.
+def dati_eurospin(testo: str, pagina: str) -> list[str]:
+    """Da dove la pagina di una promozione Eurospin prende il suo volantino.
 
-    Si guarda solo quando non s'e' trovato niente, e serve a chi legge i log.
+    L'HTML e' vuoto: dentro c'e' solo l'indirizzo dei dati, e il nome del
+    negozio e della promozione stanno in quello della pagina.
     """
-    righe: list[str] = []
+    dove = re.search(r"/punti-vendita/([\w-]+)/promozioni/([\w-]+)", pagina)
+    server = re.search(r'apiServerUrl:"([^"]+)"', testo)
+    strada = re.search(r'apiPath:"([^"]+)"', testo)
 
-    for script in list(dict.fromkeys(re.findall(r"""["'(]([^"'()\s]+?/_nuxt/[^"'()\s]+?\.js)["')]""", testo)))[:14]:
-        try:
-            codice = scarica(cliente, urljoin(base, script), 3 * 1024 * 1024)[0].decode("utf-8", "replace")
-        except httpx.HTTPError:
-            continue
+    if not (dove and server and strada):
+        return []
 
-        for trovato in re.finditer(r"(?i)[^;]{0,80}[`\"'/](?:promotions?|flyers?|publications?|viewer|pages)\b[^;]{0,120}", codice):
-            righe.append(re.sub(r"\s+", " ", trovato.group(0)))
+    radice = f"{server[1].rstrip('/')}/{strada[1].strip('/')}"
+    negozio, promozione = dove.groups()
 
-    return " ¦ ".join(list(dict.fromkeys(righe))[:14])[:2800]
+    if sito_di(radice) != sito_di(pagina):
+        return []
 
-
-def vicine(cliente: httpx.Client, copertina: str) -> str:
-    """Se dalla copertina si arriva alle altre pagine cambiando un numero."""
-    cartella, _, nome = copertina.rpartition("/")
-    radice = nome.rsplit(".", 1)[0]
-    prove = [
-        re.sub(r"^\d+", lambda m: str(int(m[0]) + 1).zfill(len(m[0])), nome),
-        re.sub(r"\d+(?=\.\w+$)", lambda m: str(int(m[0]) + 1).zfill(len(m[0])), nome),
-        f"{radice}.pdf",
+    return [
+        f"{radice}/stores/{negozio}/promotions/{promozione}/contents?typeCode=FLYER",
+        f"{radice}/promotions/{promozione}/stores/{negozio}/products?size=24",
     ]
-    esiti = []
-
-    for prova in dict.fromkeys(p for p in prove if p != nome):
-        try:
-            _, tipo, _ = scarica(cliente, f"{cartella}/{prova}")
-            esiti.append(f"{prova} {tipo}")
-        except httpx.HTTPStatusError as errore:
-            esiti.append(f"{prova} {errore.response.status_code}")
-        except httpx.HTTPError:
-            esiti.append(f"{prova} niente")
-
-    return ", ".join(esiti)
 
 
 def sito_di(indirizzo: str) -> str:
@@ -460,7 +450,11 @@ def cerca(cliente: httpx.Client, radice: str) -> Trovati:
                     da_vedere.append(figlio)
 
             # L'elenco e quello che c'e' scritto dentro passano davanti a tutto.
-            elenco = link_nei_dati(chiaro, finale) if "json" in tipo else elenchi_in(chiaro, finale)
+            elenco = (
+                link_nei_dati(chiaro, finale)
+                if "json" in tipo
+                else dati_eurospin(chiaro, finale) + elenchi_in(chiaro, finale)
+            )
             da_vedere[:0] = [u for u in elenco if u not in esito.viste and u not in da_vedere]
 
             if not nuovi and ("html" in tipo or "json" in tipo) and PARLA_DI_VOLANTINI.search(finale):
@@ -468,14 +462,6 @@ def cerca(cliente: httpx.Client, radice: str) -> Trovati:
 
                 if "json" in tipo:
                     esito.assaggi.append(f"{finale} | dati: {re.sub(r'[ \t\r\n]+', ' ', chiaro)[:2800]}")
-
-                if "/_nuxt/" in chiaro and not any("| codice:" in a for a in esito.assaggi):
-                    esito.assaggi.append(f"{finale} | codice: {indizi(cliente, chiaro, finale)}")
-
-                copertina = re.search(r"""https://flyer\.[^"'\s\\]+?/files/[^"'\s\\]+?\.jpe?g""", chiaro)
-
-                if copertina and not any("| vicine:" in a for a in esito.assaggi):
-                    esito.assaggi.append(f"{copertina[0]} | vicine: {vicine(cliente, copertina[0])}")
 
         for volantino in nuovi:
             if volantino.chiave not in chiavi:
@@ -866,7 +852,8 @@ def raccogli_volantini(url_db: str) -> None:
                 if not trovati.volantini:
                     for vista in trovati.viste:
                         di(f"{fonte.insegna}: vista {vista}")
-                    for riga in trovati.assaggi[:9]:
+                    # Prima i dati: sono quelli che dicono come continuare.
+                    for riga in sorted(trovati.assaggi, key=lambda a: "| dati:" not in a)[:6]:
                         di(f"{fonte.insegna}: com'e' fatta {riga}")
 
                 for volantino in nuovi:

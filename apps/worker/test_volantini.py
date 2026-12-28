@@ -61,6 +61,26 @@ class Trovare(unittest.TestCase):
 
         self.assertEqual(v.link_nei_dati(dati, base), ["https://flyer.eurospin.com/it-it/promozioni/p01"])
 
+    def test_eurospin_la_pagina_vuota_dice_dove_sono_i_dati(self) -> None:
+        pagina = "https://flyer.eurospin.com/it-it/punti-vendita/eurospin-italia/promozioni/p01-2027"
+        guscio = 'x={apiServerUrl:"https://flyer.eurospin.com",apiPath:"api/eurospin/eurospin-italia"}'
+
+        self.assertEqual(
+            v.dati_eurospin(guscio, pagina)[0],
+            "https://flyer.eurospin.com/api/eurospin/eurospin-italia/stores/eurospin-italia/promotions/p01-2027/contents?typeCode=FLYER",
+        )
+        self.assertEqual(v.dati_eurospin(guscio.replace("eurospin.com", "altro.it"), pagina), [])
+
+    def test_ogni_pagina_nella_sua_cartella(self) -> None:
+        testo = " ".join(
+            f'"https://flyer.eurospin.com/files/{n:08x}-1c77-418c-b537-d6b5632211a1/01-202701it-eit-{n:02d}.jpg"'
+            for n in range(8)
+        )
+        [uno] = v.sfogliabili_in(testo, "https://flyer.eurospin.com/")
+
+        self.assertEqual(len(uno.immagini), 8)
+        self.assertIn("01-202701it-eit-#.jpg", uno.chiave)
+
     def test_ne_il_fisco_ne_i_viaggi(self) -> None:
         for nome in ("TCF%20CONAD%20-%20Strategia%20fiscale", "I-viaggi-del-mese-Lidl-Viaggi-00"):
             self.assertEqual(v.pdf_in(f'"https://www.conad.it/{nome}.pdf"', "https://www.conad.it/"), [])
