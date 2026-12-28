@@ -67,7 +67,7 @@ class Trovare(unittest.TestCase):
 
         self.assertEqual(
             v.dati_eurospin(guscio, pagina)[0],
-            "https://flyer.eurospin.com/api/eurospin/eurospin-italia/stores/eurospin-italia/promotions/p01-2027/contents?typeCode=FLYER",
+            "https://flyer.eurospin.com/api/eurospin/eurospin-italia/stores/eurospin-italia/promotions/p01-2027/contents",
         )
         self.assertEqual(v.dati_eurospin(guscio.replace("eurospin.com", "altro.it"), pagina), [])
 

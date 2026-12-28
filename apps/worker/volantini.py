@@ -104,7 +104,7 @@ class Trovati:
 
 # Da alzare quando si migliora il modo di cercare: chi l'altra volta non ha
 # trovato niente si riguarda subito, invece che il giorno dopo.
-LETTORE = "lettore-4"
+LETTORE = "lettore-5"
 
 # Un PDF che non e' il volantino: regolamenti, informative, moduli, bilanci. E
 # i volantini che non sono di spesa: Lidl pubblica anche quello dei viaggi.
@@ -320,8 +320,10 @@ def dati_eurospin(testo: str, pagina: str) -> list[str]:
         return []
 
     return [
-        f"{radice}/stores/{negozio}/promotions/{promozione}/contents?typeCode=FLYER",
-        f"{radice}/promotions/{promozione}/stores/{negozio}/products?size=24",
+        f"{radice}/stores/{negozio}/promotions/{promozione}/contents",
+        f"{radice}/stores/{negozio}/promotions/{promozione}/contents-light",
+        f"{radice}/stores/{negozio}/promotions/{promozione}",
+        f"{radice}/stores/{negozio}/promotions",
     ]
 
 
@@ -400,6 +402,13 @@ def solo_pubblici(richiesta: httpx.Request) -> None:
 def scarica(cliente: httpx.Client, indirizzo: str, massimo: int = MASSIMO_BYTE) -> tuple[bytes, str, str]:
     """Il contenuto, il tipo e l'indirizzo finale. Si ferma se pesa troppo."""
     with cliente.stream("GET", indirizzo) as risposta:
+        if risposta.is_client_error and "json" in risposta.headers.get("content-type", ""):
+            # Il motivo sta nella risposta, e senza non si capisce cosa cambiare.
+            perche = next(risposta.iter_bytes(600), b"").decode("utf-8", "replace")
+            raise httpx.HTTPStatusError(
+                f"{risposta.status_code}: {perche}", request=risposta.request, response=risposta
+            )
+
         risposta.raise_for_status()
         pezzi = bytearray()
 
