@@ -455,15 +455,13 @@ def cerca(cliente: httpx.Client, radice: str) -> Trovati:
                 or (sfogliabili_in(chiaro, finale) if PARLA_DI_VOLANTINI.search(finale) else [])
             )
 
-            in_casa = lambda u: u not in esito.viste and u not in da_vedere
-
             for figlio in link_in(chiaro, finale):
-                if in_casa(figlio):
+                if figlio not in esito.viste and figlio not in da_vedere:
                     da_vedere.append(figlio)
 
             # L'elenco e quello che c'e' scritto dentro passano davanti a tutto.
             elenco = link_nei_dati(chiaro, finale) if "json" in tipo else elenchi_in(chiaro, finale)
-            da_vedere[:0] = [u for u in elenco if in_casa(u)]
+            da_vedere[:0] = [u for u in elenco if u not in esito.viste and u not in da_vedere]
 
             if not nuovi and ("html" in tipo or "json" in tipo) and PARLA_DI_VOLANTINI.search(finale):
                 esito.assaggi.append(f"{finale}: {assaggio(chiaro, tipo)}")
