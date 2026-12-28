@@ -125,6 +125,8 @@ Il worker apre indirizzi trovati in pagine di altri: `solo_pubblici` ferma tutto
 
 Un PDF caricato a mano puo' pesare 60 MB: il limite sta in `limiti.ts` ed e' lo stesso che `next.config.ts` da' al proxy, altrimenti Next lo tronca a dieci e la pagina va in errore. Si spezza in blocchi (`spezza.ts`) e `volantini.blocchi_letti` dice a che punto e'.
 
+**Eurospin si carica a mano.** Le pagine del volantino le da' solo a chi e' autorizzato (401 sull'elenco), e non si aggira: nella pagina c'e' una chiave, ma e' del loro sito e non nostra.
+
 Quando non trova niente i log dicono quali pagine ha aperto e com'erano fatte (`Trovati.assaggi`), e l'app dice "Il sito non me lo fa leggere": resta il caricamento a mano, PDF o foto.
 
 `daLettura` (`lettura.ts`) non si fida del modello: prezzo, prezzo pieno e prezzo al chilo devono tornare fra loro. Se non tornano l'offerta non si butta, resta **da verificare**.

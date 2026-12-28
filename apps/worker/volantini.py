@@ -300,33 +300,6 @@ def link_nei_dati(testo: str, base: str) -> list[str]:
     )
 
 
-def dati_eurospin(testo: str, pagina: str) -> list[str]:
-    """Da dove la pagina di una promozione Eurospin prende il suo volantino.
-
-    L'HTML e' vuoto: dentro c'e' solo l'indirizzo dei dati, e il nome del
-    negozio e della promozione stanno in quello della pagina.
-    """
-    dove = re.search(r"/punti-vendita/([\w-]+)/promozioni/([\w-]+)", pagina)
-    server = re.search(r'apiServerUrl:"([^"]+)"', testo)
-    strada = re.search(r'apiPath:"([^"]+)"', testo)
-
-    if not (dove and server and strada):
-        return []
-
-    radice = f"{server[1].rstrip('/')}/{strada[1].strip('/')}"
-    negozio, promozione = dove.groups()
-
-    if sito_di(radice) != sito_di(pagina):
-        return []
-
-    return [
-        f"{radice}/stores/{negozio}/promotions/{promozione}/contents",
-        f"{radice}/stores/{negozio}/promotions/{promozione}/contents-light",
-        f"{radice}/stores/{negozio}/promotions/{promozione}",
-        f"{radice}/stores/{negozio}/promotions",
-    ]
-
-
 def sito_di(indirizzo: str) -> str:
     """ "flyer.eurospin.com" e "www.eurospin.it" sono la stessa casa: "eurospin"."""
     pezzi = (urlparse(indirizzo).hostname or "").split(".")
@@ -459,11 +432,7 @@ def cerca(cliente: httpx.Client, radice: str) -> Trovati:
                     da_vedere.append(figlio)
 
             # L'elenco e quello che c'e' scritto dentro passano davanti a tutto.
-            elenco = (
-                link_nei_dati(chiaro, finale)
-                if "json" in tipo
-                else dati_eurospin(chiaro, finale) + elenchi_in(chiaro, finale)
-            )
+            elenco = link_nei_dati(chiaro, finale) if "json" in tipo else elenchi_in(chiaro, finale)
             da_vedere[:0] = [u for u in elenco if u not in esito.viste and u not in da_vedere]
 
             if not nuovi and ("html" in tipo or "json" in tipo) and PARLA_DI_VOLANTINI.search(finale):
