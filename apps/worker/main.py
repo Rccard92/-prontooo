@@ -5,7 +5,8 @@ giro fa cinque cose:
 
 1. riempie il catalogo raccogliendo ricette dalle sitemap delle fonti
 2. fa leggere al web un blocco di ricette non ancora normalizzate
-3. scarica i volantini dei supermercati che qualcuno ha scelto
+3. scarica i volantini dei supermercati che qualcuno ha scelto, e mentre dorme
+   ogni due minuti guarda se qualcuno ne ha scelti di nuovi
 4. bussa alla rotta dei promemoria del web, che decide se ne va mandato uno
 5. lascia un battito, cosi' la pagina di stato sa che e' vivo
 
@@ -25,6 +26,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+from collections.abc import Callable
 
 import psycopg
 
@@ -38,6 +40,9 @@ SERVIZIO = "worker"
 
 # Quanto dorme fra un giro e l'altro.
 INTERVALLO = int(os.environ.get("INTERVALLO_SECONDI", "1800"))
+
+# Chi sceglie i supermercati guarda le offerte subito dopo, non fra mezz'ora.
+FRA_I_VOLANTINI = 120
 
 
 def batti(url: str, messaggio: str) -> None:
@@ -55,6 +60,27 @@ def batti(url: str, messaggio: str) -> None:
 
     identificativo, istante = riga
     print(f"battito {identificativo} registrato alle {istante.isoformat()}", flush=True)
+
+
+def volantini(url: str) -> None:
+    """Costano una domanda al web e una query, se li ho visti da poco."""
+    try:
+        raccogli_volantini(url)
+    except Exception as errore:
+        print(f"raccolta volantini fallita: {errore}", file=sys.stderr, flush=True)
+
+
+def dormi(url: str, secondi: int, pausa: Callable[[float], None] = time.sleep) -> None:
+    """Dorme a tratti, e a ogni tratto guarda se c'e' un supermercato nuovo."""
+    mancano = secondi
+
+    while mancano > 0:
+        tratto = min(mancano, FRA_I_VOLANTINI)
+        pausa(tratto)
+        mancano -= tratto
+
+        if mancano > 0:
+            volantini(url)
 
 
 def un_giro(url: str) -> None:
@@ -88,12 +114,7 @@ def un_giro(url: str) -> None:
     except Exception as errore:
         print(f"normalizzazione fallita: {errore}", file=sys.stderr, flush=True)
 
-    # I volantini costano una domanda al web e una query, se li ho visti da poco.
-    try:
-        for riga in raccogli_volantini(url):
-            print(f"volantini | {riga}", flush=True)
-    except Exception as errore:
-        print(f"raccolta volantini fallita: {errore}", file=sys.stderr, flush=True)
+    volantini(url)
 
     # I promemoria non devono far cadere il giro: sono un di piu'.
     try:
@@ -119,7 +140,7 @@ def main() -> int:
     while True:
         un_giro(url)
         print(f"dormo {INTERVALLO} secondi", flush=True)
-        time.sleep(INTERVALLO)
+        dormi(url, INTERVALLO)
 
 
 if __name__ == "__main__":

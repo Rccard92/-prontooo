@@ -40,6 +40,16 @@ class Trovare(unittest.TestCase):
 
         self.assertEqual(v.pdf_in(testo, "https://x.it/"), ["https://x.it/volantino-1.pdf"])
 
+    def test_ne_il_fisco_ne_i_viaggi(self) -> None:
+        for nome in ("TCF%20CONAD%20-%20Strategia%20fiscale", "I-viaggi-del-mese-Lidl-Viaggi-00"):
+            self.assertEqual(v.pdf_in(f'"https://www.conad.it/{nome}.pdf"', "https://www.conad.it/"), [])
+
+    def test_l_assaggio_dice_dove_stanno_le_immagini(self) -> None:
+        riga = v.assaggio('<img src="https://x.it/volantino/pagina.jpg"><script src="/a/app.js"></script>', "text/html")
+
+        self.assertIn("1 img", riga)
+        self.assertIn("https://x.it/volantino/pagina.jpg", riga)
+
     def test_il_link_di_lidl_porta_ai_dati(self) -> None:
         testo = '<a href="/l/it/volantini/volantino-dal-04-01/ar/0">Volantino</a><a href="https://facebook.com/offerte">Offerte</a>'
         [uno] = v.link_in(testo, "https://www.lidl.it/c/volantino-lidl/s1")
@@ -100,6 +110,44 @@ class Pagine(unittest.TestCase):
 
         self.assertEqual(sum(conto), v.PAGINE_MASSIME)
         self.assertLessEqual(max(conto), v.PAGINE_INSIEME)
+
+    def test_un_riavvio_a_meta_riprende_da_dove_era(self) -> None:
+        mandati: list[str] = []
+        segnati: list[int] = []
+
+        class Web:
+            def manda(self, fonte, chiave, campo, pagine):
+                mandati.append(pagine[0].nome)
+                return 5
+
+        class Database:
+            def execute(self, comando, valori):
+                if "blocchi_letti = %s" in comando:
+                    segnati.append(valori[0])
+                # Sette blocchi, quattro gia' passati prima del riavvio.
+                return mock.Mock(fetchone=lambda: (1, 7, 4))
+
+        volantino = v.Volantino("https://x.it/v", immagini=tuple(f"https://x.it/v/{n}.jpg" for n in range(28)))
+
+        with mock.patch.object(v, "scarica", lambda c, u, m=0: (b"\xff\xd8\xff", "image/jpeg", u)):
+            esito = v.leggi(None, Database(), Web(), v.Fonte("X", "https://x.it/"), volantino, True)
+
+        self.assertEqual(sorted(mandati), ["16.jpg", "20.jpg", "24.jpg"])
+        self.assertEqual(segnati, [7])
+        self.assertIn("15 offerte", esito)
+
+
+class Sonno(unittest.TestCase):
+    def test_mentre_dorme_guarda_i_supermercati(self) -> None:
+        import main
+
+        tratti: list[float] = []
+
+        with mock.patch.object(main, "raccogli_volantini") as raccolta:
+            main.dormi("db", 300, tratti.append)
+
+        self.assertEqual(tratti, [120, 120, 60])
+        self.assertEqual(raccolta.call_count, 2)
 
 
 if __name__ == "__main__":

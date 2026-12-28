@@ -225,6 +225,11 @@ export const ricette = pgTable(
     // lattosio, pesce. Si riempie con la normalizzazione, ed e' quello che
     // permette di dire "questa ricetta non fa per te" senza tirare a indovinare.
     etichette: jsonb('etichette').$type<string[]>().notNull().default([]),
+    // Come si cuoce: forno, fritto, griglia, umido... Si ricava dal
+    // procedimento, senza modello, e si rifa' da sola a ogni deploy. Sta qui
+    // perche' i passaggi sono il campo piu' pesante e sceglierci sopra
+    // vorrebbe dire leggerli tutti. Nullo = non ancora calcolato.
+    cotture: jsonb('cotture').$type<string[]>(),
     // I nutrienti della ricetta **come sta scritta**, sommati dai suoi
     // ingredienti riconosciuti.
     //
@@ -361,6 +366,10 @@ export const profilo = pgTable('profilo', {
   // serve solo per le insegne che cambiano prezzi da un negozio all'altro.
   // Vuoto = non hai scelto, e allora valgono tutti i volantini che ci sono.
   supermercati: jsonb('supermercati').$type<Supermercato[]>().notNull().default([]),
+  // Con cosa cucini: forno, friggitrice, frullatore... Vedi
+  // packages/db/src/ricette/cotture.ts. Nullo = non l'hai ancora detto, e
+  // allora nessuna ricetta si toglie per colpa di uno strumento.
+  strumenti: jsonb('strumenti').$type<string[]>(),
   aggiornatoIl: timestamp('aggiornato_il', { withTimezone: true }).notNull().defaultNow(),
 })
 
@@ -656,6 +665,12 @@ export const volantini = pgTable(
     chiave: text('chiave'),
     // L'ultima volta che l'abbiamo visto pubblicato.
     caricatoIl: timestamp('caricato_il', { withTimezone: true }).notNull().defaultNow(),
+    // Solo per quelli caricati a mano: quanti blocchi di pagine sono e quanti
+    // ne sono passati, cosi' l'attesa si vede. Nulli per quelli del worker.
+    blocchi: integer('blocchi'),
+    blocchiLetti: integer('blocchi_letti'),
+    // Perche' la lettura si e' fermata, detto a chi l'ha caricato.
+    problema: text('problema'),
   },
   (t) => [
     index('volantini_validita_idx').on(t.validoAl),

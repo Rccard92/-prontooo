@@ -6,6 +6,7 @@ import { eOccasionale } from './alimenti/occasionali'
 import { mesiDi } from './alimenti/stagioni'
 import { VOCABOLARIO } from './alimenti/vocabolario'
 import { db } from './client'
+import { COTTURE, cottureDi } from './ricette/cotture'
 import {
   alimenti,
   allergeni,
@@ -15,6 +16,8 @@ import {
   type NuovoAllergene,
   pesi,
   profilo,
+  ricettaIngredienti,
+  ricette,
   spesaSpuntati,
   utenti,
 } from './schema'
@@ -136,6 +139,65 @@ async function seedAlimenti() {
 
 
 /**
+ * Come si cuoce ogni ricetta del catalogo.
+ *
+ * Si rifa' tutto a ogni deploy, perche' la tabella delle parole si corregge
+ * nel tempo, ma si scrivono solo le righe che cambiano.
+ */
+async function seedCotture() {
+  const [tutte, righe] = await Promise.all([
+    db()
+      .select({
+        id: ricette.id,
+        titolo: ricette.titolo,
+        passaggi: ricette.passaggi,
+        cotture: ricette.cotture,
+      })
+      .from(ricette),
+    db()
+      .select({ id: ricettaIngredienti.ricettaId, riga: ricettaIngredienti.rigaGrezza })
+      .from(ricettaIngredienti)
+      .where(sql`${ricettaIngredienti.rigaGrezza} ~* 'fri[gt]'`),
+  ])
+
+  const per = new Map<number, string[]>()
+
+  for (const r of righe) per.set(r.id, [...(per.get(r.id) ?? []), r.riga])
+
+  const conto = new Map<string, number>()
+  const fritte: string[] = []
+  const cambiate: { id: number; cotture: string[] }[] = []
+
+  for (const r of tutte) {
+    const cotture = cottureDi(r.titolo, r.passaggi, per.get(r.id))
+
+    for (const c of cotture) conto.set(c, (conto.get(c) ?? 0) + 1)
+    if (cotture.includes('fritto')) fritte.push(r.titolo)
+    if (r.cotture === null || r.cotture.join() !== cotture.join()) cambiate.push({ id: r.id, cotture })
+  }
+
+  for (let i = 0; i < cambiate.length; i += 500) {
+    const blocco = JSON.stringify(cambiate.slice(i, i + 500))
+
+    await db().execute(sql`
+      update ricette set cotture = nuove.cotture
+      from jsonb_to_recordset(${blocco}::jsonb) as nuove(id int, cotture jsonb)
+      where ricette.id = nuove.id`)
+  }
+
+  console.log(
+    `cotture: ${tutte.length} ricette, ${cambiate.length} aggiornate. ` +
+      COTTURE.map((c) => `${c} ${conto.get(c) ?? 0}`).join(', '),
+  )
+  // Un assaggio a passo largo: a occhio si vede subito se la tabella sbaglia.
+  if (cambiate.length > 0 && fritte.length > 0) {
+    const passo = Math.max(1, Math.floor(fritte.length / 40))
+
+    console.log(`cotture fritte, per esempio: ${fritte.filter((_, i) => i % passo === 0).slice(0, 40).join(' | ')}`)
+  }
+}
+
+/**
  * Adotta le righe rimaste senza proprietario.
  *
  * Prima del login c'era un utente solo e le sue righe non avevano
@@ -194,6 +256,7 @@ async function seed() {
   await verificaPgvector()
   await seedAlimenti()
   await adottaOrfane()
+  await seedCotture()
 
   console.log(
     inseriti.length === 0

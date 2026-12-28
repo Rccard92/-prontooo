@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
 
 import { alimenti, db, ricettaIngredienti, ricette } from '@prontooo/db'
+import { cottureDi } from '@prontooo/db/cotture'
 
 import { conviventi } from '../casa/archivio'
 
@@ -66,6 +67,7 @@ export async function scriviRicetta(utenteId: number, r: RicettaScritta): Promis
       porzioni: r.porzioni,
       ruolo: r.ruolo,
       passaggi: r.passaggi,
+      cotture: cottureDi(r.titolo, r.passaggi, r.ingredienti),
       creataDa: utenteId,
     })
     .returning({ id: ricette.id })

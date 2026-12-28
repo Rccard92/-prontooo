@@ -1,6 +1,7 @@
 import { and, eq, isNotNull } from 'drizzle-orm'
 
 import { db, ricettaIngredienti, ricette } from '@prontooo/db'
+import { cottureDi } from '@prontooo/db/cotture'
 
 import { classifica, daTenereInCatalogo } from './fasce'
 import { estraiRicetta } from './jsonld'
@@ -133,6 +134,7 @@ export async function importaDaUrl(
     }
   }
 
+  const cotture = cottureDi(estratta.titolo, estratta.passaggi, estratta.ingredienti)
   const connessione = db()
 
   const [salvata] = await connessione
@@ -151,6 +153,7 @@ export async function importaDaUrl(
       ruolo,
       fasce,
       passaggi: estratta.passaggi,
+      cotture,
     })
     .onConflictDoUpdate({
       target: ricette.fonteUrl,
@@ -163,9 +166,10 @@ export async function importaDaUrl(
         minutiTotali: estratta.minutiTotali,
         porzioni: estratta.porzioni,
         categoriaFonte: estratta.categoriaFonte,
-      ruolo,
-      fasce,
+        ruolo,
+        fasce,
         passaggi: estratta.passaggi,
+        cotture,
         // Gli ingredienti cambiano: quello che l'LLM aveva capito non vale piu'.
         normalizzataIl: null,
       },

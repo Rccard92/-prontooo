@@ -1,5 +1,6 @@
 import { utenteConProfilo } from '@/lib/accesso/sessione'
 import { statoChiave } from '@/lib/chiave'
+import { avanzamento } from '@/lib/offerte/a-mano'
 import { daVerificare, supermercatiDi, volantiniCaricati } from '@/lib/offerte/archivio'
 import { INSEGNE, insegnaDi } from '@/lib/offerte/insegne'
 import { inEuro } from '@/lib/spesa/costo'
@@ -9,7 +10,9 @@ import Link from 'next/link'
 import { Icona } from '../componenti/icone'
 import { Insegna } from '../componenti/insegna'
 import { Invia } from '../componenti/invia'
-import { Avviso, Pagina, Riquadro, Testata, Titolino, Vuoto } from '../componenti/ui'
+import { Avviso, Barra, Pagina, Riquadro, Testata, Titolino, Vuoto } from '../componenti/ui'
+import { Aggiorna } from './aggiorna'
+import { CampoVolantino } from './carica'
 import { cancellaVolantino, caricaVolantino, confermaAggancio, scollegaOfferta } from './azioni'
 
 export const dynamic = 'force-dynamic'
@@ -51,6 +54,12 @@ export default async function Offerte({
 
   const letturaFerma = (await statoChiave()) !== 'buona'
   const letti = volantini.filter((v) => v.quante > 0)
+  const aMano = volantini.map((v) => ({ ...v, stato: avanzamento(v) }))
+  const inLettura = aMano.filter((v) => v.stato === 'leggo')
+  // Finito, ma senza niente dentro: va detto, senno' sembra sparito.
+  const andatiMale = aMano.filter(
+    (v) => v.fonte === null && v.blocchi !== null && v.stato !== 'leggo' && (v.stato === 'fermo' || v.quante === 0),
+  )
   const stati: Stato[] = scelti.map((s) => {
     const suoi = volantini.filter((v) => v.insegna === s.insegna)
     const buono = suoi.find((v) => v.valido && v.quante > 0)
@@ -63,11 +72,14 @@ export default async function Offerte({
         dice: `${buono.agganciate} offerte utili${buono.validoAl ? `, fino al ${data(buono.validoAl)}` : ''}`,
       }
     }
+    if (inLettura.some((v) => v.insegna === s.insegna)) {
+      return { ...base, tono: 'attesa', dice: 'Lo sto leggendo' }
+    }
     if (insegnaDi(s.insegna)?.perNegozio && !s.url) {
       return { ...base, tono: 'manca', dice: 'Manca il link del tuo negozio' }
     }
 
-    return suoi.length > 0
+    return suoi.some((v) => v.fonte !== null)
       ? {
           ...base,
           tono: 'manca',
@@ -75,11 +87,14 @@ export default async function Offerte({
             ? 'Aspetta che la lettura riparta'
             : 'Il sito non me lo fa leggere: caricalo tu qui sotto',
         }
-      : { ...base, tono: 'attesa', dice: 'Lo cerco nelle prossime ore' }
+      : { ...base, tono: 'attesa', dice: 'Lo cerco adesso: ci vuole qualche minuto' }
   })
+
+  const aspetto = inLettura.length > 0 || (!letturaFerma && stati.some((s) => s.tono === 'attesa'))
 
   return (
     <Pagina attiva="offerte">
+      {aspetto ? <Aggiorna ogni={inLettura.length > 0 ? 10 : 30} /> : null}
       <Testata
         titolo="Le offerte"
         torna={{ href: '/spesa', nome: 'Torna alla spesa' }}
@@ -91,13 +106,43 @@ export default async function Offerte({
           {sbaglio}
         </Avviso>
       ) : null}
-      {caricato ? (
+      {caricato && caricato !== 'dopo' ? (
         <Avviso tono="verde" className="mt-5">
-          {caricato === 'dopo'
-            ? 'Lo sto leggendo, pagina per pagina: ci vuole qualche minuto. Le offerte compaiono qui da sole.'
-            : `Fatto: ${caricato} offerte lette.`}
+          Fatto: {caricato} offerte lette.
         </Avviso>
       ) : null}
+
+      {inLettura.map((v) => (
+        <div key={v.id} role="status" className="scheda mt-5 p-4">
+          <div className="flex items-center gap-3.5">
+            <Insegna nome={v.insegna} className="size-12" />
+            <div className="min-w-0 flex-1">
+              <p className="leading-snug font-bold">Leggo il volantino {v.insegna}</p>
+              <p className="cifre text-[0.9375rem] leading-snug text-fumo">
+                {v.quante > 0 ? `${v.quante} offerte finora. ` : ''}Ci vuole qualche minuto, puoi chiudere.
+              </p>
+            </div>
+          </div>
+          <Barra quota={Math.max(4, ((v.blocchiLetti ?? 0) / (v.blocchi || 1)) * 100)} className="mt-3.5 h-2.5" />
+        </div>
+      ))}
+      {andatiMale.map((v) => (
+        <Avviso key={v.id} tono="rosso" className="mt-5">
+          <p>
+            <strong>Volantino {v.insegna}.</strong>{' '}
+            {v.problema ??
+              (v.stato === 'fermo'
+                ? 'La lettura si è interrotta a metà. Caricalo di nuovo.'
+                : 'Dentro non ho trovato offerte di cibo.')}
+          </p>
+          <form action={cancellaVolantino}>
+            <input type="hidden" name="volantino" value={v.id} />
+            <button type="submit" className="bottone-testo -mb-2 px-0 text-pomodoro">
+              Ho capito, toglilo
+            </button>
+          </form>
+        </Avviso>
+      ))}
 
       {letturaFerma ? (
         <Avviso tono="giallo" className="mt-5">
@@ -207,17 +252,7 @@ export default async function Offerte({
         className="mt-9"
       >
         <form action={caricaVolantino} className="grid gap-4">
-          <label>
-            <span className="nome-campo">Il PDF o le foto</span>
-            <input
-              type="file"
-              name="volantino"
-              accept="application/pdf,image/jpeg,image/png,image/webp"
-              multiple
-              required
-              className="campo cursor-pointer px-3 text-[0.9375rem] text-fumo file:mr-3 file:cursor-pointer file:rounded-full file:border-0 file:bg-basilico-tenue file:px-4 file:py-1.5 file:font-bold file:text-basilico-scuro"
-            />
-          </label>
+          <CampoVolantino />
           <div className="grid grid-cols-2 gap-3">
             <label>
               <span className="nome-campo">Supermercato</span>

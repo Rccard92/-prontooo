@@ -169,6 +169,13 @@
       "when": 1798412767047,
       "tag": "0023_lying_namorita",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798436666466,
+      "tag": "0024_redundant_talkback",
+      "breakpoints": true
     }
   ]
 }

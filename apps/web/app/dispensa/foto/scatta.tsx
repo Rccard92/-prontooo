@@ -6,31 +6,8 @@ import type { EsitoFoto } from '@/lib/foto/leggi'
 import type { TipoFoto } from '@/lib/foto/modello'
 
 import { Icona, type NomeIcona } from '../../componenti/icone'
+import { rimpicciolisci } from '../../componenti/rimpicciolisci'
 import { leggiUnaFoto } from '../azioni'
-
-/** Il lato lungo oltre cui i dettagli non servono piu' a leggere. */
-const LATO = 1568
-
-/**
- * Rimpicciolisce la foto **sul telefono**.
- *
- * Una foto da 12 megapixel pesa cinque mega: sulla rete del supermercato sono
- * venti secondi, e chi legge la rimpicciolirebbe comunque.
- */
-async function rimpicciolisci(file: File): Promise<Blob> {
-  const originale = await createImageBitmap(file, { imageOrientation: 'from-image' })
-  const scala = Math.min(1, LATO / Math.max(originale.width, originale.height))
-  const tela = document.createElement('canvas')
-
-  tela.width = Math.round(originale.width * scala)
-  tela.height = Math.round(originale.height * scala)
-  tela.getContext('2d')!.drawImage(originale, 0, 0, tela.width, tela.height)
-  originale.close()
-
-  return new Promise((ok, no) =>
-    tela.toBlob((b) => (b ? ok(b) : no(new Error('foto vuota'))), 'image/jpeg', 0.85),
-  )
-}
 
 export function Scatta({
   tipo,

@@ -1,7 +1,5 @@
 'use server'
 
-import { randomUUID } from 'node:crypto'
-
 import { and, eq, gte, sql } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
@@ -12,15 +10,15 @@ import { db, lettureFoto, offerte, volantini } from '@prontooo/db'
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { statoChiave } from '@/lib/chiave'
 import { eData } from '@/lib/giornata/settimana'
-import { importaPagine, importaVolantino } from '@/lib/offerte/archivio'
+import { apri, leggiBlocchi } from '@/lib/offerte/a-mano'
+import { importaVolantino } from '@/lib/offerte/archivio'
 import { insegnaDi } from '@/lib/offerte/insegne'
 import type { Pagina } from '@/lib/offerte/leggi-pagine'
-
-const TIPI = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+import { MASSIMO_FOTO, problemaDei } from '@/lib/offerte/limiti'
+import { PAGINE_INSIEME, PAGINE_MASSIME, PdfIlleggibile, spezzaPdf } from '@/lib/offerte/spezza'
 
 /** Quanti volantini a mano al giorno, a testa: ognuno costa circa un euro. */
 const A_MANO_AL_GIORNO = 3
-const MASSIMO = 18 * 1024 * 1024
 
 function errore(motivo: string): never {
   redirect(`/offerte?errore=${encodeURIComponent(motivo)}`)
@@ -39,9 +37,10 @@ export async function caricaVolantino(dati: FormData) {
   const fine = dati.get('validoAl')
   const validoAl = eData(fine) ? fine : null
 
-  if (file.length === 0 || !insegna) errore('Scegli il PDF o le foto del volantino.')
-  if (file.reduce((t, f) => t + f.size, 0) > MASSIMO) errore('Pesa troppo: al massimo 18 MB.')
-  if (file.some((f) => !TIPI.includes(f.type))) errore('Va bene un PDF, o foto JPG e PNG.')
+  const problema = problemaDei(file)
+
+  if (problema) errore(problema)
+  if (!insegna) errore('Dimmi di che supermercato è.')
 
   const pdf = file.find((f) => f.type === 'application/pdf')
   const meta = { insegna, puntoVendita: null, validoDal: null, validoAl, nomeFile: file[0]!.name }
@@ -72,27 +71,50 @@ export async function caricaVolantino(dati: FormData) {
     errore(`Per oggi basta: ${A_MANO_AL_GIORNO} volantini in un giorno.`)
   }
 
+  // Le pagine si preparano adesso e non dopo: se il PDF e' rovinato lo si sa
+  // subito, e il tentativo non conta.
+  let blocchi: Pagina[][] = []
+  let rovinato: string | null = null
+
+  try {
+    blocchi = pdf ? await daPdf(pdf) : await daFoto(file)
+  } catch (sbaglio) {
+    if (!(sbaglio instanceof PdfIlleggibile)) throw sbaglio
+    rovinato = sbaglio.message
+  }
+
+  if (rovinato) errore(rovinato)
+  if (blocchi.length === 0) errore('Queste foto pesano troppo. Prova a farle di nuovo.')
+
   await db().insert(lettureFoto).values({ utenteId, tipo: 'volantino' })
 
+  const { id, chiave } = await apri(meta, blocchi.length)
+
+  after(() => leggiBlocchi(id, blocchi, { ...meta, chiave }))
+
+  revalidatePath('/offerte')
+  redirect('/offerte?caricato=dopo')
+}
+
+async function daPdf(pdf: File): Promise<Pagina[][]> {
+  const pezzi = await spezzaPdf(await pdf.arrayBuffer())
+
+  return pezzi.map((p) => [{ dati: Buffer.from(p).toString('base64'), tipo: 'application/pdf' }])
+}
+
+async function daFoto(foto: File[]): Promise<Pagina[][]> {
+  const buone = foto.filter((f) => f.size <= MASSIMO_FOTO).slice(0, PAGINE_MASSIME)
   const pagine = await Promise.all(
-    (pdf ? [pdf] : file).map(async (f) => ({
+    buone.map(async (f) => ({
       dati: Buffer.from(await f.arrayBuffer()).toString('base64'),
       tipo: f.type as Pagina['tipo'],
     })),
   )
-  const chiave = `a-mano-${randomUUID()}`
+  const blocchi: Pagina[][] = []
 
-  after(async () => {
-    try {
-      for (let i = 0; i < pagine.length; i += 4) {
-        await importaPagine(pagine.slice(i, i + 4), { ...meta, fonte: null, chiave })
-      }
-    } catch (problema) {
-      console.error('lettura del volantino caricato a mano fallita:', problema)
-    }
-  })
+  for (let i = 0; i < pagine.length; i += PAGINE_INSIEME) blocchi.push(pagine.slice(i, i + PAGINE_INSIEME))
 
-  redirect('/offerte?caricato=dopo')
+  return blocchi
 }
 
 /** "Sì, è proprio quello": da qui in poi l'offerta è certa. */
