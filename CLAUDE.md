@@ -115,7 +115,7 @@ Stanno in `apps/web/lib/offerte/`. Un volantino non e' un documento, e' un manif
 
 ### Come arriva un volantino
 
-Il worker (`apps/worker/volantini.py`) chiede a `GET /api/interno/supermercati` cosa serve, cioe' solo le insegne scelte da qualcuno. Dalla pagina dell'insegna segue i link che parlano di volantini e cerca due cose: un **PDF**, oppure una **serie di immagini numerate** - che e' come sono fatti i volantini che si sfogliano e basta, Lidl ed Eurospin. Le pagine vanno a `POST /api/interno/volantino` quattro per volta e le guarda il modello (`leggi-pagine.ts`, `MODELLO_VOLANTINI`). Senza la chiave Anthropic si manda il PDF intero e si legge il testo, come prima.
+Il worker (`apps/worker/volantini.py`) chiede a `GET /api/interno/supermercati` cosa serve, cioe' solo le insegne scelte da qualcuno. Dalla pagina dell'insegna segue i link che parlano di volantini e cerca due cose: un **PDF** (anche dentro l'indirizzo della sua anteprima, come fa Conad), oppure una **serie di immagini numerate** - che e' come sono fatti i volantini che si sfogliano e basta, Lidl ed Eurospin. Le pagine vanno a `POST /api/interno/volantino` quattro per volta e le guarda il modello (`leggi-pagine.ts`, `MODELLO_VOLANTINI`). Senza la chiave Anthropic si manda il PDF intero e si legge il testo, come prima.
 
 **Leggere un volantino costa**, circa un euro. I freni stanno nel worker e non si tolgono: un'insegna si guarda una volta ogni venti ore, un volantino gia' passato (`volantini.chiave`) non si rilegge mai, due volantini validi per insegna al massimo, `VOLANTINI_PAGINE` pagine l'uno. Quello caricato a mano da `/offerte` ha un tetto di tre al giorno a testa.
 
@@ -123,7 +123,9 @@ Il worker apre indirizzi trovati in pagine di altri: `solo_pubblici` ferma tutto
 
 **Una chiave che c'e' non e' una chiave che funziona.** A dicembre 2026 quella in produzione era stata revocata e non se n'era accorto nessuno: ogni pezzo falliva per conto suo dando la colpa a qualcos'altro. `lib/chiave.ts` lo chiede davvero, gratis, e tutto quello che legge col modello passa da li': `/offerte`, le foto e `/stato` dicono che la lettura e' ferma, e il worker riprova ogni due ore invece che il giorno dopo.
 
-Quando non trova niente i log dicono quali pagine ha aperto, e l'app dice "Il sito non me lo fa leggere": resta il caricamento a mano, PDF o foto.
+Un PDF caricato a mano puo' pesare 60 MB: il limite sta in `limiti.ts` ed e' lo stesso che `next.config.ts` da' al proxy, altrimenti Next lo tronca a dieci e la pagina va in errore. Si spezza in blocchi (`spezza.ts`) e `volantini.blocchi_letti` dice a che punto e'.
+
+Quando non trova niente i log dicono quali pagine ha aperto e com'erano fatte (`Trovati.assaggi`), e l'app dice "Il sito non me lo fa leggere": resta il caricamento a mano, PDF o foto.
 
 `daLettura` (`lettura.ts`) non si fida del modello: prezzo, prezzo pieno e prezzo al chilo devono tornare fra loro. Se non tornano l'offerta non si butta, resta **da verificare**.
 
@@ -131,7 +133,7 @@ Quando non trova niente i log dicono quali pagine ha aperto, e l'app dice "Il si
 
 `lib/spesa/negozi.ts` divide la lista per fermata, solo sulle offerte certe. La seconda fermata si consiglia se rende almeno tre euro o quattro cose in piu': costa tempo e benzina. Il risparmio si conta contro quello che paghi di solito, sennò contro il prezzo barrato, e **dove non si sa non si dice**.
 
-"Fammi la settimana con le offerte" (`rifaiConLeOfferte`) riscrive i pasti previsti, mai quelli mangiati o bloccati. L'offerta e' un **peso**, forte ma un peso: esclusioni, stagione e "non lo stesso di ieri" decidono prima. Pesa al quadrato della quota scontata, perche' un contorno in offerta sta in mezzo ricettario e da solo non deve decidere.
+"Fammi la settimana con le offerte" (`rifaiGiorni`) riscrive i pasti previsti, mai quelli mangiati o bloccati. L'offerta e' un **peso**, forte ma un peso: esclusioni, stagione e "non lo stesso di ieri" decidono prima. Pesa al quadrato della quota scontata, perche' un contorno in offerta sta in mezzo ricettario e da solo non deve decidere.
 
 ## L'app sul telefono
 
@@ -215,11 +217,29 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 
 `lib/giornata/piatti-scelti.ts` ha le regole, senza database, e si prova da solo. `dalMazzo.ts` legge e scrive. Chi ha caricato il PDF del nutrizionista resta sul compositore descritto sotto: quella dieta e' prescritta e il mazzo non la scavalca.
 
-- **Regole dure**: esclusioni, fascia, stagione, minuti (nel weekend il tuo piatto lungo passa), niente contorno da solo. **Regole morbide**: quello che scade in casa, la proteina che non esce da un po', salute, abitudini, offerte. Una regola morbida pesa e basta, non svuota mai il mazzo
+- **Regole dure**: esclusioni, fascia, stagione, gli strumenti che hai, minuti (nel weekend il tuo piatto lungo passa), niente contorno da solo. **Regole morbide**: quello che scade in casa, la proteina che non esce da un po', salute, abitudini, offerte. Una regola morbida pesa e basta, non svuota mai il mazzo
 - **Le proposte si dichiarano.** Finche' il mazzo e' corto (`BASTANO`) il buco lo riempie una ricetta del catalogo, con scritto "Te la propongo io" e il modo di tenerla o scartarla da li'
 - **Quello che si aggiunge a un piatto porta `da`**: il pane, la verdura o un contorno tuo. La ricetta non si riscrive, si accompagna
 - **`preparaGiorni` riempie solo i giorni vuoti**, da oggi in poi. Un pasto `bloccato` (cucinato una volta per due giorni) non lo cambia nessuno
 - Le calorie sono di chi mangia; `profilo.persone` moltiplica **solo** la spesa, la pentola e quello che esce dalla dispensa
+
+## Con cosa cucini
+
+`ricette.cotture` dice come si cuoce un piatto (forno, fritto, griglia...). Esce da una tabella di parole, `packages/db/src/ricette/cotture.ts`, e il seed la ricalcola a ogni deploy: corretta la tabella, si corregge il catalogo. Nel log c'e' un campione dei fritti, che sono quelli che si sbagliano.
+
+`profilo.strumenti` nullo = non l'ha detto, e allora non si toglie niente; lista vuota = solo i fornelli. `lib/cucina/strumenti.ts` risponde a due domande diverse: **si puo' fare?** (`siPuoFare`: forno e friggitrice ad aria si sostituiscono, piastra e vaporiera non mancano mai a nessuno) e **come la faccio io?** (`adattamenti`: il consiglio accanto al procedimento, che resta quello della fonte).
+
+## Perdere peso
+
+`lib/nutrizione/limiti.ts`. Basta l'obiettivo o l'impostazione (`vuoleDimagrire`).
+
+- **Le porzioni hanno un tetto che segue il fabbisogno di chi mangia**, per tutti: chi consuma 1600 kcal e chi 2800 non hanno davanti lo stesso piatto. Chi vuole perdere peso ha meno base, 10 g di condimento grasso **in tutto il piatto** e piu' posto per proteina e verdura. La strada del nutrizionista tiene i tetti larghi di `dosi.ts`: quelle dosi sono prescritte
+- **Fra le proposte e nel mazzo** niente fritti, tranne quelli che vengono in friggitrice ad aria a chi ce l'ha, e niente piatti oltre il 42% di calorie dai grassi, a meno che la porzione sia piccola (il salmone passa). La stessa regola sta in SQL, `perIlPeso` in `mazzo/archivio.ts`: se ne cambi una cambia l'altra
+- **Un piatto tuo non sparisce**: pesa pochissimo ed esce solo se non c'e' di meglio
+- **Le calorie del giorno devono tornare lo stesso.** Quello che i tetti tolgono lo riempie un frutto, poi una fetta di pane
+- Le calorie di un fritto non si mostrano sulla scheda: l'olio scritto e' quello della padella
+
+Cambiare il profilo non riscrive i giorni gia' pronti: dopo il salvataggio c'e' "Rifai i pasti da oggi" (`rifaiGiorni`), che lascia stare quelli mangiati e quelli bloccati.
 
 ## La casa condivisa
 
@@ -342,7 +362,7 @@ Una ricetta del catalogo non ancora normalizzata, o normalizzata ma con una riga
 
 ### Il benvenuto a passi
 
-`apps/web/app/benvenuto/[passo]` e i passi in `apps/web/lib/benvenuto/passi.ts`. Chi si iscrive non trova una colonna di schede da compilare - quella la chiudi - ma una domanda per volta: **corpo**, **movimento**, **come stai**, **cosa non mangi**, **i tuoi pasti** (quali, per quanti, in quanto tempo), **dove fai la spesa** e in fondo **le ricette**: si sfoglia il mazzo e si preparano i primi giorni. La spunta degli ingredienti su `/ingredienti/gusti` resta raggiungibile dal profilo.
+`apps/web/app/benvenuto/[passo]` e i passi in `apps/web/lib/benvenuto/passi.ts`. Chi si iscrive non trova una colonna di schede da compilare - quella la chiudi - ma una domanda per volta: **corpo**, **movimento**, **come stai**, **cosa non mangi**, **con cosa cucini**, **i tuoi pasti** (quali, per quanti, in quanto tempo), **dove fai la spesa** e in fondo **le ricette**: si sfoglia il mazzo e si preparano i primi giorni. La spunta degli ingredienti su `/ingredienti/gusti` resta raggiungibile dal profilo.
 
 Ogni passo **scrive subito** invece di tenere tutto in memoria fino alla fine. Serve a due cose: se chiudi il telefono a meta' non ricominci da capo, e soprattutto il passo dopo puo' leggere quello che hai appena scelto. E' cosi' che chi al quarto passo toglie il pesce, al sesto non se lo trova fra le carte da sfogliare - l'esclusione e' gia' nel database quando il mazzo fa la sua query. Una domanda che dipende da una risposta ancora in un campo nascosto non sarebbe personalizzata, sarebbe indovinata.
 

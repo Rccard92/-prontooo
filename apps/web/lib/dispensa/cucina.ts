@@ -3,7 +3,8 @@ import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@prontooo/db'
 
 import { conviventi } from '@/lib/casa/archivio'
-import { PREFISSO_CATALOGO } from '@/lib/mazzo/archivio'
+import { PREFISSO_CATALOGO, conQuestiStrumenti, perIlPeso } from '@/lib/mazzo/archivio'
+import { vuoleDimagrire } from '@/lib/nutrizione/limiti'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 
 import { type Scorta, inCasa } from './archivio'
@@ -90,7 +91,8 @@ export async function cosaCucino(
       .map((s) => s.alimentoId!),
   )
 
-  const esclusi = new Set((await leggiProfilo(utenteId))?.esclusioni ?? [])
+  const suo = await leggiProfilo(utenteId)
+  const esclusi = new Set(suo?.esclusioni ?? [])
 
   const righe = await db()
     .select({
@@ -119,6 +121,8 @@ export async function cosaCucino(
         sql`jsonb_array_length(${ricette.posti}) > 0`,
         inArray(ricette.ruolo, ['primo', 'secondo', 'piatto_unico', 'contorno']),
         or(isNull(ricette.creataDa), inArray(ricette.creataDa, await conviventi(utenteId))),
+        ...conQuestiStrumenti(suo?.strumenti),
+        ...(vuoleDimagrire(suo) ? perIlPeso(suo?.strumenti) : []),
         // Una scartata nel mazzo non torna dalla finestra.
         sql`${sceltePiatti.voluta} is distinct from false`,
         inArray(

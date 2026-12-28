@@ -38,6 +38,8 @@ import { Invia } from './componenti/invia'
 import { Marchio } from './componenti/marchio'
 import { durata } from './componenti/navigazione'
 import { FotoPiatto } from './componenti/piatto'
+import { leggiProfilo } from '@/lib/profilo/leggi'
+
 import { Avviso, Bollo, Nervature, Pagina, Titolino, Vuoto } from './componenti/ui'
 
 export const dynamic = 'force-dynamic'
@@ -355,6 +357,7 @@ export default async function Oggi({
   let scoperte: Scoperta[] = []
   let kcal = new Map<number, number>()
   let tenute = new Set<string>()
+  let senzaStrumenti = false
 
   const utente = await utenteCorrente()
 
@@ -364,6 +367,7 @@ export default async function Oggi({
 
   try {
     giorno = await leggiGiornata(utenteId, data)
+    senzaStrumenti = !(await leggiProfilo(utenteId))?.strumenti
     giorniSettimana = await settimana(utenteId, settimanaDi(data))
 
     if (giorno) {
@@ -472,6 +476,20 @@ export default async function Oggi({
             ))}
           </form>
         </section>
+      ) : null}
+
+      {/* Chi si e' iscritto prima che glielo chiedessimo. */}
+      {senzaStrumenti ? (
+        <Link href="/profilo?apri=cucina#cucina" className="scheda mt-5 flex items-center gap-3.5 p-4">
+          <Bollo icona="friggitrice" luce="luce-colazione" />
+          <span className="min-w-0 flex-1">
+            <span className="block leading-snug font-bold">Dimmi con cosa cucini</span>
+            <span className="block text-[0.9375rem] text-fumo">
+              Forno, friggitrice ad aria: ti propongo solo quello che puoi fare.
+            </span>
+          </span>
+          <Icona nome="avanti" className="size-4.5 text-fumo" strokeWidth={2.2} />
+        </Link>
       ) : null}
 
       {scoperte.length > 0 ? (

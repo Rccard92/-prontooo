@@ -24,12 +24,14 @@ import { Marchio } from '../../componenti/marchio'
 import { Misura, Sesso } from '../../componenti/misure'
 import { Condizioni, CosaTogliere } from '../../componenti/salute'
 import { GiorniFuori } from '../../componenti/settimana'
+import { SceltaStrumenti } from '../../componenti/strumenti'
 import { SceltaSupermercati } from '../../componenti/supermercati'
 import { Avviso, Barra, Bollo, luceDi } from '../../componenti/ui'
 import {
   preparaPrimaSettimana,
   salvaCondizioni,
   salvaCorpo,
+  salvaCucina,
   salvaEsclusioni,
   salvaMovimento,
   salvaPasti,
@@ -43,6 +45,7 @@ const ASPETTO: Record<Passo, { icona: NomeIcona; luce: string }> = {
   movimento: { icona: 'corsa', luce: 'luce-spuntino' },
   salute: { icona: 'salute', luce: 'luce-merenda' },
   togliere: { icona: 'vietato', luce: 'luce-pranzo' },
+  cucina: { icona: 'pentola', luce: 'luce-merenda' },
   pasti: { icona: 'oggi', luce: 'luce-colazione' },
   spesa: { icona: 'negozio', luce: 'luce-cena' },
   ricette: { icona: 'ricette', luce: 'luce-pranzo' },
@@ -224,6 +227,17 @@ export default async function Benvenuto({
               {suggerite.length > 0
                 ? 'Quella in giallo te la propone una condizione che hai appena acceso: è un suggerimento, non l’ho spuntata io. Se non devi togliere niente, vai avanti così.'
                 : 'Se non devi togliere niente, vai avanti così.'}
+            </p>
+            <Avanti />
+          </form>
+        ) : null}
+
+        {passo === 'cucina' ? (
+          <form action={salvaCucina} className="mt-7 grid gap-5">
+            <SceltaStrumenti scelti={p?.strumenti ?? ['forno', 'frullatore']} />
+            <p className="text-[0.9375rem] text-fumo">
+              Con la friggitrice ad aria i fritti te li propongo da fare lì, con un cucchiaino
+              d&rsquo;olio.
             </p>
             <Avanti />
           </form>

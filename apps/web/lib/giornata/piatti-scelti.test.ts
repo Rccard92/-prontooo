@@ -193,3 +193,25 @@ test('l’olio in offerta non rende conveniente un piatto', () => {
 
   assert.equal(peso(condito, 'cena', saldi, [], nessuno), peso(condito, 'cena', contesto, [], nessuno))
 })
+
+test('senza forno un arrosto non esce, neanche se e’ tuo', () => {
+  const arrosto = piatto('arrosto', [[pollo, 150]], { cotture: ['forno'] })
+
+  assert.equal(ammissibile(arrosto, 'cena', { ...contesto, strumenti: ['griglia'] }), false)
+  assert.equal(ammissibile(arrosto, 'cena', { ...contesto, strumenti: ['forno'] }), true)
+  assert.equal(ammissibile(arrosto, 'cena', { ...contesto, strumenti: null }), true)
+})
+
+test('per perdere peso niente proposte fritte, e un tuo fritto esce di rado', () => {
+  const magro = { ...contesto, dimagrire: true, strumenti: ['forno'] }
+  const fritto = piatto('fritto', [[pollo, 150], [pane, 30]], { cotture: ['fritto'] })
+  const liscio = piatto('liscio', [[pollo, 150], [pane, 30]], { cotture: ['forno'] })
+
+  assert.equal(ammissibile({ ...fritto, tuo: false }, 'cena', magro), false)
+  assert.equal(
+    ammissibile({ ...fritto, tuo: false }, 'cena', { ...magro, strumenti: ['friggitrice_aria'] }),
+    true,
+  )
+  assert.equal(ammissibile(fritto, 'cena', magro), true)
+  assert.ok(peso(fritto, 'cena', magro, [], new Map()) < 0.1 * peso(liscio, 'cena', magro, [], new Map()))
+})

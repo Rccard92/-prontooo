@@ -7,6 +7,7 @@ test('fritto davvero', () => {
   assert.deepEqual(cottureDi('Polpette', ['Friggete le polpette in abbondante olio di semi.']), ['fritto'])
   assert.deepEqual(cottureDi('Alici', ['Scolatele e servite.'], ['500 g alici', 'Olio di semi per friggere']), ['fritto'])
   assert.deepEqual(cottureDi('Cotoletta alla milanese', ['Passate la carne nel pane e cuocete nel burro.']), ['fritto'])
+  assert.deepEqual(cottureDi('Zucchine in pastella', ['Friggetele poche alla volta.']), ['fritto', 'pastella'])
   assert.deepEqual(cottureDi('Parmigiana', ['Friggete le melanzane.', 'Infornate a 200 gradi.']), ['forno', 'fritto'])
 })
 

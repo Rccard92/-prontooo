@@ -91,6 +91,7 @@ export type Candidata = {
   kcal: string | null
   proteine: string | null
   grassi: string | null
+  cotture?: string[] | null
 }
 
 /**
@@ -155,6 +156,7 @@ async function candidate(): Promise<Candidata[]> {
       kcal: ricette.kcal,
       proteine: ricette.proteine,
       grassi: ricette.grassi,
+      cotture: ricette.cotture,
     })
     .from(ricette)
     .where(and(isNotNull(ricette.normalizzataIl), sql`jsonb_array_length(${ricette.posti}) > 0`))
@@ -240,6 +242,8 @@ export async function pastiDalleRicette(
    * caso fra le adatte, come prima.
    */
   voluta?: Ripartizione,
+  /** Gli strumenti che hai, e il fritto quando vuoi perdere peso. */
+  vaBene: (c: Candidata) => boolean = () => true,
 ): Promise<{ pasti: Map<string, PastoDaRicetta>; alimenti: Map<number, Alimento> }> {
   const usati = new Map<number, Alimento>()
   const volute = fasce.filter(eFascia)
@@ -267,6 +271,7 @@ export async function pastiDalleRicette(
     const adatte = tutte.filter(
       (r) =>
         r.fasce.includes(fascia) &&
+        vaBene(r) &&
         r.ruolo !== null &&
         limiti.ruoli.includes(r.ruolo) &&
         // Chi non dichiara i minuti passa: non sapere quanto ci vuole non e'

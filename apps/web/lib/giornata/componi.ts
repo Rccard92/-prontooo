@@ -12,6 +12,8 @@ import { SENZA_LATTOSIO, cheFarneCol, diStagione, meseCorrente } from '@prontooo
 
 import { type VoceConAlimento, vociDi, listaAttiva, righePerFascia } from '../lista/archivio'
 import { leggiProfilo } from '../profilo/leggi'
+import { restaFritto, siPuoFare } from '../cucina/strumenti'
+import { vuoleDimagrire } from '../nutrizione/limiti'
 import { ammessi } from '../nutrizione/esclusioni'
 import {
   PASTI_CON_GLUTINE,
@@ -67,14 +69,19 @@ export async function preparaGiorni(utenteId: number, date: string[]): Promise<n
 }
 
 /**
- * La settimana rifatta su quello che e' in offerta.
+ * I giorni riscritti da capo: su quello che e' in offerta, oppure sul profilo
+ * che hai appena cambiato.
  *
  * Al contrario di `preparaGiorni` riscrive anche i giorni gia' pieni: l'hai
  * chiesto apposta. Quello che hai gia' mangiato o tenuto fermo resta, ci pensa
  * `generaGiornata`. I giorni da rifare si svuotano prima, senno' il piatto di
  * giovedi' che sta per sparire impedirebbe a lunedi' di usarlo.
  */
-export async function rifaiConLeOfferte(utenteId: number, date: string[]): Promise<number> {
+export async function rifaiGiorni(
+  utenteId: number,
+  date: string[],
+  conLeOfferte = false,
+): Promise<number> {
   const daFare = date.filter((d) => d >= oggi())
 
   if (daFare.length === 0) return 0
@@ -106,7 +113,7 @@ export async function rifaiConLeOfferte(utenteId: number, date: string[]): Promi
   let fatti = 0
 
   for (const giorno of daFare) {
-    if (await generaGiornata(utenteId, giorno, undefined, true)) fatti += 1
+    if (await generaGiornata(utenteId, giorno, undefined, conLeOfferte)) fatti += 1
   }
 
   return fatti
@@ -399,6 +406,9 @@ export async function componiGiorno(
           grassi: (fabbisogno.grassi * 9) / fabbisogno.giornaliero,
         }
       : undefined,
+    (r) =>
+      siPuoFare(r.cotture, impostazioni?.strumenti) &&
+      !(vuoleDimagrire(impostazioni) && restaFritto(r.cotture, impostazioni?.strumenti)),
   )
 
   const nutrientiDelPasto = new Map<string, ReturnType<typeof sommaNutrienti>>()

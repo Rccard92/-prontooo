@@ -17,6 +17,7 @@ import {
   datiCompleti,
   fabbisognoDi,
 } from '@/lib/nutrizione/fabbisogno'
+import { NOME_STRUMENTO, STRUMENTI, leggiStrumenti } from '@/lib/cucina/strumenti'
 import { laCasa } from '@/lib/casa/archivio'
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { erroreLink, leggiSupermercati } from '@/lib/offerte/insegne'
@@ -28,6 +29,7 @@ import { Invia } from '../componenti/invia'
 import { Misura, Sesso } from '../componenti/misure'
 import { Condizioni, CosaTogliere } from '../componenti/salute'
 import { GiorniFuori } from '../componenti/settimana'
+import { SceltaStrumenti } from '../componenti/strumenti'
 import { SceltaSupermercati } from '../componenti/supermercati'
 import {
   Avviso,
@@ -41,6 +43,7 @@ import {
 } from '../componenti/ui'
 import { esciDallApp } from '../entra/azioni'
 import { CasaCondivisa } from './casa'
+import { rifaiDaOggi } from './azioni'
 import { CodiceInvito } from './codice'
 
 export const dynamic = 'force-dynamic'
@@ -132,6 +135,11 @@ async function salva(dati: FormData) {
 
   const utenteId = await utenteObbligatorio()
 
+  // Chi non l'ha mai detto e salva un'altra voce non sta dicendo "non ho
+  // niente": resta non detto, e nessuna ricetta sparisce.
+  const strumenti = leggiStrumenti((campo) => dati.get(campo))
+  const prima = await leggiProfilo(utenteId)
+
   const valori = {
     // Il profilo porta l'id dell'utente: uno e uno solo per pannello.
     id: utenteId,
@@ -155,6 +163,7 @@ async function salva(dati: FormData) {
     condizioni,
     regoleSpente,
     supermercati: negozi.scelti,
+    strumenti: strumenti.length === 0 && !prima?.strumenti ? null : (strumenti as string[]),
     aggiornatoIl: new Date(),
   }
 
@@ -289,7 +298,12 @@ export default async function Profilo({
       ) : null}
       {appenaSalvato ? (
         <Avviso tono="verde" className="mt-5">
-          Salvato. I prossimi pasti si fanno su questi numeri.
+          <p>Salvato. I giorni già preparati restano com&rsquo;erano.</p>
+          <form action={rifaiDaOggi} className="mt-3">
+            <Invia attesa="Rifaccio i giorni…" className="bottone-chiaro bg-bianco">
+              Rifai i pasti da oggi
+            </Invia>
+          </form>
         </Avviso>
       ) : null}
 
@@ -427,6 +441,24 @@ export default async function Profilo({
                 max={12}
               />
             </div>
+          </Sezione>
+
+          <Sezione
+            id="cucina"
+            icona="pentola"
+            titolo="Con cosa cucini"
+            adesso={
+              p.strumenti
+                ? nomi(
+                    STRUMENTI.filter((s) => p.strumenti!.includes(s)).map((s) => NOME_STRUMENTO[s]),
+                    'Solo i fornelli',
+                  )
+                : 'Da scegliere'
+            }
+            spiega="Ti propongo solo quello che puoi fare davvero. I fornelli li do per scontati."
+            aperta={apri('cucina')}
+          >
+            <SceltaStrumenti scelti={p.strumenti ?? []} />
           </Sezione>
 
           <Sezione

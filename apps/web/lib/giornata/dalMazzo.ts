@@ -13,14 +13,17 @@ import {
 import { SENZA_LATTOSIO } from '@prontooo/db/alimenti'
 
 import { conviventi } from '../casa/archivio'
+import { type MieiStrumenti } from '../cucina/strumenti'
 import { inCasa } from '../dispensa/archivio'
 import { urgenzaDi } from '../dispensa/modello'
 import { arrotonda, nutrientiDi, sommaNutrienti } from '../lista/modello'
 import { COMBINAZIONI, PREFISSO_COMBO } from '../mazzo/combinazioni'
 import { type Etichettatura, propostaPerRicetta } from '../mazzo/etichette'
+import { conQuestiStrumenti, perIlPeso } from '../mazzo/archivio'
 import { propostaStagioni } from '../mazzo/stagioni'
 import { attive, senzaLeEscluse } from '../nutrizione/attenuazioni'
 import { type DatiCorpo, datiCompleti, fabbisognoDi, kcalPerFascia } from '../nutrizione/fabbisogno'
+import { type Limiti, limitiPer, vuoleDimagrire } from '../nutrizione/limiti'
 import { pesiDiScelta } from '../nutrizione/preferenze'
 import { alimentiInOfferta } from '../offerte/archivio'
 import { leggiProfilo } from '../profilo/leggi'
@@ -43,6 +46,9 @@ import {
 } from './piatti-scelti'
 
 const PREFISSO_CATALOGO = 'catalogo-'
+
+/** Grammi d'olio che un fritto si porta nel piatto, a testa. */
+const OLIO_ASSORBITO = 12
 
 /** Quante ricette del catalogo leggere quando il mazzo non basta. */
 const CAMPIONE = 90
@@ -67,6 +73,7 @@ type RigaRicetta = {
   porzioni: number | null
   kcal: string | null
   ruolo: string | null
+  cotture: string[] | null
 }
 
 const CAMPI_RICETTA = {
@@ -76,6 +83,7 @@ const CAMPI_RICETTA = {
   porzioni: ricette.porzioni,
   kcal: ricette.kcal,
   ruolo: ricette.ruolo,
+  cotture: ricette.cotture,
 }
 
 /** Da righe del catalogo a piatti per una porzione, con una query sola. */
@@ -127,6 +135,7 @@ async function comePiatti(
       minuti: r.minuti,
       weekend: false,
       tuo: scelta?.voluta === true,
+      cotture: r.cotture,
       etichette:
         scelta?.voluta === true
           ? scelta.etichette
@@ -142,7 +151,14 @@ async function comePiatti(
             },
       ingredienti: tutti
         .filter((i) => i.grammi > 0)
-        .map((i) => ({ ...i, grammi: i.grammi / porzioni })),
+        .map((i) => ({ ...i, grammi: i.grammi / porzioni }))
+        // L'olio per friggere sta scritto a mezzi litri e resta in padella:
+        // nel piatto ne arriva un cucchiaio.
+        .map((i) =>
+          r.cotture?.includes('fritto') && i.alimento.gruppo === 'grasso'
+            ? { ...i, grammi: Math.min(i.grammi, OLIO_ASSORBITO) }
+            : i,
+        ),
     }
   })
 }
@@ -180,11 +196,43 @@ function combinazioni(
   })
 }
 
+type ProfiloLetto = Awaited<ReturnType<typeof leggiProfilo>>
+
+/** Il fabbisogno del giorno, o niente se mancano i dati del corpo. */
+function fabbisognoOggi(p: ProfiloLetto, tipoGiorno: TipoGiorno = 'standard') {
+  const corpo: Partial<DatiCorpo> = {
+    sesso: (p?.sesso ?? undefined) as DatiCorpo['sesso'] | undefined,
+    eta: p?.eta ?? undefined,
+    altezza: p?.altezza ?? undefined,
+    pesoKg: p?.pesoKg == null ? undefined : Number(p.pesoKg),
+    attivita: (p?.attivita ?? undefined) as DatiCorpo['attivita'] | undefined,
+    obiettivo: (p?.obiettivo ?? undefined) as DatiCorpo['obiettivo'] | undefined,
+  }
+  const fattore = tipoGiorno === 'on' ? 1.12 : tipoGiorno === 'off' ? 0.92 : 1
+
+  return datiCompleti(corpo) ? fabbisognoDi(corpo, fattore) : null
+}
+
+/** Quello che del profilo cambia i piatti e le dosi. */
+export function manieraDi(
+  p: ProfiloLetto,
+  tipoGiorno: TipoGiorno = 'standard',
+): { strumenti: MieiStrumenti; dimagrire: boolean; limiti: Limiti } {
+  const dimagrire = vuoleDimagrire(p)
+
+  return {
+    strumenti: p?.strumenti,
+    dimagrire,
+    limiti: limitiPer(fabbisognoOggi(p, tipoGiorno)?.giornaliero ?? 2000, dimagrire),
+  }
+}
+
 /** Tutto quello che serve a scegliere, letto una volta per giornata. */
 async function leggiMondo(
   utenteId: number,
   data: string,
   conLeOfferte = false,
+  tipoGiorno: TipoGiorno = 'standard',
 ): Promise<Mondo> {
   const p = await leggiProfilo(utenteId)
   const settimane = p?.settimaneAntiRipetizione ?? 3
@@ -255,6 +303,8 @@ async function leggiMondo(
   const proposte = and(
     buona,
     inArray(ricette.ruolo, ['primo', 'secondo', 'piatto_unico']),
+    ...conQuestiStrumenti(p?.strumenti),
+    ...(vuoleDimagrire(p) ? perIlPeso(p?.strumenti) : []),
     isNotNull(ricette.immagineUrl),
     isNotNull(ricette.kcal),
     sql`${ricette.minutiTotali} between 5 and 45`,
@@ -333,6 +383,7 @@ async function leggiMondo(
     ],
     contesto: {
       data,
+      ...manieraDi(p, tipoGiorno),
       esclusioni,
       riduci: attive(attenuazioni, 'riduci'),
       usi,
@@ -365,7 +416,7 @@ export async function componiDalMazzo(
 ) {
   const [p, mondo] = await Promise.all([
     leggiProfilo(utenteId),
-    leggiMondo(utenteId, data, conLeOfferte),
+    leggiMondo(utenteId, data, conLeOfferte, tipoGiorno),
   ])
   const { contesto, piatti, gruppoDi, perId, vocabolario } = mondo
 
@@ -373,16 +424,7 @@ export async function componiDalMazzo(
   const fasce = FASCE.filter((f) => attiveOra.includes(f))
   const fuori = p?.giorniFuoriPranzo.includes(giornoDellaSettimana(data)) ?? false
 
-  const corpo: Partial<DatiCorpo> = {
-    sesso: (p?.sesso ?? undefined) as DatiCorpo['sesso'] | undefined,
-    eta: p?.eta ?? undefined,
-    altezza: p?.altezza ?? undefined,
-    pesoKg: p?.pesoKg == null ? undefined : Number(p.pesoKg),
-    attivita: (p?.attivita ?? undefined) as DatiCorpo['attivita'] | undefined,
-    obiettivo: (p?.obiettivo ?? undefined) as DatiCorpo['obiettivo'] | undefined,
-  }
-  const fattore = tipoGiorno === 'on' ? 1.12 : tipoGiorno === 'off' ? 0.92 : 1
-  const fabbisogno = datiCompleti(corpo) ? fabbisognoDi(corpo, fattore) : null
+  const fabbisogno = fabbisognoOggi(p, tipoGiorno)
   const giornaliero = fabbisogno?.giornaliero ?? 2000
   const quote = kcalPerFascia(giornaliero, fasce)
 

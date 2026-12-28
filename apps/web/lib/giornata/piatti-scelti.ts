@@ -1,8 +1,11 @@
 import type { Alimento } from '@prontooo/db'
+import { eOccasionale } from '@prontooo/db/alimenti'
 
+import { type MieiStrumenti, restaFritto, siPuoFare } from '../cucina/strumenti'
 import { type Nutrienti, nutrientiDi, sommaNutrienti } from '../lista/modello'
 import type { Etichettatura } from '../mazzo/etichette'
 import { vaBeneNel } from '../mazzo/stagioni'
+import { type Limiti, troppoGrasso } from '../nutrizione/limiti'
 
 import { dosiRagionevoli } from './dosi'
 import type { Componente } from './modello'
@@ -13,7 +16,9 @@ import { sposta } from './settimana'
  *
  * Qui non c'e' il database: entrano i piatti gia' letti ed esce una scelta,
  * cosi' le regole si provano una per una. Le regole sono di due specie.
- * **Dure**: esclusioni, stagione, minuti, "non lo stesso piatto di ieri".
+ * **Dure**: esclusioni, stagione, minuti, gli strumenti che hai, "non lo
+ * stesso piatto di ieri". Per chi vuole perdere peso, anche niente fritti e
+ * niente piatti che sono piu' condimento che cibo, fra le proposte.
  * **Morbide**, e pesano soltanto: quello che scade in casa, la proteina che
  * non esce da un po', la tua salute. Una regola morbida non svuota mai il
  * mazzo.
@@ -29,6 +34,8 @@ export type Piatto = {
   etichette: Etichettatura
   /** L'hai tenuto nel mazzo, o e' una proposta dell'app. */
   tuo: boolean
+  /** Come si cuoce. Nullo = non lo sappiamo. */
+  cotture?: string[] | null
   /** Gli ingredienti **per una porzione**. */
   ingredienti: Ingrediente[]
 }
@@ -50,6 +57,12 @@ export type Contesto = {
   offerte?: Set<number>
   settimaneSenzaRipetere: number
   minuti: Record<string, number>
+  /** Con cosa cucini. Nullo = non l'hai ancora detto. */
+  strumenti?: MieiStrumenti
+  /** Vuoi perdere peso: cambia quali piatti escono e quanto ce n'e' dentro. */
+  dimagrire?: boolean
+  /** Quanto puo' pesare ogni cosa nel piatto di chi mangia. */
+  limiti?: Limiti
 }
 
 export function meseDi(data: string): number {
@@ -92,6 +105,12 @@ export function ammissibile(p: Piatto, fascia: string, c: Contesto): boolean {
     return false
   }
 
+  if (!siPuoFare(p.cotture, c.strumenti)) return false
+
+  // Fra le proposte dell'app non ce n'e' bisogno. Fra i tuoi piatti resta una
+  // scelta tua, e ci pensa il peso a farli uscire di rado.
+  if (c.dimagrire && !p.tuo && !adattoAlPeso(p, fascia, c)) return false
+
   // Il ragu' della domenica lo hai tenuto sapendo quanto ci vuole: nel
   // weekend il tempo non conta, se il piatto e' tuo.
   const tetto = c.minuti[fascia]
@@ -101,6 +120,15 @@ export function ammissibile(p: Piatto, fascia: string, c: Contesto): boolean {
   }
 
   return true
+}
+
+/** Un piatto che chi vuole perdere peso puo' mangiare in un giorno qualunque. */
+export function adattoAlPeso(p: Piatto, fascia: string, c: Contesto): boolean {
+  if (restaFritto(p.cotture, c.strumenti)) return false
+  if (p.ingredienti.some((i) => i.alimento.etichette.includes('fritto'))) return false
+  if (eLeggera(fascia)) return !p.ingredienti.some((i) => eOccasionale(i.alimento.nome))
+
+  return !troppoGrasso(nutrientiDelPiatto(p))
 }
 
 /** Da quale gruppo arriva la proteina: e' quello che non deve ripetersi. */
@@ -208,7 +236,19 @@ export function peso(
     const grassi = (n.grassi * 9) / n.kcal
 
     if (grassi > 0.5) voto *= 0.4
+
+    if (c.dimagrire) {
+      // In deficit la proteina e' quello che tiene il muscolo, e che sazia.
+      const proteine = (n.proteine * 4) / n.kcal
+
+      if (proteine >= 0.22) voto *= 1.5
+      if (proteine < 0.12) voto *= 0.5
+    }
   }
+
+  // Un tuo piatto fritto, o molto grasso, mentre vuoi perdere peso: non
+  // sparisce - l'hai scelto tu - ma passa solo se non c'e' di meglio.
+  if (c.dimagrire && !adattoAlPeso(p, fascia, c)) voto *= 0.05
 
   for (const etichetta of c.riduci) {
     const porta = (i: Ingrediente) => i.alimento.etichette.includes(etichetta)
@@ -323,6 +363,21 @@ export const CONTORNI_SEMPLICI = [
   'Carciofi',
 ]
 
+/** Quello che chiude il pasto quando manca ancora qualcosa. */
+const FRUTTA_DI_FINE_PASTO = [
+  'Mela',
+  'Pera',
+  'Arance',
+  'Clementine',
+  'Kiwi',
+  'Fragole',
+  'Ciliegie',
+  'Albicocche',
+  'Pesche',
+  'Melone',
+  'Prugne',
+]
+
 /** Con cosa si accompagna un secondo, in ordine: il primo ammesso vince. */
 const ACCANTO = ['Pane comune', 'Pane senza glutine', 'Patate', 'Riso basmati']
 
@@ -352,7 +407,15 @@ export function servi(
   const uno = Math.max(1, nutrientiDelPiatto(piatto).kcal)
 
   if (eLeggera(fascia)) {
-    return comeComponenti(piatto, Math.min(1.6, Math.max(0.6, bersaglio / uno)))
+    return comeComponenti(piatto, Math.min(c.dimagrire ? 1.3 : 1.6, Math.max(0.6, bersaglio / uno)))
+  }
+
+  // Quante porzioni di un gruppo ci stanno in questo piatto, in grammi.
+  const alMassimo = (a: Alimento, se: number) => {
+    const volte = c.limiti?.gruppi[a.gruppo]
+    const porzione = Number(a.quantita)
+
+    return volte && porzione > 0 ? Math.round((porzione * volte) / 10) * 10 : se
   }
 
   const accanto: Componente[] = []
@@ -447,9 +510,18 @@ export function servi(
     })
   }
 
+  // L'olio del contorno e' olio dello stesso piatto.
+  const olioAccanto = accanto
+    .filter((k) => k.ruolo === 'grasso')
+    .reduce((t, k) => t + k.quantita, 0)
+  const limitiQui =
+    c.limiti?.condimento === undefined
+      ? c.limiti
+      : { ...c.limiti, condimento: Math.max(5, c.limiti.condimento - olioAccanto) }
+
   const resta = Math.max(bersaglio * 0.45, bersaglio - kcalComponenti(accanto, per))
   const fattore = Math.min(1.8, Math.max(0.45, resta / uno))
-  const componenti = [...dosiRagionevoli(comeComponenti(piatto, fattore), per), ...accanto]
+  const componenti = [...dosiRagionevoli(comeComponenti(piatto, fattore), per, limitiQui), ...accanto]
 
   // Il pane fa da resto: si allunga o si accorcia prima di toccare il piatto.
   const base = componenti.find((k) => k.da === 'pane')
@@ -457,7 +529,7 @@ export function servi(
   if (base && pane) {
     const manca = bersaglio - kcalComponenti(componenti, per)
     const alGrammo = Number(pane.kcal ?? 0) / 100
-    const [min, max] = pane.gruppo === 'tubero' ? [100, 350] : [30, 100]
+    const [min, max] = pane.gruppo === 'tubero' ? [100, alMassimo(pane, 350)] : [30, alMassimo(pane, 100)]
 
     if (alGrammo > 0) {
       base.quantita = Math.min(
@@ -469,6 +541,7 @@ export function servi(
 
   // Chi ha bisogno di tanto non lo si accontenta col triplo della pasta: le
   // dosi restano quelle di un piatto, e quello che manca lo fa il pane.
+  // Chi vuole perdere peso ne prende una fetta, e solo se manca parecchio.
   if (!pane) {
     const manca = bersaglio - kcalComponenti(componenti, per)
     const glutineNelPiatto = piatto.ingredienti.some((i) => i.alimento.etichette.includes('glutine'))
@@ -481,14 +554,45 @@ export function servi(
       )
     const alGrammo = Number(fetta?.kcal ?? 0) / 100
 
-    if (fetta && alGrammo > 0 && manca > bersaglio * 0.12 && manca > 100) {
+    if (fetta && alGrammo > 0 && manca > bersaglio * 0.12 && manca > (c.dimagrire ? 160 : 100)) {
       componenti.push({
         ruolo: 'base',
         alimentoId: fetta.id,
         nome: fetta.nome,
-        quantita: Math.min(100, Math.round(manca / alGrammo / 10) * 10),
+        quantita: Math.min(
+          c.dimagrire ? 50 : alMassimo(fetta, 100),
+          Math.round(manca / alGrammo / 10) * 10,
+        ),
         unita: fetta.unita,
         da: 'pane',
+      })
+    }
+  }
+
+  // Chi vuole perdere peso ha dosi piu' strette, e il buco lo riempie un
+  // frutto prima di altro pane. Le calorie del giorno devono tornare lo
+  // stesso, perche' mangiare troppo poco e' il modo piu' veloce di smettere.
+  // Agli altri si aggiunge solo quando manca davvero qualcosa.
+  if (bersaglio - kcalComponenti(componenti, per) > (c.dimagrire ? 45 : 120)) {
+    const mese = meseDi(c.data)
+    const frutti = FRUTTA_DI_FINE_PASTO.map((n) => vocabolario.get(n)).filter(
+      (a): a is Alimento =>
+        ammesso(a) && (a.mesiStagione.length === 0 || a.mesiStagione.includes(mese)),
+    )
+    const frutto = pesca(
+      frutti,
+      frutti.map((a) => (c.inCasa.has(a.id) ? 4 : 1) * (c.pesi.get(a.id) ?? 1)),
+      caso,
+    )
+
+    if (frutto) {
+      componenti.push({
+        ruolo: 'frutta',
+        alimentoId: frutto.id,
+        nome: frutto.nome,
+        quantita: Number(frutto.quantita) || 150,
+        unita: frutto.unita,
+        da: 'frutta',
       })
     }
   }

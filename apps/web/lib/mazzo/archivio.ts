@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm'
 
 import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@prontooo/db'
-import { SENZA_LATTOSIO } from '@prontooo/db/alimenti'
+import { SENZA_LATTOSIO, eOccasionale } from '@prontooo/db/alimenti'
 
 import { COMBINAZIONI, PREFISSO_COMBO, combinazioneDa } from './combinazioni'
 import {
@@ -15,6 +15,8 @@ import {
 import { propostaStagioni } from './stagioni'
 import { conviventi } from '../casa/archivio'
 import { gruppiDi } from '../cibo'
+import { type MieiStrumenti, impossibiliCon, senzaFriggere } from '../cucina/strumenti'
+import { PORZIONE_LEGGERA, QUOTA_GRASSI, vuoleDimagrire } from '../nutrizione/limiti'
 import { leggiProfilo } from '../profilo/leggi'
 import { porzioniVere } from '../ricette/porzioni'
 
@@ -136,9 +138,49 @@ export function senzaEsclusi(esclusioni: string[]) {
   ]
 }
 
-/** Le ricette che il mazzo dei piatti mostra a questa persona. */
-function nelMazzo(esclusioni: string[], casa: number[]) {
+/** Le ricette che nella sua cucina si possono fare. */
+export function conQuestiStrumenti(strumenti: MieiStrumenti) {
+  const no = impossibiliCon(strumenti)
+
+  // Nullo = non calcolata: `?|` su un nullo e' nullo, e la riga sparirebbe.
+  return no.length === 0
+    ? []
+    : [
+        sql`not (coalesce(${ricette.cotture}, '[]'::jsonb) ?| ${sql.param(`{${no.join(',')}}`)}::text[])`,
+      ]
+}
+
+/**
+ * Quelle che vanno bene a chi vuole perdere peso: gli stessi due criteri di
+ * `troppoGrasso`, scritti per il database.
+ */
+export function perIlPeso(strumenti: MieiStrumenti) {
+  const aTesta = sql`coalesce(nullif(${ricette.porzioni}, 0), 4)`
+  const conAria = strumenti?.includes('friggitrice_aria') ?? false
+  const cotture = sql`coalesce(${ricette.cotture}, '[]'::jsonb)`
+
   return [
+    conAria
+      ? sql`not (${cotture} ? 'fritto' and ${cotture} ? 'pastella')`
+      : sql`not (${cotture} ? 'fritto')`,
+    sql`not (${ricette.etichette} ? 'fritto')`,
+    // Di un fritto rifatto ad aria i grassi scritti non contano: sono
+    // l'olio della padella.
+    sql`(${ricette.kcal} is null or ${ricette.grassi} is null or ${cotture} ? 'fritto'
+      or ${ricette.grassi} * 9 <= ${ricette.kcal} * ${QUOTA_GRASSI}::numeric
+      or (${ricette.kcal} / ${aTesta} <= ${PORZIONE_LEGGERA.kcal} and ${ricette.grassi} / ${aTesta} <= ${PORZIONE_LEGGERA.grassi}))`,
+  ]
+}
+
+type Gusti = Awaited<ReturnType<typeof leggiProfilo>>
+
+/** Le ricette che il mazzo dei piatti mostra a questa persona. */
+function nelMazzo(p: Gusti, casa: number[]) {
+  const esclusioni = p?.esclusioni ?? []
+
+  return [
+    ...conQuestiStrumenti(p?.strumenti),
+    ...(vuoleDimagrire(p) ? perIlPeso(p?.strumenti) : []),
     inArray(ricette.ruolo, RUOLI_NEL_MAZZO),
     or(isNull(ricette.creataDa), inArray(ricette.creataDa, casa)),
     ...senzaEsclusi(esclusioni),
@@ -168,7 +210,8 @@ export async function prossimeCarte(
   inViaggio: string[],
   quante: number,
 ): Promise<Carta[]> {
-  const esclusioni = (await leggiProfilo(utenteId))?.esclusioni ?? []
+  const p = await leggiProfilo(utenteId)
+  const esclusioni = p?.esclusioni ?? []
 
   if (tipo === 'leggeri') {
     const fuori = new Set([
@@ -177,7 +220,12 @@ export async function prossimeCarte(
       ...(await combinazioniVietate(esclusioni)),
     ])
 
-    return COMBINAZIONI.filter((c) => !fuori.has(PREFISSO_COMBO + c.id))
+    const restano = COMBINAZIONI.filter((c) => !fuori.has(PREFISSO_COMBO + c.id))
+    const daFesta = (c: (typeof COMBINAZIONI)[number]) => c.alimenti.some((a) => eOccasionale(a.nome))
+
+    // Cornetti e torte non spariscono, ma chi vuole perdere peso li trova in
+    // fondo: prima si riempie il mazzo di colazioni da tutti i giorni.
+    return (vuoleDimagrire(p) ? restano.sort((a, b) => Number(daFesta(a)) - Number(daFesta(b))) : restano)
       .slice(0, quante)
       .map((c) => cartaDaCombinazione(c.id))
       .filter((c): c is Carta => c !== null)
@@ -194,7 +242,7 @@ export async function prossimeCarte(
     .where(
       and(
         // Solo quelle che il piano sa usare: ingredienti capiti e grammi.
-        ...nelMazzo(esclusioni, await conviventi(utenteId)),
+        ...nelMazzo(p, await conviventi(utenteId)),
         esclusi.length > 0 ? notInArray(ricette.id, esclusi) : undefined,
         sql`not exists (
           select 1 from ${sceltePiatti}
@@ -215,7 +263,7 @@ export async function prossimeCarte(
     )
     .limit(quante)
 
-  return carte(righe)
+  return carte(righe, p?.strumenti)
 }
 
 const CAMPI_CARTA = {
@@ -227,6 +275,7 @@ const CAMPI_CARTA = {
   ruolo: ricette.ruolo,
   kcal: ricette.kcal,
   porzioni: ricette.porzioni,
+  cotture: ricette.cotture,
 }
 
 type RigaCarta = {
@@ -238,6 +287,7 @@ type RigaCarta = {
   ruolo: string | null
   kcal: string | null
   porzioni: number | null
+  cotture: string[] | null
 }
 
 /** Le carte di ricette precise. */
@@ -249,7 +299,7 @@ export async function carteDi(ids: number[]): Promise<Carta[]> {
   return carte(await db().select(CAMPI_CARTA).from(ricette).where(inArray(ricette.id, buoni)))
 }
 
-async function carte(righe: RigaCarta[]): Promise<Carta[]> {
+async function carte(righe: RigaCarta[], strumenti?: MieiStrumenti): Promise<Carta[]> {
   if (righe.length === 0) return []
 
   const ingredienti = await db()
@@ -283,7 +333,9 @@ async function carte(righe: RigaCarta[]): Promise<Carta[]> {
       dettagli: [
         r.fonteNome,
         ...(tempo ? [tempo] : []),
-        ...(aTesta > 0 ? [`circa ${aTesta} kcal a porzione`] : []),
+        ...(senzaFriggere(r.cotture, strumenti) ? ['Per te in friggitrice ad aria'] : []),
+        // Di un fritto non si sa: l'olio scritto e' quello della padella.
+        ...(aTesta > 0 && !r.cotture?.includes('fritto') ? [`circa ${aTesta} kcal a porzione`] : []),
       ],
       ingredienti: sue.map((i) => i.riga),
       gruppi: [...new Set(gruppi)],
@@ -409,14 +461,15 @@ export async function conteggio(utenteId: number, tipo: TipoMazzo): Promise<Cont
     for (const f of s.fasce) perFascia[f] = (perFascia[f] ?? 0) + 1
   }
 
-  const esclusioni = (await leggiProfilo(utenteId))?.esclusioni ?? []
+  const p = await leggiProfilo(utenteId)
+  const esclusioni = p?.esclusioni ?? []
   let totale = COMBINAZIONI.length - (tipo === 'leggeri' ? (await combinazioniVietate(esclusioni)).length : 0)
 
   if (tipo === 'piatti') {
     const [riga] = await db()
       .select({ n: sql<number>`count(*)::int` })
       .from(ricette)
-      .where(and(...nelMazzo(esclusioni, await conviventi(utenteId))))
+      .where(and(...nelMazzo(p, await conviventi(utenteId))))
 
     totale = riga?.n ?? 0
   }

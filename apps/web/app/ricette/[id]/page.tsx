@@ -6,10 +6,11 @@ import { db, ricette } from '@prontooo/db'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { conviventi } from '@/lib/casa/archivio'
+import { adattamenti, siPuoFare } from '@/lib/cucina/strumenti'
 import { PREFISSO_CATALOGO, carteDi, laScelta } from '@/lib/mazzo/archivio'
 import { type Etichettatura, FASCE_MAZZO, NOME_FASCIA, NOME_PORTATA, PORTATE } from '@/lib/mazzo/etichette'
 import { NOME_STAGIONE, STAGIONI_ANNO } from '@/lib/mazzo/stagioni'
-import { leggiAlimenti } from '@/lib/profilo/leggi'
+import { leggiAlimenti, leggiProfilo } from '@/lib/profilo/leggi'
 import { conservazione, difficolta } from '@/lib/ricette/conserva'
 import { ingredientiDi, laVede } from '@/lib/ricette/mie'
 import { porzioniVere } from '@/lib/ricette/porzioni'
@@ -18,6 +19,7 @@ import { Icona, iconaDi } from '../../componenti/icone'
 import { Invia } from '../../componenti/invia'
 import { durata } from '../../componenti/navigazione'
 import { FotoPiatto } from '../../componenti/piatto'
+import { ComeLaFaiTu } from '../../componenti/strumenti'
 import { Avviso, Bollo, Pagina, Titolino } from '../../componenti/ui'
 import { scartaDallaScheda, tieniDallaScheda, togliScelta } from '../../mazzo/azioni'
 import { cancellaRicetta, correggiRicetta, rileggi } from '../azioni'
@@ -49,12 +51,13 @@ export default async function PaginaRicetta({
 
   if (!(await laVede(utenteId, numero))) notFound()
 
-  const [[ricetta], ingredienti, scelta, [carta], casa] = await Promise.all([
+  const [[ricetta], ingredienti, scelta, [carta], casa, suo] = await Promise.all([
     db().select().from(ricette).where(eq(ricette.id, numero)).limit(1),
     ingredientiDi(numero),
     laScelta(utenteId, PREFISSO_CATALOGO + numero),
     carteDi([numero]),
     conviventi(utenteId),
+    leggiProfilo(utenteId),
   ])
 
   if (!ricetta || !carta) notFound()
@@ -89,7 +92,10 @@ export default async function PaginaRicetta({
           valore: difficolta(ricetta.minutiTotali, ingredienti.length, ricetta.passaggi.length),
         }
       : null,
-    kcalTotali > 0 && usabile ? { nome: 'kcal a porzione', valore: `${aPorzione(ricetta.kcal)}` } : null,
+    // Di un fritto non si sa: l'olio scritto e' quello della padella.
+    kcalTotali > 0 && usabile && !ricetta.cotture?.includes('fritto')
+      ? { nome: 'kcal a porzione', valore: `${aPorzione(ricetta.kcal)}` }
+      : null,
     kcalTotali > 0 && usabile && ricetta.proteine !== null
       ? { nome: 'proteine a porzione', valore: `${aPorzione(ricetta.proteine)} g` }
       : null,
@@ -334,6 +340,16 @@ export default async function PaginaRicetta({
         ) : null}
 
         <Titolino>Come si fa</Titolino>
+        {siPuoFare(ricetta.cotture, suo?.strumenti) ? null : (
+          <Avviso className="mb-3">
+            Per questa ti manca uno strumento, quindi nel piano non la metto. Se ce l&rsquo;hai,{' '}
+            <Link href="/profilo?apri=cucina#cucina" className="font-bold underline underline-offset-4">
+              dimmelo nel profilo
+            </Link>
+            .
+          </Avviso>
+        )}
+        <ComeLaFaiTu voci={adattamenti(ricetta.cotture, suo?.strumenti)} className="mb-3" />
         {ricetta.passaggi.length === 0 ? (
           <Avviso tono="chiaro" className="bg-bianco">
             La fonte non pubblica i passaggi in modo leggibile. Aprila sul sito.

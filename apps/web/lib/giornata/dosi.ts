@@ -1,5 +1,7 @@
 import type { Alimento } from '@prontooo/db'
 
+import type { Limiti } from '../nutrizione/limiti'
+
 import type { Componente } from './modello'
 
 /**
@@ -47,6 +49,9 @@ import type { Componente } from './modello'
  */
 const TETTI: Record<string, number> = { grasso: 1.5, dolce: 1.5, frutta_secca: 1.8 }
 const TETTO = 2.5
+
+/** Per chi ha una dieta prescritta: li' si fermano solo gli errori. */
+const LARGHI: Limiti = { gruppi: TETTI, altri: TETTO }
 
 /**
  * I gruppi tenuti stretti, che sono anche quelli su cui le calorie non
@@ -99,14 +104,14 @@ function kcalPerGrammo(alimento: Alimento | null): number {
   return Number.isFinite(kcal) && kcal > 0 ? kcal / 100 : 0
 }
 
-function tettoDi(alimento: Alimento | null): number | null {
+function tettoDi(alimento: Alimento | null, limiti: Limiti): number | null {
   if (!alimento) return null
 
   const porzione = Number(alimento.quantita)
 
   if (!Number.isFinite(porzione) || porzione <= 0) return null
 
-  return porzione * (TETTI[alimento.gruppo] ?? TETTO)
+  return porzione * (limiti.gruppi[alimento.gruppo] ?? limiti.altri)
 }
 
 /**
@@ -126,6 +131,8 @@ function tettoDi(alimento: Alimento | null): number | null {
 export function dosiRagionevoli(
   componenti: Componente[],
   vocabolario: Map<number, Alimento>,
+  /** I tetti di chi mangia. Senza, quelli larghi uguali per tutti. */
+  limiti: Limiti = LARGHI,
 ): Componente[] {
   const righe: Riga[] = componenti.map((componente) => {
     const alimento =
@@ -135,7 +142,7 @@ export function dosiRagionevoli(
       componente,
       alimento,
       quantita: componente.quantita,
-      tetto: tettoDi(alimento),
+      tetto: tettoDi(alimento, limiti),
       kcalPerGrammo: kcalPerGrammo(alimento),
     }
   })
@@ -151,6 +158,21 @@ export function dosiRagionevoli(
     tolte += (riga.quantita - riga.tetto) * riga.kcalPerGrammo
     riga.quantita = riga.tetto
     ridotte.add(riga)
+  }
+
+  // Olio, burro e pesto nello stesso piatto stanno ognuno nel suo tetto e
+  // insieme fanno tre condimenti: per chi ha un limite conta la somma.
+  const condimenti = righe.filter((r) => r.alimento?.gruppo === 'grasso' && r.kcalPerGrammo > 5)
+  const insieme = condimenti.reduce((t, r) => t + r.quantita, 0)
+
+  if (limiti.condimento !== undefined && insieme > limiti.condimento) {
+    for (const riga of condimenti) {
+      const giusta = (riga.quantita * limiti.condimento) / insieme
+
+      tolte += (riga.quantita - giusta) * riga.kcalPerGrammo
+      riga.quantita = giusta
+      ridotte.add(riga)
+    }
   }
 
   // Secondo passaggio: quello che non vale la pena pesare diventa "q.b.".

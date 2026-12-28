@@ -11,7 +11,7 @@
  * una proposta che arriva dopo la domanda non serve a niente: la si legge
  * quando non c'e' piu' la casella da spuntare.
  */
-export const PASSI = ['corpo', 'movimento', 'salute', 'togliere', 'pasti', 'spesa', 'ricette'] as const
+export const PASSI = ['corpo', 'movimento', 'salute', 'togliere', 'cucina', 'pasti', 'spesa', 'ricette'] as const
 export type Passo = (typeof PASSI)[number]
 
 export const TITOLO: Record<Passo, string> = {
@@ -19,6 +19,7 @@ export const TITOLO: Record<Passo, string> = {
   movimento: 'Quanto ti muovi',
   salute: 'Come stai',
   togliere: 'Cosa non mangi',
+  cucina: 'Con cosa cucini',
   pasti: 'I tuoi pasti',
   spesa: 'Dove fai la spesa',
   ricette: 'Scegli cosa ti piace',
@@ -29,6 +30,7 @@ export const SOTTOTITOLO: Record<Passo, string> = {
   movimento: 'Il movimento e l’obiettivo decidono quanto mangi in un giorno.',
   salute: 'Se c’è qualcosa che già sai di te, scrivilo una volta sola: sposta il piano, e cambia la domanda dopo.',
   togliere: 'Quello che spunti qui non comparirà mai: né nei pasti, né fra le ricette da scegliere.',
+  cucina: 'Ti propongo solo quello che puoi fare davvero. I fornelli li do per scontati.',
   pasti: 'Quali preparo, per quanti, e quanto tempo hai per cucinare.',
   spesa: 'Leggo i volantini dei tuoi supermercati ogni settimana, e ti dico cosa prendere e dove.',
   ricette: 'A destra la tieni, a sinistra la scarti. Il piano pesca da quelle che tieni.',

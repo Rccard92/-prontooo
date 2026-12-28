@@ -8,7 +8,7 @@ import { alimenti, db, profilo, spesaSpuntati } from '@prontooo/db'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { conviventi } from '@/lib/casa/archivio'
-import { preparaGiorni, rifaiConLeOfferte } from '@/lib/giornata/componi'
+import { preparaGiorni, rifaiGiorni } from '@/lib/giornata/componi'
 import { eData, settimanaDi } from '@/lib/giornata/settimana'
 import { aggiungi } from '@/lib/dispensa/archivio'
 import { luogoPerReparto } from '@/lib/dispensa/modello'
@@ -127,7 +127,7 @@ export async function settimanaConLeOfferte(dati: FormData) {
   const chiesta = dati.get('settimana')
   const settimana = eData(chiesta) ? chiesta : lunediDi()
 
-  await rifaiConLeOfferte(utenteId, settimanaDi(settimana))
+  await rifaiGiorni(utenteId, settimanaDi(settimana), true)
   revalidatePath('/')
   redirect(`/spesa?${settimana === lunediDi() ? '' : 'settimana=prossima&'}fatta=1`)
 }

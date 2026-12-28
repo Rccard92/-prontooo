@@ -21,6 +21,9 @@ export const COTTURE = [
   'microonde',
   'friggitrice_aria',
   'robot',
+  // Non e' uno strumento: e' il fritto che in friggitrice ad aria non viene,
+  // perche' la pastella cola prima di fare la crosta.
+  'pastella',
 ] as const
 export type Cottura = (typeof COTTURE)[number]
 
@@ -62,6 +65,7 @@ const UN_SOFFRITTO =
 const PASSI_FRITTO =
   /\bfrigg(?:ere|ete|etel[aei]|eteli|i|ile|ili|iamo|ono)\b|\bfrittur[ae]\b|\bolio\s+(?:di\s+\w+\s+)?(?:ben\s+|molto\s+)?bollente\b|\babbondante olio (?:di semi|caldo|bollente|per)|\bimmerge\w+ nell['’ ]olio|\bfritt[oaei]\b/
 
+const PASTELLA = /\bpastella\b|\btempura\b|\bpastellat/
 const INGREDIENTE_FRITTO = /\bper\s+(?:la\s+)?(?:friggere|frittura)\b/
 
 const FORNO = /\bforno\b|\binforn|\bgratin(?!at[oa] a freddo)/
@@ -104,7 +108,10 @@ export function cottureDi(titolo: string, passaggi: string[], righe: string[] = 
     // una cotoletta infornata e' una cotoletta al forno.
     (TITOLO_FRITTO.test(nome) && !trovate.has('forno') && !conAria)
 
-  if (fritto && !TITOLO_NON_FRITTO.test(nome)) trovate.add('fritto')
+  if (fritto && !TITOLO_NON_FRITTO.test(nome)) {
+    trovate.add('fritto')
+    if (PASTELLA.test(tutto)) trovate.add('pastella')
+  }
 
   // Sciogliere il burro al microonde non fa una ricetta al microonde: conta
   // solo se e' nel titolo o se non c'e' altro.

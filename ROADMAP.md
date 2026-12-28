@@ -408,7 +408,8 @@ Fase 10 La casa condivisa      →  fatta
 Fase 11 Quanto costa           →  fatta
 Fase 12 Ricette tue e batch    →  fatta, senza raccolte e senza import dai social
 Fase 13 Le foto                →  fatta, da provare con foto vere
-Fase 14 Supermercati e design  →  fatta, da provare sui volantini veri
+Fase 14 Supermercati e design  →  fatta; Lidl si legge da solo, Conad ed Eurospin in prova
+Fase 15 Strumenti e peso       →  fatta: con cosa cucini, porzioni sul corpo, niente fritti
 
 Le fasi 9-13 sono state scritte insieme, su richiesta esplicita, e provate col modello finto e
 il telefono simulato. Restano da provare sul telefono vero: la fotocamera, la lettura delle foto

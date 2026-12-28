@@ -2,14 +2,16 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { and, eq, gt, inArray, lte } from 'drizzle-orm'
 
-import { alimenti, db, giornataPasti, giornate } from '@prontooo/db'
+import { alimenti, db, giornataPasti, giornate, ricette } from '@prontooo/db'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { gruppiDi } from '@/lib/cibo'
+import { adattamenti } from '@/lib/cucina/strumenti'
 import { alternativeDei, chiaveComponente } from '@/lib/nutrizione/alternative'
 import { offertePerAlimenti } from '@/lib/offerte/archivio'
 import { kcalDeiPasti, oggi } from '@/lib/giornata/componi'
 import { chiaviTenute } from '@/lib/giornata/dalMazzo'
+import { numeroDiRicetta } from '@/lib/giornata/daRicetta'
 import { sposta } from '@/lib/giornata/settimana'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 import { conservazione, difficolta } from '@/lib/ricette/conserva'
@@ -31,6 +33,7 @@ import {
 import { Icona, eIcona } from '../../componenti/icone'
 import { durata } from '../../componenti/navigazione'
 import { FotoPiatto } from '../../componenti/piatto'
+import { ComeLaFaiTu } from '../../componenti/strumenti'
 import { Avviso, Bollo, Pagina, Riquadro, Torna } from '../../componenti/ui'
 
 import { AiutiCucina } from './cucina'
@@ -73,7 +76,8 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
   const ids = pasto.previsti.map((c) => c.alimentoId).filter((i): i is number => i !== null)
 
   const data = riga.data
-  const [ricetta, alternative, offerte, kcalPer, tenute, prezzi, suo, gruppi, copie] =
+  const numero = numeroDiRicetta(pasto.ricettaLibro)
+  const [ricetta, alternative, offerte, kcalPer, tenute, prezzi, suo, gruppi, copie, cotture] =
     await Promise.all([
       ricettaDelPasto(pasto.fascia, pasto.previsti, pasto.ricettaLibro),
       alternativeDei(utenteId, [pasto]),
@@ -102,6 +106,9 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
                 lte(giornate.data, sposta(data, 4)),
               ),
             ),
+      numero === null
+        ? Promise.resolve([])
+        : db().select({ cotture: ricette.cotture }).from(ricette).where(eq(ricette.id, numero)),
     ])
 
   const kcal = kcalPer.get(pasto.id) ?? 0
@@ -395,6 +402,8 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
             sapere cosa viene dopo dovevi toccare, e per rileggere una riga
             dovevi tornare indietro - con le mani sporche, che e' proprio il
             momento in cui il telefono non lo vuoi toccare. */}
+        <ComeLaFaiTu voci={adattamenti(cotture[0]?.cotture, suo?.strumenti)} />
+
         {ricetta.passi.length > 0 ? (
           <Riquadro icona="pentola" titolo="Come si fa">
             <ol className="flex flex-col gap-6">

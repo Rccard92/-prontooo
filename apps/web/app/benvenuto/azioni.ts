@@ -9,6 +9,7 @@ import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { type Passo, prossimo } from '@/lib/benvenuto/passi'
 import { oggi, preparaGiorni } from '@/lib/giornata/componi'
 import { settimanaDi, sposta } from '@/lib/giornata/settimana'
+import { leggiStrumenti } from '@/lib/cucina/strumenti'
 import { leggiCosaTogliere } from '@/lib/nutrizione/attenuazioni'
 import { erroreLink, leggiSupermercati } from '@/lib/offerte/insegne'
 import { FASCE } from '@/lib/ricette/fasce'
@@ -110,6 +111,10 @@ export async function salvaCondizioni(dati: FormData) {
   )
 
   await scrivi({ condizioni, regoleSpente }, 'salute')
+}
+
+export async function salvaCucina(dati: FormData) {
+  await scrivi({ strumenti: leggiStrumenti((campo) => dati.get(campo)) }, 'cucina')
 }
 
 export async function salvaPasti(dati: FormData) {
