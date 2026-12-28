@@ -13,6 +13,11 @@ import {
   settimana,
 } from '@/lib/giornata/componi'
 import { chiaviTenute } from '@/lib/giornata/dalMazzo'
+import { proposteInArrivo } from '@/lib/giornata/preparati'
+import { type Domanda, domandeAperte, titoliDi } from '@/lib/gusti/archivio'
+import { listaAttiva } from '@/lib/lista/archivio'
+import { conteggio } from '@/lib/mazzo/archivio'
+import { PER_COMINCIARE, type PastoGrande } from '@/lib/mazzo/etichette'
 import { eData, giornoPerEsteso, quando, settimanaDi } from '@/lib/giornata/settimana'
 import { NOME_TIPO_GIORNO, TIPI_GIORNO, type TipoGiorno } from '@/lib/giornata/modello'
 import { NOME_FASCIA, eFascia } from '@/lib/ricette/fasce'
@@ -32,6 +37,9 @@ import {
 } from './azioni-giornata'
 import { Calendario } from './componenti/calendario'
 import { Contatore } from './componenti/contatore'
+import { PranziECene } from './componenti/pranzi-cene'
+import { TiPiace } from './componenti/ti-piace'
+import { rifaiDaOggi } from './profilo/azioni'
 import { Fiore } from './componenti/fiore'
 import { Icona, type NomeIcona, eIcona } from './componenti/icone'
 import { Invia } from './componenti/invia'
@@ -358,6 +366,9 @@ export default async function Oggi({
   let kcal = new Map<number, number>()
   let tenute = new Set<string>()
   let senzaStrumenti = false
+  let domande: Domanda[] = []
+  let titoli = new Map<number, string>()
+  let mazzo: { tenute: Record<string, number>; mancano: PastoGrande[]; daRifare: boolean } | null = null
 
   const utente = await utenteCorrente()
 
@@ -367,8 +378,29 @@ export default async function Oggi({
 
   try {
     giorno = await leggiGiornata(utenteId, data)
-    senzaStrumenti = !(await leggiProfilo(utenteId))?.strumenti
-    giorniSettimana = await settimana(utenteId, settimanaDi(data))
+    const [p, lista] = await Promise.all([leggiProfilo(utenteId), listaAttiva(utenteId)])
+
+    senzaStrumenti = !p?.strumenti
+    ;[giorniSettimana, domande] = await Promise.all([
+      settimana(utenteId, settimanaDi(data)),
+      domandeAperte(utenteId),
+    ])
+    titoli = await titoliDi(domande.slice(0, 1).map((d) => d.pasto))
+
+    // Chi segue la dieta del nutrizionista non pesca dal mazzo.
+    if (lista?.origine !== 'pdf') {
+      const attive = (['pranzo', 'cena'] as const).filter(
+        (f) => !p || p.fasceAttive.length === 0 || p.fasceAttive.includes(f),
+      )
+      const tenute = (await conteggio(utenteId, 'piatti')).perFascia
+      const mancano = attive.filter((f) => (tenute[f] ?? 0) < PER_COMINCIARE[f])
+
+      mazzo = {
+        tenute,
+        mancano,
+        daRifare: mancano.length === 0 && (await proposteInArrivo(utenteId)) >= 3,
+      }
+    }
 
     if (giorno) {
       const previsti = giorno.pasti.filter((p) => p.stato === 'previsto')
@@ -492,6 +524,50 @@ export default async function Oggi({
         </Link>
       ) : null}
 
+      {domande[0] ? (
+        <TiPiace className="mt-5" nome={domande[0].nome} altre={domande.length - 1}>
+          Sta in{' '}
+          <Link href={`/cucina/${domande[0].pasto}`} className="font-bold underline underline-offset-4">
+            {titoli.get(domande[0].pasto) ?? 'un piatto che ti ho preparato'}
+          </Link>
+          , {domande[0].data === oggi() ? 'oggi' : giornoPerEsteso(domande[0].data).toLowerCase()} a{' '}
+          {eFascia(domande[0].fascia) ? NOME_FASCIA[domande[0].fascia].toLowerCase() : domande[0].fascia}. Non
+          te l&rsquo;ho mai chiesto: se è no, lo cambio adesso.
+        </TiPiace>
+      ) : null}
+
+      {mazzo && mazzo.mancano.length > 0 && !passato ? (
+        <section className="mt-5">
+          <h2 className="font-marchio text-xl leading-tight font-bold tracking-[-0.02em]">
+            {mazzo.mancano.length === 2
+              ? 'Mancano i tuoi pranzi e le tue cene'
+              : mazzo.mancano[0] === 'pranzo'
+                ? 'Mancano i tuoi pranzi'
+                : 'Mancano le tue cene'}
+          </h2>
+          <p className="mt-1 mb-3 text-[0.9375rem] text-fumo">
+            Con otto a testa la settimana gira sulle tue ricette. Finché non ci sono, i buchi li riempio io
+            e te lo scrivo sopra.
+          </p>
+          <PranziECene tenute={mazzo.tenute} fasce={mazzo.mancano} />
+        </section>
+      ) : null}
+
+      {mazzo?.daRifare && !passato ? (
+        <form action={rifaiDaOggi} className="scheda mt-5 p-5">
+          <h2 className="font-marchio text-xl leading-tight font-bold tracking-[-0.02em]">
+            Adesso le tue ricette bastano
+          </h2>
+          <p className="mt-1 mb-4 text-[0.9375rem] text-fumo">
+            Nei giorni già pronti ci sono ancora piatti scelti da me. Li rifaccio con i tuoi: quello che hai
+            mangiato non si tocca.
+          </p>
+          <Invia attesa="Rifaccio i pasti…" className="bottone w-full">
+            Metti le mie ricette
+          </Invia>
+        </form>
+      ) : null}
+
       {scoperte.length > 0 ? (
         <Avviso className="mt-5" icona="calendario">
           <strong>Questo mese ti manca qualcosa.</strong>{' '}
@@ -536,7 +612,7 @@ export default async function Oggi({
         <>
           <Titolino accanto={`${giorno.pasti.length} pasti`}>{eOggi ? 'I pasti di oggi' : 'I pasti'}</Titolino>
 
-          {proposte > 0 && !passato ? (
+          {proposte > 0 && !passato && (mazzo?.mancano.length ?? 0) === 0 && !mazzo?.daRifare ? (
             // Si dichiara: "nel piano entra solo quello che hai tenuto" e' la
             // promessa, e finche' il mazzo e' corto non si puo' mantenere da
             // sola.

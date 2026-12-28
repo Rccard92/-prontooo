@@ -5,21 +5,22 @@ import { type PointerEvent, useCallback, useEffect, useRef, useState } from 'rea
 
 import type { Carta } from '@/lib/mazzo/archivio'
 import {
+  DA_SFOGLIARE,
   type Etichettatura,
   type FasciaMazzo,
   MAZZI,
   NOME_FASCIA,
   NOME_PORTATA,
+  type PastoGrande,
   type Portata,
   type TipoMazzo,
 } from '@/lib/mazzo/etichette'
 import { NOME_STAGIONE, STAGIONI_ANNO, type Stagione } from '@/lib/mazzo/stagioni'
 
-
 import { Icona, type NomeIcona } from '../../componenti/icone'
 import { FotoPiatto } from '../../componenti/piatto'
 import { Avviso, Vuoto } from '../../componenti/ui'
-import { altreCarte, annullaCarta, salvaCarta } from '../azioni'
+import { altreCarte, annullaCarta, rispondi, salvaCarta } from '../azioni'
 
 /** Quanto bisogna trascinare perche' valga come decisione. */
 const SOGLIA = 110
@@ -30,10 +31,13 @@ type Fatta = { carta: Carta; etichette: Etichettatura; voluta: boolean }
 
 export function Sfoglia({
   tipo,
+  pasto = null,
   iniziali,
   benvenuto = false,
 }: {
   tipo: TipoMazzo
+  /** Solo pranzi o solo cene. */
+  pasto?: PastoGrande | null
   iniziali: Carta[]
   benvenuto?: boolean
 }) {
@@ -51,6 +55,14 @@ export function Sfoglia({
   // che ce ne siano ancora in mano.
   const [esaurito, setEsaurito] = useState(iniziali.length === 0)
   const [trascino, setTrascino] = useState(false)
+  // Gli ingredienti di cui adesso so qualcosa: quelli a cui hai risposto, e
+  // quelli dentro le carte che hai tenuto.
+  const [saputi, setSaputi] = useState<ReadonlySet<string>>(new Set())
+  const [risposta, setRisposta] = useState<{ chiave: string; nome: string } | null>(null)
+  const [nota, setNota] = useState<string | null>(null)
+  // Le carte chieste prima del "no" possono arrivare dopo: si guardano anche
+  // quelle.
+  const rifiutati = useRef(new Set<string>())
 
   const partenza = useRef<number | null>(null)
   const chiedendo = useRef(false)
@@ -85,12 +97,17 @@ export function Sfoglia({
 
       try {
         const inViaggio = [...inMano.map((c) => c.chiave), ...salvataggi.current.keys()]
-        const nuove = await altreCarte(tipo, inViaggio)
+        const nuove = await altreCarte(tipo, inViaggio, pasto)
 
         setCoda((attuale) => {
           const gia = new Set(attuale.map((c) => c.chiave))
 
-          return [...attuale, ...nuove.filter((c) => !gia.has(c.chiave))]
+          return [
+            ...attuale,
+            ...nuove.filter(
+              (c) => !gia.has(c.chiave) && !c.nuovi.some((n) => rifiutati.current.has(n)),
+            ),
+          ]
         })
 
         if (nuove.length === 0) setEsaurito(true)
@@ -98,7 +115,7 @@ export function Sfoglia({
         chiedendo.current = false
       }
     },
-    [tipo],
+    [tipo, pasto],
   )
 
   // Quando in mano ne restano poche se ne chiedono altre. Sta in un effetto e
@@ -124,6 +141,10 @@ export function Sfoglia({
       const fatta: Fatta = { carta: corrente, etichette, voluta }
 
       setUscita(voluta ? 'si' : 'no')
+      setNota(null)
+
+      // Tenere una ricetta vale come un si' a quello che ha dentro.
+      if (voluta && corrente.nuovi.length > 0) setSaputi((s) => new Set([...s, ...corrente.nuovi]))
 
       const salvataggio = salvaCarta(tipo, corrente.chiave, voluta, etichette)
         .catch(() => false)
@@ -146,6 +167,41 @@ export function Sfoglia({
     },
     [corrente, etichette, uscita, tipo],
   )
+
+  const domanda =
+    corrente && risposta?.chiave !== corrente.chiave
+      ? (corrente.nuovi.find((n) => !saputi.has(n)) ?? null)
+      : null
+
+  async function rispondiA(nome: string, piace: boolean) {
+    if (!corrente || uscita) return
+
+    setSaputi((s) => new Set([...s, nome]))
+    setNota(null)
+
+    if (piace) {
+      setRisposta({ chiave: corrente.chiave, nome })
+    } else {
+      rifiutati.current.add(nome)
+      setUscita('no')
+      window.setTimeout(() => {
+        setCoda((attuale) => attuale.filter((c) => !c.nuovi.includes(nome)))
+        setUscita(null)
+        setDx(0)
+      }, 200)
+    }
+
+    const cambiati = await rispondi(nome, piace).catch(() => null)
+
+    if (cambiati === null) setAvviso(`Non sono riuscito a salvare la risposta su «${nome}». Riprova dal profilo.`)
+    else if (!piace) {
+      setNota(
+        cambiati > 0
+          ? `${nome}: non te lo propongo più. Ho cambiato anche ${cambiati === 1 ? 'un pasto già pronto' : `${cambiati} pasti già pronti`}.`
+          : `${nome}: non te lo propongo più.`,
+      )
+    }
+  }
 
   const riporta = useCallback(async () => {
     if (!ultima || uscita) return
@@ -235,7 +291,7 @@ export function Sfoglia({
         <Link href={ritorno} className="tondo" aria-label={benvenuto ? 'Basta così' : 'Le tue ricette'}>
           <Icona nome={benvenuto ? 'spunta' : 'indietro'} strokeWidth={2.4} />
         </Link>
-        <h1 className="min-w-0 flex-1 truncate font-marchio text-xl font-bold tracking-[-0.025em]">{mazzo.titolo}</h1>
+        <h1 className="min-w-0 flex-1 truncate font-marchio text-xl font-bold tracking-[-0.025em]">{pasto ? DA_SFOGLIARE[pasto].titolo : mazzo.titolo}</h1>
         <p className="cifre flex shrink-0 gap-1.5 text-sm font-bold" aria-label={`${conto.si} tenute, ${conto.no} scartate`}>
           <span className="pillola bg-basilico-tenue text-basilico-scuro">
             <Icona nome="cuore" className="size-3.5" />
@@ -249,6 +305,11 @@ export function Sfoglia({
       </header>
 
       <main className="relative mx-auto max-w-md px-5 pt-5">
+        {nota ? (
+          <Avviso tono="verde" icona="spunta" className="mb-6">
+            {nota}
+          </Avviso>
+        ) : null}
         {corrente && etichette ? (
           <div className="relative">
             {/* Le carte sotto: si vede che il mazzo continua. */}
@@ -288,6 +349,28 @@ export function Sfoglia({
                 <p className="cifre mt-1.5 text-[0.9375rem] text-fumo">{corrente.dettagli.join(' · ')}</p>
 
                 {combinazione ? null : <Ingredienti righe={corrente.ingredienti} />}
+
+                {domanda ? (
+                  <div className="mt-4 rounded-[1.25rem] bg-limone-tenue p-4">
+                    <p className="leading-snug font-bold">{domanda}: ti piace?</p>
+                    <p className="mt-0.5 text-sm leading-snug">
+                      Non te l&rsquo;ho mai chiesto. Se è no, non te lo propongo più.
+                    </p>
+                    <div className="mt-3 grid grid-cols-2 gap-2">
+                      <button type="button" onClick={() => void rispondiA(domanda, true)} className="gettone justify-center bg-bianco">
+                        Sì
+                      </button>
+                      <button type="button" onClick={() => void rispondiA(domanda, false)} className="gettone justify-center bg-bianco">
+                        No
+                      </button>
+                    </div>
+                  </div>
+                ) : risposta?.chiave === corrente.chiave ? (
+                  <p className="mt-4 flex items-center gap-2 text-[0.9375rem] font-bold text-basilico-scuro">
+                    <Icona nome="spunta" className="size-4.5" strokeWidth={2.6} />
+                    {risposta.nome}: segnato.
+                  </p>
+                ) : null}
 
                 <Riga titolo="Quando la mangi">
                   {mazzo.fasce.map((f) => (

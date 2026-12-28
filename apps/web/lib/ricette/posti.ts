@@ -1,4 +1,5 @@
 import type { PostoRicetta } from '@prontooo/db'
+import { etichetteRicetta } from '@prontooo/db/alimenti'
 
 import { parole, radice } from './normalizza'
 
@@ -152,7 +153,12 @@ export function converti(
     // Meno di due posti veri non e' una ricetta: e' un alimento con un titolo
     // sopra, e nel ricettario non ci deve entrare.
     posti: obbligatori.length >= minimi ? posti : [],
-    etichette: [...new Set(alimenti.flatMap((i) => i.etichette))].sort(),
+    // Contano anche le righe libere: il brodo di carne non si pesa, ma il
+    // risotto non e' piu' vegetariano.
+    etichette: etichetteRicetta(
+      ingredienti.filter((i) => i.tipo === 'alimento').map((i) => i.etichette),
+      liberi,
+    ),
     liberi,
     affidabile,
   }

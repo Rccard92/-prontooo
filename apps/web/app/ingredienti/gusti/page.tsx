@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { asc } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 
 import { alimenti as tabellaAlimenti, db } from '@prontooo/db'
 
@@ -75,6 +75,8 @@ export default async function Gusti({
         occasionale: tabellaAlimenti.occasionale,
       })
       .from(tabellaAlimenti)
+      // Quelli aggiunti da soli stanno solo dentro le ricette.
+      .where(eq(tabellaAlimenti.stimato, false))
       .orderBy(asc(tabellaAlimenti.nome)),
     leggiProfilo(utenteId),
   ])

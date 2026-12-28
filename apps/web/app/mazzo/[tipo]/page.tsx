@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
 import { prossimeCarte } from '@/lib/mazzo/archivio'
-import { eTipoMazzo } from '@/lib/mazzo/etichette'
+import { ePastoGrande, eTipoMazzo } from '@/lib/mazzo/etichette'
 
 import { Sfoglia } from './sfoglia'
 
@@ -13,15 +13,16 @@ export default async function PaginaMazzo({
   searchParams,
 }: {
   params: Promise<{ tipo: string }>
-  searchParams: Promise<{ benvenuto?: string }>
+  searchParams: Promise<{ benvenuto?: string; pasto?: string }>
 }) {
   const { tipo } = await params
-  const benvenuto = (await searchParams).benvenuto === '1'
+  const { benvenuto, pasto: chiesto } = await searchParams
+  const pasto = tipo === 'piatti' && ePastoGrande(chiesto) ? chiesto : null
 
   if (!eTipoMazzo(tipo)) notFound()
 
   const utenteId = await utenteObbligatorio()
-  const carte = await prossimeCarte(utenteId, tipo, [], 12)
+  const carte = await prossimeCarte(utenteId, tipo, [], 12, pasto)
 
-  return <Sfoglia tipo={tipo} iniziali={carte} benvenuto={benvenuto} />
+  return <Sfoglia tipo={tipo} pasto={pasto} iniziali={carte} benvenuto={benvenuto === '1'} />
 }

@@ -55,9 +55,17 @@ export async function NonMiPiace({
   daEvitare: string[]
   esclusioni: string[]
 }) {
-  const { per, tutte } = await quanteRicette()
+  const [{ per, tutte }, aggiunti] = await Promise.all([
+    quanteRicette(),
+    db()
+      .select({ nome: alimenti.nome, gruppo: alimenti.gruppo, etichette: alimenti.etichette })
+      .from(alimenti)
+      .where(eq(alimenti.stimato, true)),
+  ])
   // Chi ha gia' tolto il pesce non deve togliere anche il merluzzo.
-  const voci = SI_TOLGONO.filter((v) => ammesso(v, esclusioni))
+  const voci = [...SI_TOLGONO, ...aggiunti]
+    .filter((v) => ammesso(v, esclusioni))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'it'))
   const nomi = new Set(voci.map((v) => v.nome))
 
   return (

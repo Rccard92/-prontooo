@@ -99,7 +99,7 @@ ${elenco}
 REGOLE
 - "alimento": la riga e' uno di quelli del vocabolario. Scrivi il nome ESATTO come compare sopra, e i grammi convertiti.
 - "libero": la riga insaporisce e non fa il piatto. Sale, pepe, aglio, cipolla per il soffritto, erbe aromatiche, spezie, zenzero, peperoncino, lievito, acqua, brodo, vino, mirin, aceto, limone e lime spremuti, senape, capperi, olive per condire, concentrato di pomodoro, scorze, coloranti, estratti, sriracha, wasabi, harissa. Si scrive e non si pesa: alimento null, grammi null.
-  ATTENZIONE: non e' mai libero niente che porti glutine, lattosio, pesce o frutta a guscio - farina, pangrattato, panko, pane, pasta sfoglia, pasta fillo, besciamella, salsa di soia, salsa teriyaki, salsa Worcestershire, miso, panna, burro, formaggi. **Quelli cercali nel vocabolario**, ci sono quasi tutti.
+  ATTENZIONE: non e' mai libero niente che porti glutine, lattosio, uova, pesce, crostacei, frutta a guscio, arachidi, soia o sesamo, e nemmeno la carne - farina, pangrattato, panko, pane, pasta sfoglia, pasta fillo, besciamella, salsa di soia, salsa teriyaki, salsa Worcestershire, miso, panna, burro, formaggi. **Quelli cercali nel vocabolario**, ci sono quasi tutti.
 - "sconosciuto": la riga e' un alimento vero ma nel vocabolario non c'e' niente che gli somigli. Alimento null.
 
 COME CONVERTIRE
@@ -165,29 +165,12 @@ export function abbinaAlVocabolario(
   lette: RigaLetta[],
   vocabolario: VoceVocabolario[],
 ): IngredienteRiconosciuto[] {
-  const perNome = new Map(vocabolario.map((v) => [v.nome.toLowerCase(), v]))
-
-  // Le stesse parole in un altro ordine sono lo stesso alimento. Il modello
-  // a volte scrive "olio di oliva extravergine" perche' cosi' era scritto
-  // nella ricetta, e il vocabolario dice "Olio extravergine di oliva": prima
-  // quella riga finiva fra le sconosciute, e con lei cadeva tutta la ricetta.
-  const perParole = new Map(vocabolario.map((v) => [parole(v.nome), v]))
-
-  // Il terzo livello, e quello che riscatta piu' ricette: singolari e plurali.
-  // Il vocabolario dice "Cipolla" e le ricette scrivono "Cipolle", dice
-  // "Carote" e la ricetta scrive "Carota". Erano righe sconosciute su alimenti
-  // che stavano li' da sempre, e una riga sconosciuta fa cadere la ricetta
-  // intera.
-  const perRadice = new Map(vocabolario.map((v) => [radice(v.nome), v]))
+  const cerca = cercaNel(vocabolario)
   const perPosizione = new Map(lette.map((l) => [l.posizione, l]))
 
   return righe.map((grezza, i) => {
     const letta = perPosizione.get(i)
-    const trovato = letta?.alimento
-      ? (perNome.get(letta.alimento.toLowerCase()) ??
-        perParole.get(parole(letta.alimento)) ??
-        perRadice.get(radice(letta.alimento)))
-      : undefined
+    const trovato = letta?.alimento ? cerca(letta.alimento) : undefined
 
     // Una riga saltata dal modello, o un nome che nel vocabolario non c'e':
     // e' sconosciuta, non e' libera. La differenza conta - "libera" vuol dire
@@ -210,6 +193,27 @@ export function abbinaAlVocabolario(
       tipo: 'alimento' as const,
     }
   })
+}
+
+/** Cerca un alimento per nome, tollerando ordine delle parole e plurali. */
+export function cercaNel<T extends { nome: string }>(vocabolario: T[]): (nome: string) => T | undefined {
+  const perNome = new Map(vocabolario.map((v) => [v.nome.toLowerCase(), v]))
+
+  // Le stesse parole in un altro ordine sono lo stesso alimento. Il modello
+  // a volte scrive "olio di oliva extravergine" perche' cosi' era scritto
+  // nella ricetta, e il vocabolario dice "Olio extravergine di oliva": prima
+  // quella riga finiva fra le sconosciute, e con lei cadeva tutta la ricetta.
+  const perParole = new Map(vocabolario.map((v) => [parole(v.nome), v]))
+
+  // Il terzo livello, e quello che riscatta piu' ricette: singolari e plurali.
+  // Il vocabolario dice "Cipolla" e le ricette scrivono "Cipolle", dice
+  // "Carote" e la ricetta scrive "Carota". Erano righe sconosciute su alimenti
+  // che stavano li' da sempre, e una riga sconosciuta fa cadere la ricetta
+  // intera.
+  const perRadice = new Map(vocabolario.map((v) => [radice(v.nome), v]))
+
+  return (nome) =>
+    perNome.get(nome.toLowerCase()) ?? perParole.get(parole(nome)) ?? perRadice.get(radice(nome))
 }
 
 /**

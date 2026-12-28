@@ -3,11 +3,13 @@ import { and, asc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm'
 import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@prontooo/db'
 import { SENZA_LATTOSIO, eOccasionale } from '@prontooo/db/alimenti'
 
+import { PREFISSO_CATALOGO } from './chiavi'
 import { COMBINAZIONI, PREFISSO_COMBO, combinazioneDa } from './combinazioni'
 import {
   type Etichettatura,
   FASCE_MAZZO,
   type FasciaMazzo,
+  type PastoGrande,
   type TipoMazzo,
   propostaPerRicetta,
   pulisci,
@@ -16,13 +18,14 @@ import { propostaStagioni } from './stagioni'
 import { conviventi } from '../casa/archivio'
 import { gruppiDi } from '../cibo'
 import { type MieiStrumenti, impossibiliCon, senzaFriggere } from '../cucina/strumenti'
+import { noti, stimati } from '../gusti/noti'
+import { daChiedere } from '../gusti/nuovi'
 import { ammesso, categorie, nonMangia, singoli } from '../nutrizione/esclusioni'
 import { PORZIONE_LEGGERA, QUOTA_GRASSI, vuoleDimagrire } from '../nutrizione/limiti'
 import { leggiProfilo } from '../profilo/leggi'
 import { porzioniVere } from '../ricette/porzioni'
 
-/** Lo stesso prefisso di `ricettario/scelta.ts` e `giornata/daRicetta.ts`. */
-export const PREFISSO_CATALOGO = 'catalogo-'
+export { PREFISSO_CATALOGO }
 
 /**
  * Le portate che il mazzo dei piatti mostra. I dolci restano fuori: nei cinque
@@ -51,9 +54,20 @@ export type Carta = {
   /** Le famiglie da disegnare quando la foto non c'e'. */
   gruppi: string[]
   proposta: Etichettatura
+  /** Gli ingredienti che non ti ho mai chiesto, dal piu' strano. */
+  nuovi: string[]
 }
 
-function cartaDaCombinazione(id: string): Carta | null {
+/** Quello che serve per sapere cosa chiedere: cosa sai gia', e cosa e' stimato. */
+type Sapere = { noti: Set<string>; stimati: Set<string> }
+
+async function sapere(utenteId: number): Promise<Sapere> {
+  const [a, b] = await Promise.all([noti(utenteId), stimati()])
+
+  return { noti: a, stimati: b }
+}
+
+function cartaDaCombinazione(id: string, sa?: Sapere): Carta | null {
   const c = combinazioneDa(PREFISSO_COMBO + id)
 
   if (!c) return null
@@ -69,6 +83,7 @@ function cartaDaCombinazione(id: string): Carta | null {
     ],
     ingredienti: c.alimenti.map((a) => a.nome),
     gruppi: gruppiDi(c.alimenti.map((a) => a.nome)),
+    nuovi: sa ? daChiedere(c.alimenti.map((a) => a.nome), sa.noti, sa.stimati) : [],
     proposta: {
       fasce: [...c.fasce],
       portata: null,
@@ -225,8 +240,10 @@ export async function prossimeCarte(
   tipo: TipoMazzo,
   inViaggio: string[],
   quante: number,
+  /** Solo quelle da pranzo, o solo quelle da cena. Nullo = tutte. */
+  pasto: PastoGrande | null = null,
 ): Promise<Carta[]> {
-  const p = await leggiProfilo(utenteId)
+  const [p, sa] = await Promise.all([leggiProfilo(utenteId), sapere(utenteId)])
   const esclusioni = nonMangia(p)
 
   if (tipo === 'leggeri') {
@@ -243,7 +260,7 @@ export async function prossimeCarte(
     // fondo: prima si riempie il mazzo di colazioni da tutti i giorni.
     return (vuoleDimagrire(p) ? restano.sort((a, b) => Number(daFesta(a)) - Number(daFesta(b))) : restano)
       .slice(0, quante)
-      .map((c) => cartaDaCombinazione(c.id))
+      .map((c) => cartaDaCombinazione(c.id, sa))
       .filter((c): c is Carta => c !== null)
   }
 
@@ -259,6 +276,7 @@ export async function prossimeCarte(
       and(
         // Solo quelle che il piano sa usare: ingredienti capiti e grammi.
         ...nelMazzo(p, await conviventi(utenteId)),
+        pasto ? perPasto(pasto) : undefined,
         esclusi.length > 0 ? notInArray(ricette.id, esclusi) : undefined,
         sql`not exists (
           select 1 from ${sceltePiatti}
@@ -279,7 +297,30 @@ export async function prossimeCarte(
     )
     .limit(quante)
 
-  return carte(righe, p?.strumenti)
+  return carte(righe, p?.strumenti, sa)
+}
+
+/**
+ * Pranzo e cena si sfogliano separati, con la stessa regola della proposta: a
+ * pranzo i primi e i piatti unici, a cena secondi, contorni e i piatti unici
+ * senza pasta ne' riso.
+ *
+ * Un secondo a pranzo si puo' mettere lo stesso: la carta della cena ce l'ha
+ * gia' acceso in tutti e due.
+ */
+function perPasto(pasto: PastoGrande) {
+  const conCereale = sql`exists (
+    select 1 from ${ricettaIngredienti}
+    join ${alimenti} on ${alimenti.id} = ${ricettaIngredienti.alimentoId}
+    where ${ricettaIngredienti.ricettaId} = ${ricette.id} and ${alimenti.gruppo} = 'cereale'
+  )`
+
+  return pasto === 'pranzo'
+    ? inArray(ricette.ruolo, ['primo', 'piatto_unico'])
+    : or(
+        inArray(ricette.ruolo, ['secondo', 'contorno']),
+        and(eq(ricette.ruolo, 'piatto_unico'), sql`not ${conCereale}`),
+      )
 }
 
 const CAMPI_CARTA = {
@@ -315,7 +356,7 @@ export async function carteDi(ids: number[]): Promise<Carta[]> {
   return carte(await db().select(CAMPI_CARTA).from(ricette).where(inArray(ricette.id, buoni)))
 }
 
-async function carte(righe: RigaCarta[], strumenti?: MieiStrumenti): Promise<Carta[]> {
+async function carte(righe: RigaCarta[], strumenti?: MieiStrumenti, sa?: Sapere): Promise<Carta[]> {
   if (righe.length === 0) return []
 
   const ingredienti = await db()
@@ -355,6 +396,13 @@ async function carte(righe: RigaCarta[], strumenti?: MieiStrumenti): Promise<Car
       ],
       ingredienti: sue.map((i) => i.riga),
       gruppi: [...new Set(gruppi)],
+      nuovi: sa
+        ? daChiedere(
+            sue.map((i) => i.alimento),
+            sa.noti,
+            sa.stimati,
+          )
+        : [],
       proposta: {
         ...propostaPerRicetta(r.ruolo, gruppi),
         stagioni: propostaStagioni(
@@ -454,7 +502,7 @@ export async function dimentica(utenteId: number, chiave: string): Promise<void>
 export type Conteggio = {
   viste: number
   volute: number
-  /** Quante volute per fascia. */
+  /** Quante volute per fascia, senza i contorni. */
   perFascia: Record<string, number>
   lavoro: number
   /** Quante carte restano da vedere. */
@@ -466,14 +514,21 @@ export async function conteggio(utenteId: number, tipo: TipoMazzo): Promise<Cont
   const prefisso = tipo === 'leggeri' ? PREFISSO_COMBO : PREFISSO_CATALOGO
 
   const scelte = await db()
-    .select({ voluta: sceltePiatti.voluta, fasce: sceltePiatti.fasce, lavoro: sceltePiatti.lavoro })
+    .select({
+      voluta: sceltePiatti.voluta,
+      fasce: sceltePiatti.fasce,
+      portata: sceltePiatti.portata,
+      lavoro: sceltePiatti.lavoro,
+    })
     .from(sceltePiatti)
     .where(and(eq(sceltePiatti.utenteId, utenteId), sql`${sceltePiatti.chiave} like ${prefisso + '%'}`))
 
   const perFascia: Record<string, number> = {}
 
   for (const s of scelte) {
-    if (!s.voluta) continue
+    // Un contorno accompagna, non fa la cena: contarlo direbbe "hai otto cene"
+    // a chi ha otto insalate.
+    if (!s.voluta || s.portata === 'contorno') continue
     for (const f of s.fasce) perFascia[f] = (perFascia[f] ?? 0) + 1
   }
 

@@ -13,6 +13,7 @@ import { kcalDeiPasti, oggi } from '@/lib/giornata/componi'
 import { chiaviTenute } from '@/lib/giornata/dalMazzo'
 import { numeroDiRicetta } from '@/lib/giornata/daRicetta'
 import { sposta } from '@/lib/giornata/settimana'
+import { domandeAperte } from '@/lib/gusti/archivio'
 import { daLasciareFuori } from '@/lib/nutrizione/gusti'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 import { conservazione, difficolta } from '@/lib/ricette/conserva'
@@ -36,6 +37,7 @@ import { durata } from '../../componenti/navigazione'
 import { FotoPiatto } from '../../componenti/piatto'
 import { FaiSenza } from '../../componenti/gusti'
 import { ComeLaFaiTu } from '../../componenti/strumenti'
+import { TiPiace } from '../../componenti/ti-piace'
 import { Avviso, Bollo, Pagina, Riquadro, Torna } from '../../componenti/ui'
 
 import { AiutiCucina } from './cucina'
@@ -113,6 +115,7 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
         : db().select({ cotture: ricette.cotture }).from(ricette).where(eq(ricette.id, numero)),
     ])
 
+  const [domanda] = pasto.stato === 'previsto' ? await domandeAperte(utenteId, pasto.id) : []
   const kcal = kcalPer.get(pasto.id) ?? 0
   const costo = costoDi(pasto.previsti, prezzi)
   const persone = suo?.persone ?? 1
@@ -185,6 +188,13 @@ export default async function Piatto({ params }: { params: Promise<{ id: string 
       <Torna href={indietro} nome="Torna alla giornata" />
 
       <div className="flex flex-col gap-4">
+        {domanda ? (
+          <TiPiace nome={domanda.nome}>
+            Sta in questa ricetta e non te l&rsquo;ho mai chiesto. Se è no, la cambio adesso e non te lo
+            propongo più.
+          </TiPiace>
+        ) : null}
+
         <header className="scheda overflow-hidden">
           <div className="relative">
             <FotoPiatto

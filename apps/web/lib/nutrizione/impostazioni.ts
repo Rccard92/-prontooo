@@ -61,15 +61,42 @@ export function impostazione(id: string): Impostazione {
   return IMPOSTAZIONI.find((i) => i.id === id) ?? IMPOSTAZIONI[0]!
 }
 
-/** Le esclusioni che si possono spuntare nel wizard, in ordine di frequenza. */
-export const ESCLUSIONI: { id: Etichetta; nome: string; spiega: string }[] = [
-  { id: 'lattosio', nome: 'Senza lattosio', spiega: 'Latte, yogurt, formaggi freschi, e i salumi che lo contengono' },
-  { id: 'glutine', nome: 'Senza glutine', spiega: 'Grano, orzo, farro, avena e tutto quello che ne deriva' },
-  { id: 'pane', nome: 'Senza pane', spiega: 'Pane, fette biscottate, crackers, grissini, piadine' },
+export type Esclusione = { id: Etichetta; nome: string; spiega: string }
+
+/**
+ * Quello che ti fa male. In ordine di frequenza, coi due piu' comuni in testa.
+ *
+ * `latte` sta accanto a `lattosio` e non e' un doppione: chi non digerisce il
+ * lattosio mangia la mozzarella delattosata, chi e' allergico al latte no.
+ */
+export const ALLERGIE: Esclusione[] = [
+  { id: 'lattosio', nome: 'Lattosio', spiega: 'Latte, yogurt, formaggi freschi, e i salumi che lo contengono' },
+  { id: 'glutine', nome: 'Glutine', spiega: 'Grano, orzo, farro, avena e tutto quello che ne deriva' },
+  { id: 'latte', nome: 'Latte, allergia', spiega: 'Via anche i prodotti senza lattosio e gli stagionati' },
+  { id: 'uova', nome: 'Uova', spiega: 'Uova, pasta all’uovo, maionese, molti dolci' },
+  { id: 'pesce', nome: 'Pesce', spiega: 'Tutto il pesce, coi molluschi e i crostacei' },
+  { id: 'crostacei', nome: 'Crostacei', spiega: 'Gamberi, scampi, granchio. Il resto del pesce rimane' },
+  { id: 'molluschi', nome: 'Molluschi', spiega: 'Cozze, vongole, calamari, polpo, seppie' },
+  { id: 'frutta_guscio', nome: 'Frutta a guscio', spiega: 'Noci, mandorle, nocciole, pistacchi. Per prudenza anche arachidi e sesamo' },
+  { id: 'arachidi', nome: 'Arachidi', spiega: 'Arachidi, il loro burro e il loro olio' },
+  { id: 'soia', nome: 'Soia', spiega: 'Tofu, edamame, salsa di soia, e il cioccolato con la lecitina' },
+  { id: 'sesamo', nome: 'Sesamo', spiega: 'Semi, tahina, hummus' },
+]
+
+/** Quello che scegli tu. */
+export const SCELTE: Esclusione[] = [
+  { id: 'non_vegetariano', nome: 'Vegetariano', spiega: 'Niente carne e niente pesce. Uova e formaggi restano' },
+  { id: 'non_vegano', nome: 'Vegano', spiega: 'Niente di origine animale, nemmeno uova, latte e miele' },
   { id: 'maiale', nome: 'Senza maiale', spiega: 'Carne di maiale e salumi che ne derivano' },
   { id: 'carne_rossa', nome: 'Senza carne rossa', spiega: 'Manzo, vitello, maiale, cavallo' },
-  { id: 'pesce', nome: 'Senza pesce', spiega: 'Pesce, molluschi e crostacei' },
-  { id: 'uova', nome: 'Senza uova', spiega: 'Uova intere e albume' },
-  { id: 'frutta_guscio', nome: 'Senza frutta a guscio', spiega: 'Mandorle, noci, nocciole e le creme che le contengono' },
+  { id: 'pane', nome: 'Senza pane', spiega: 'Pane, fette biscottate, crackers, grissini, piadine' },
   { id: 'zuccheri', nome: 'Senza zuccheri aggiunti', spiega: 'Miele, marmellate zuccherate, cioccolato, biscotti' },
 ]
+
+/** Tutto quello che si puo' togliere per intero. */
+export const ESCLUSIONI: Esclusione[] = [...ALLERGIE, ...SCELTE]
+
+/** Ha segnato qualcosa che gli fa male? Allora niente stime sugli allergeni. */
+export function haAllergie(esclusioni: string[]): boolean {
+  return ALLERGIE.some((a) => esclusioni.includes(a.id))
+}

@@ -209,9 +209,11 @@ Due mazzi, perche' sono due problemi:
 - **Colazioni e merende** non sono ricette dei siti, sono abitudini: a casa si gira su otto o dieci colazioni. Stanno in `combinazioni.ts`, scritte per intero e concrete ("Yogurt greco con banana e gocce di cioccolato"), e ogni alimento deve esistere nel vocabolario col suo nome - lo controlla il test
 - **Pranzi e cene** sono le ricette del catalogo che il piano sa usare (`posti` non vuoto), primi, secondi, piatti unici e contorni. I dolci non entrano nel mazzo: nei cinque pasti non c'e' un posto per il dolce
 
-Ogni carta arriva con una **proposta** (`propostaPerRicetta`), perche' confermare costa un gesto e scegliere da zero tre tocchi. La proposta segue quello che e' stato detto a voce: **la cena e' leggera, niente primi e niente pasta** - un primo, o un piatto unico con dentro un cereale, si propone solo a pranzo. La proposta e' solo una proposta: nel piano entra quello che hai confermato.
+Ogni carta arriva con una **proposta** (`propostaPerRicetta`), perche' confermare costa un gesto e scegliere da zero tre tocchi. La proposta segue quello che e' stato detto a voce: **la cena e' leggera, niente primi e niente pasta** - un primo, o un piatto unico con dentro un cereale, si propone solo a pranzo; un secondo solo a cena. La proposta e' solo una proposta: nel piano entra quello che hai confermato.
 
 **La stagione e' una quarta riga della carta**, e non si calcola e basta (`lib/mazzo/stagioni.ts`). La granita non ha ingredienti di stagione e la domenica di dicembre non si propone lo stesso; la zuppa di lenticchie si potrebbe fare ad agosto e nessuno la vuole. E' un'abitudine, la dice chi mangia. La proposta viene da due fonti: i mesi degli ingredienti in `stagioni.ts` del vocabolario (una stagione conta se almeno due dei suoi tre mesi vanno bene), e il titolo - zuppe e bolliti d'autunno e d'inverno, insalate di riso e piatti freddi d'estate, granita e gelato solo d'estate. Una scelta salvata senza stagioni vale tutto l'anno (`vaBeneNel`).
+
+**Pranzi e cene si sfogliano separati** (`/mazzo/piatti?pasto=pranzo|cena`): a pranzo primi e piatti unici, a cena secondi, contorni e piatti unici senza cereali. Finche' non ce ne sono otto a testa (`PER_COMINCIARE`) la pagina di oggi li chiede; quando bastano propone "Metti le mie ricette", che rifa' i giorni pronti. A chi ha la dieta in PDF non si chiede niente.
 
 Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in mano, cosi' non si aspetta mai. "Riporta l'ultima" aspetta che il salvataggio sia arrivato prima di cancellarlo, altrimenti arriverebbe dopo e la carta resterebbe decisa.
 
@@ -341,7 +343,7 @@ La normalizzazione scioglie tutti e due i nodi in un colpo. Ogni ricetta si legg
 Tre scelte che tengono:
 
 - **Il modello sceglie per nome, non per id.** Un nome inventato non si risolve e la riga diventa `sconosciuto`, che e' quello che vogliamo; un id inventato punterebbe a un alimento vero e non se ne accorgerebbe nessuno
-- **Una riga non capita toglie la garanzia a tutta la ricetta.** Se non so cos'e' la terza riga non posso giurare che dentro non ci sia glutine, quindi `posti` resta vuoto e la ricetta non entra nel piano: resta sfogliabile. E' la differenza fra "questa ricetta non contiene pesce" e "nelle righe che ho capito non c'e' pesce"
+- **Una riga non capita, nemmeno alla seconda lettura, toglie la garanzia a tutta la ricetta.** Se non so cos'e' la terza riga non posso giurare che dentro non ci sia glutine, quindi `posti` resta vuoto e la ricetta non entra nel piano: resta sfogliabile. E' la differenza fra "questa ricetta non contiene pesce" e "nelle righe che ho capito non c'e' pesce"
 - **Il procedimento resta parola della fonte.** Non ci infiliamo segnaposto: "cuocete la pasta" va bene per 80 g come per 120, e riscrivere il testo di qualcun altro per far tornare un numero romperebbe una ricetta che funziona. La fonte si cita, col link
 
 Gira su Haiku perche' il lavoro e' estrazione, non giudizio - si cambia con `MODELLO_NORMALIZZA` - e con gli structured outputs, che garantiscono la forma invece di sperarci. Il worker bussa a `POST /api/interno/normalizza` un blocco alla volta (`RICETTE_PER_GIRO`, venti): il vocabolario resta nella cache del prompt fra una ricetta e l'altra, un errore costa un blocco e non un giro, e la spesa si spalma. Senza la chiave la rotta risponde 503 col motivo scritto, e nei log si legge - non e' un guasto.
@@ -364,7 +366,7 @@ Una ricetta del catalogo non ancora normalizzata, o normalizzata ma con una riga
 
 ### Il benvenuto a passi
 
-`apps/web/app/benvenuto/[passo]` e i passi in `apps/web/lib/benvenuto/passi.ts`. Chi si iscrive non trova una colonna di schede da compilare - quella la chiudi - ma una domanda per volta: **corpo**, **movimento**, **come stai**, **cosa non mangi**, **cosa non ti piace**, **con cosa cucini**, **i tuoi pasti** (quali, per quanti, in quanto tempo), **dove fai la spesa** e in fondo **le ricette**: si sfoglia il mazzo e si preparano i primi giorni. La spunta degli ingredienti su `/ingredienti/gusti` serve solo a chi si fa la lista a mano, e ci si arriva da `/ingredienti`.
+`apps/web/app/benvenuto/[passo]` e i passi in `apps/web/lib/benvenuto/passi.ts`. Chi si iscrive non trova una colonna di schede da compilare - quella la chiudi - ma una domanda per volta: **corpo**, **movimento**, **come stai**, **allergie e intolleranze**, **cosa non ti piace**, **con cosa cucini**, **i tuoi pasti** (quali, per quanti, in quanto tempo), **dove fai la spesa** e in fondo **le ricette**: si sfoglia il mazzo e si preparano i primi giorni. La spunta degli ingredienti su `/ingredienti/gusti` serve solo a chi si fa la lista a mano, e ci si arriva da `/ingredienti`.
 
 Ogni passo **scrive subito** invece di tenere tutto in memoria fino alla fine. Serve a due cose: se chiudi il telefono a meta' non ricominci da capo, e soprattutto il passo dopo puo' leggere quello che hai appena scelto. E' cosi' che chi al quarto passo toglie il pesce, al sesto non se lo trova fra le carte da sfogliare - l'esclusione e' gia' nel database quando il mazzo fa la sua query. Una domanda che dipende da una risposta ancora in un campo nascosto non sarebbe personalizzata, sarebbe indovinata.
 
@@ -376,7 +378,7 @@ L'ordine dei passi segue la stessa logica: **la salute viene prima di cosa togli
 
 Non vanno mai mischiate nella stessa lista, ed e' questo che rendeva inutile la versione precedente del wizard.
 
-- **Esclusioni** (`profilo.esclusioni`): etichette. Rigide. Un alimento che ne porta una non entra mai, in nessuno schema. Sono affidabili perche' l'etichetta sta sull'alimento
+- **Esclusioni** (`profilo.esclusioni`): etichette, in due blocchi, `ALLERGIE` (fanno male) e `SCELTE` (vegetariano, vegano, senza maiale). Rigide tutte e due. Le etichette che si possono ricavare le ricava `packages/db/src/alimenti/allergeni.ts`, anche dalle righe libere: il brodo di carne non si pesa, ma il risotto non e' piu' vegetariano. Un alimento che ne porta una non entra mai, in nessuno schema. Sono affidabili perche' l'etichetta sta sull'alimento
 - **Impostazione** (`profilo.impostazione`): una sola alla volta. Non toglie niente, sposta i moltiplicatori di porzione per ruolo. La proteica alza la proteina e abbassa la base, quella per dimagrire taglia i grassi ed esclude i fritti
 
 - **Attenuazioni** (`profilo.attenuazioni`): la via di mezzo, in `lib/nutrizione/attenuazioni.ts`. Esistono per due etichette sole e fanno due cose diverse. Il **glutine si riduce**: una fonte per pasto, non piu' di `PASTI_CON_GLUTINE` pasti al giorno, e se togliendola la riga resta vuota passa lo stesso - `preferiSenza` e' tutta qui, ed e' la differenza fra ridurre e togliere. Il **lattosio si sostituisce**: la mozzarella diventa mozzarella senza lattosio, stesso posto e stessi grammi (`packages/db/src/alimenti/lattosio.ts`). Gli stagionati restano dove sono, il lattosio se l'e' mangiato la stagionatura. Un'attenuazione su un'etichetta che escludi non ha senso e si scarta: vince l'esclusione, che e' la scelta piu' netta
@@ -392,6 +394,21 @@ Perche' esistono: fra l'allergia e il niente c'e' il caso piu' comune di tutti -
 - **Quanto costa si dice subito**: togliere un ingrediente che sta in tante ricette mostra quante ne perdi
 - Sono gusti, non allergie: quelle stanno fra le categorie
 
+### L'ingrediente che non hai mai detto
+
+`lib/gusti/`. Nessun elenco contiene tutto, quindi quando una ricetta porta un ingrediente **insolito** (`INSOLITI`, piu' quelli stimati) di cui non si sa niente, si chiede "Ti piace?": sulla carta del mazzo, su oggi appena la settimana e' pronta, e in cucina.
+
+- **Si'** finisce in `profilo.piacciono` e pesa un po' di piu'. **No** finisce in `daEvitare` e cambia subito ogni pasto previsto che lo contiene (`cambiaPiatto`), mai quelli mangiati o bloccati
+- Una domanda per ricetta, e solo sugli insoliti: chiedere della pasta e' rumore. Tenere o mangiare un piatto vale come un si' (`noti.ts`)
+
+### L'ingrediente che non c'e' nel vocabolario
+
+`lib/ricette/nuovi-alimenti.ts`. Prima una riga sconosciuta buttava via la ricetta in silenzio. Adesso le righe rimaste fuori si leggono una seconda volta, e quello che si capisce entra in `alimenti` con `stimato` vero e l'etichetta `da_controllare`; quello che non torna (`comeAlimento`) si butta, e la ricetta resta fuori.
+
+- **Chi ha segnato un'allergia o un'intolleranza quelle ricette non le vede**: ci pensa `nonMangia`. Chi ha fatto solo una scelta (vegetariano, senza maiale) si'
+- Per confermarne uno si scrive in `vocabolario.ts` con lo stesso nome: il seed toglie il segno. Nei log del worker c'e' "alimenti nuovi, da controllare"
+- `ricette.lettura` dice con quale versione e' stata letta. Alzare `LETTURA` in `archivio.ts` rilegge **una volta** quelle rimaste fuori, e si paga
+
 `profilo.alimentiScelti` sono gli ingredienti spuntati su `/ingredienti/gusti`: la stessa spunta che costruisce la lista, e che serve poi a pesare le alternative e a proporre le sostituzioni.
 
 Due regole che restano:
@@ -405,7 +422,7 @@ Due regole che restano:
 
 Ogni regola dice cosa fa **e quanto si sa**, con le prove guardate una per una: sul kiwi nella stitichezza c'e' scritto che regge il confronto con lo psillio ed e' quello che si smette di prendere meno spesso; sulle ciliegie nella gotta c'e' scritto che la certezza e' bassa e le metto perche' non costano niente; sui tannini del te' c'e' scritto che conta **quando** lo bevi, e che la distanza dalla tazzina l'app non la sa. Le regole si spengono una alla volta.
 
-`esclusioniSuggeriteDa` fa proporre a una condizione un'esclusione senza accenderla - il glutine con Hashimoto - ed e' il motivo per cui nel benvenuto il passo "come stai" viene **prima** di "cosa non mangi". Nell'interfaccia le regole stanno chiuse finche' non spunti la patologia, e si aprono senza una riga di JavaScript (`app/componenti/salute.tsx`, una copia sola per benvenuto e profilo).
+`esclusioniSuggeriteDa` fa proporre a una condizione un'esclusione senza accenderla - il glutine con Hashimoto - ed e' il motivo per cui nel benvenuto il passo "come stai" viene **prima** di "allergie e intolleranze". Nell'interfaccia le regole stanno chiuse finche' non spunti la patologia, e si aprono senza una riga di JavaScript (`app/componenti/salute.tsx`, una copia sola per benvenuto e profilo).
 
 ### La classificazione delle ricette
 

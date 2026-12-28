@@ -1,6 +1,7 @@
 import { config } from 'dotenv'
-import { asc, isNull, sql } from 'drizzle-orm'
+import { asc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
 
+import { etichetteRicetta } from './alimenti/allergeni'
 import { NUTRIENTI } from './alimenti/nutrienti'
 import { eOccasionale } from './alimenti/occasionali'
 import { mesiDi } from './alimenti/stagioni'
@@ -90,6 +91,8 @@ async function seedAlimenti() {
       reparto: n?.reparto ?? null,
       mesiStagione: mesiDi(v.nome),
       occasionale: eOccasionale(v.nome),
+      // Una voce scritta a mano non e' piu' una stima, anche se era nata cosi'.
+      stimato: false,
     }
   })
 
@@ -127,6 +130,7 @@ async function seedAlimenti() {
         reparto: sql`excluded.reparto`,
         mesiStagione: sql`excluded.mesi_stagione`,
         occasionale: sql`excluded.occasionale`,
+        stimato: sql`excluded.stimato`,
       },
     })
 
@@ -198,6 +202,66 @@ async function seedCotture() {
 }
 
 /**
+ * Gli allergeni di ogni ricetta, risommati.
+ *
+ * Stanno scritti sulla riga della ricetta, e si scrivevano solo alla lettura:
+ * un'etichetta nuova - i crostacei, la soia - non sarebbe mai arrivata sulle
+ * ricette gia' lette, e chi la esclude se le sarebbe ritrovate nel piatto.
+ */
+async function seedEtichetteRicette() {
+  const [tutte, righe] = await Promise.all([
+    db()
+      .select({ id: ricette.id, etichette: ricette.etichette })
+      .from(ricette)
+      .where(isNotNull(ricette.normalizzataIl)),
+    db()
+      .select({
+        id: ricettaIngredienti.ricettaId,
+        riga: ricettaIngredienti.rigaGrezza,
+        etichette: alimenti.etichette,
+      })
+      .from(ricettaIngredienti)
+      .leftJoin(alimenti, eq(alimenti.id, ricettaIngredienti.alimentoId)),
+  ])
+
+  const per = new Map<number, { alimenti: string[][]; libere: string[] }>()
+
+  for (const r of righe) {
+    const sua = per.get(r.id) ?? { alimenti: [], libere: [] }
+
+    if (r.etichette === null) sua.libere.push(r.riga)
+    else sua.alimenti.push(r.etichette)
+
+    per.set(r.id, sua)
+  }
+
+  const conto = new Map<string, number>()
+  const cambiate: { id: number; etichette: string[] }[] = []
+
+  for (const r of tutte) {
+    const sua = per.get(r.id)
+    const etichette = etichetteRicetta(sua?.alimenti ?? [], sua?.libere ?? [])
+
+    for (const e of etichette) conto.set(e, (conto.get(e) ?? 0) + 1)
+    if ([...r.etichette].sort().join() !== etichette.join()) cambiate.push({ id: r.id, etichette })
+  }
+
+  for (let i = 0; i < cambiate.length; i += 500) {
+    const blocco = JSON.stringify(cambiate.slice(i, i + 500))
+
+    await db().execute(sql`
+      update ricette set etichette = nuove.etichette
+      from jsonb_to_recordset(${blocco}::jsonb) as nuove(id int, etichette jsonb)
+      where ricette.id = nuove.id`)
+  }
+
+  console.log(
+    `etichette: ${tutte.length} ricette lette, ${cambiate.length} aggiornate. ` +
+      [...conto.entries()].sort((a, b) => b[1] - a[1]).map(([e, n]) => `${e} ${n}`).join(', '),
+  )
+}
+
+/**
  * Adotta le righe rimaste senza proprietario.
  *
  * Prima del login c'era un utente solo e le sue righe non avevano
@@ -257,6 +321,7 @@ async function seed() {
   await seedAlimenti()
   await adottaOrfane()
   await seedCotture()
+  await seedEtichetteRicette()
 
   console.log(
     inseriti.length === 0

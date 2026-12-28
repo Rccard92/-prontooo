@@ -25,7 +25,8 @@ test('le categorie continuano a valere accanto ai singoli', () => {
   const esclusioni = no(['Melanzane'], ['pesce'])
 
   assert.equal(ammesso({ nome: 'Merluzzo', etichette: ['pesce'] }, esclusioni), false)
-  assert.deepEqual(categorie(esclusioni), ['pesce'])
+  // Il pesce e' un allergene: fuori anche quello di cui gli allergeni sono una stima.
+  assert.deepEqual(categorie(esclusioni), ['pesce', 'da_controllare'])
   assert.deepEqual(singoli(esclusioni), ['Melanzane'])
 })
 

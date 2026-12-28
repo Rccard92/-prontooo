@@ -57,6 +57,27 @@ export const MAZZI = {
 
 export type TipoMazzo = keyof typeof MAZZI
 
+/** I due pasti che si sfogliano uno alla volta. */
+export type PastoGrande = 'pranzo' | 'cena'
+
+export const DA_SFOGLIARE: Record<PastoGrande, { titolo: string; spiega: string }> = {
+  pranzo: { titolo: 'I pranzi', spiega: 'Primi e piatti unici' },
+  cena: { titolo: 'Le cene', spiega: 'Secondi e contorni, niente pasta' },
+}
+
+/** Con quante la prima settimana gira senza proposte mie. */
+export const PER_COMINCIARE: Record<FasciaMazzo, number> = {
+  colazione: 3,
+  spuntino: 3,
+  merenda: 3,
+  pranzo: 8,
+  cena: 8,
+}
+
+export function ePastoGrande(valore: unknown): valore is PastoGrande {
+  return valore === 'pranzo' || valore === 'cena'
+}
+
 export function eTipoMazzo(valore: string): valore is TipoMazzo {
   return valore in MAZZI
 }
@@ -72,7 +93,8 @@ export function eTipoMazzo(valore: string): valore is TipoMazzo {
  * - **la cena e' leggera: niente primi e niente pasta.** Un primo si propone
  *   solo a pranzo, e un piatto unico con dentro pasta, riso o un altro
  *   cereale pure
- * - un secondo va bene a pranzo e a cena
+ * - un secondo si propone a cena: il pranzo e' quasi sempre un primo o un
+ *   piatto unico. Chi lo vuole anche a pranzo lo tocca
  * - un dolce non si propone in nessun pasto: lo metti tu dove vuoi, se lo vuoi
  */
 export function propostaPerRicetta(
@@ -85,7 +107,7 @@ export function propostaPerRicetta(
     case 'primo':
       return { fasce: ['pranzo'], portata: 'primo', lavoro: false }
     case 'secondo':
-      return { fasce: ['pranzo', 'cena'], portata: 'secondo', lavoro: false }
+      return { fasce: ['cena'], portata: 'secondo', lavoro: false }
     case 'piatto_unico':
       return {
         fasce: conCereale ? ['pranzo'] : ['pranzo', 'cena'],

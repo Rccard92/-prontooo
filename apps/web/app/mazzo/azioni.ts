@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 
 import { utenteObbligatorio } from '@/lib/accesso/sessione'
+import { nonPiace, piace } from '@/lib/gusti/archivio'
 import {
   type Carta,
   PREFISSO_CATALOGO,
@@ -11,7 +12,7 @@ import {
   dimentica,
   prossimeCarte,
 } from '@/lib/mazzo/archivio'
-import { type Etichettatura, FASCE_MAZZO, PORTATE, eTipoMazzo } from '@/lib/mazzo/etichette'
+import { type Etichettatura, FASCE_MAZZO, PORTATE, ePastoGrande, eTipoMazzo } from '@/lib/mazzo/etichette'
 import { STAGIONI_ANNO } from '@/lib/mazzo/stagioni'
 import { laVede } from '@/lib/ricette/mie'
 
@@ -24,12 +25,34 @@ function chiavi(valore: unknown): string[] {
   return valore.filter((v): v is string => typeof v === 'string' && v.length < 120).slice(0, 200)
 }
 
-export async function altreCarte(tipo: string, inViaggio: unknown): Promise<Carta[]> {
+export async function altreCarte(tipo: string, inViaggio: unknown, pasto?: unknown): Promise<Carta[]> {
   const utenteId = await utenteObbligatorio()
 
   if (!eTipoMazzo(tipo)) return []
 
-  return prossimeCarte(utenteId, tipo, chiavi(inViaggio), PER_VOLTA)
+  return prossimeCarte(
+    utenteId,
+    tipo,
+    chiavi(inViaggio),
+    PER_VOLTA,
+    tipo === 'piatti' && ePastoGrande(pasto) ? pasto : null,
+  )
+}
+
+/** La risposta a "ti piace?" mentre si sfoglia. Torna quanti pasti sono cambiati. */
+export async function rispondi(nome: unknown, siNo: unknown): Promise<number | null> {
+  const utenteId = await utenteObbligatorio()
+
+  if (typeof nome !== 'string' || nome.length > 120 || typeof siNo !== 'boolean') return null
+
+  if (siNo) return (await piace(utenteId, nome)) ? 0 : null
+
+  const cambiati = await nonPiace(utenteId, nome)
+
+  revalidatePath('/')
+  revalidatePath('/spesa')
+
+  return cambiati
 }
 
 export async function salvaCarta(

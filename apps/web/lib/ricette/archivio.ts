@@ -1,9 +1,10 @@
-import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 
 import { alimenti, db, ricettaIngredienti, ricette } from '@prontooo/db'
 
 import { RUOLI_IN_CATALOGO, classifica } from './fasce'
-import { chiaveConfigurata, leggiIngredienti } from './normalizza'
+import { cercaNel, chiaveConfigurata, leggiIngredienti } from './normalizza'
+import { comeAlimento, descriviRighe } from './nuovi-alimenti'
 import { type IngredienteRiconosciuto, converti, postiMinimi } from './posti'
 import { nutrientiDi, sommaNutrienti } from '../lista/modello'
 
@@ -26,6 +27,8 @@ export type EsitoNormalizzazione = {
   convertite: number
   fallite: number
   restanti: number
+  /** Gli ingredienti aggiunti da soli in questo giro: stime da controllare. */
+  aggiunti: string[]
   /**
    * Le righe che il vocabolario non ha saputo tradurre, le piu' frequenti
    * prima.
@@ -128,6 +131,12 @@ export function nocciolo(riga: string): string {
 }
 
 /**
+ * La versione della lettura. Dalla 2, un ingrediente che non c'e' si aggiunge
+ * da solo invece di buttare via la ricetta.
+ */
+const LETTURA = 2
+
+/**
  * Le ricette che vale la pena leggere: primi, secondi e piatti unici.
  *
  * La stessa regola che tiene il catalogo pulito all'ingresso, applicata anche
@@ -141,7 +150,13 @@ export function nocciolo(riga: string): string {
  * sola nella coda senza che nessuno debba ricordarsene.
  */
 const DA_LEGGERE = and(
-  isNull(ricette.normalizzataIl),
+  or(
+    isNull(ricette.normalizzataIl),
+    // Rimaste fuori dal piano quando la lettura sapeva meno di adesso: si
+    // rileggono una volta, e `lettura` dice che e' fatta. Al contrario
+    // dell'attrezzo qui sotto, non c'e' niente da spegnere.
+    and(lt(ricette.lettura, LETTURA), sql`jsonb_array_length(${ricette.posti}) = 0`),
+  ),
   or(inArray(ricette.ruolo, RUOLI_IN_CATALOGO), isNotNull(ricette.creataDa)),
 )
 
@@ -454,11 +469,83 @@ async function vocabolario() {
 type Vocaboli = Awaited<ReturnType<typeof vocabolario>>
 
 /**
+ * Le righe rimaste sconosciute, una seconda volta: cosa sono?
+ *
+ * Quello che si capisce entra nel vocabolario segnato come stima, e la riga si
+ * ricollega. Quello che non si capisce resta sconosciuto, e la ricetta resta
+ * fuori come prima. Gli alimenti nuovi si aggiungono a `vocaboli`, cosi' la
+ * ricetta dopo li trova gia'.
+ */
+async function aggiungiNuovi(
+  letti: IngredienteRiconosciuto[],
+  vocaboli: Vocaboli,
+  aggiunti: string[],
+): Promise<IngredienteRiconosciuto[]> {
+  const mancano = letti.flatMap((l, i) => (l.tipo === 'sconosciuto' ? [i] : []))
+
+  // Con mezza lista non capita il guasto e' la ricetta, non il vocabolario.
+  if (mancano.length === 0 || mancano.length > Math.max(3, letti.length / 2)) return letti
+
+  const righe = mancano.map((i) => letti[i]!.nome)
+  const descritti = new Map((await descriviRighe(righe)).map((d) => [d.posizione, d]))
+  const nuovi = [...letti]
+
+  for (const [n, i] of mancano.entries()) {
+    const d = descritti.get(n)
+    const riga = righe[n]!
+
+    if (!d) continue
+
+    if (d.cosa === 'non_si_mangia') {
+      nuovi[i] = { ...letti[i]!, tipo: 'libero' }
+      continue
+    }
+
+    const proposto = comeAlimento(d, riga)
+
+    if (!proposto) continue
+
+    let alimento = cercaNel(vocaboli)(proposto.nome)
+
+    if (!alimento) {
+      await db().insert(alimenti).values(proposto).onConflictDoNothing()
+      ;[alimento] = await db().select().from(alimenti).where(eq(alimenti.nome, proposto.nome)).limit(1)
+
+      if (!alimento) continue
+
+      vocaboli.push(alimento)
+      aggiunti.push(alimento.nome)
+      console.log(
+        `alimento nuovo, da controllare: ${alimento.nome} | ${alimento.gruppo} | ${alimento.kcal} kcal |` +
+          ` ${alimento.etichette.join(', ')} | da "${riga}"`,
+      )
+    }
+
+    nuovi[i] = {
+      alimentoId: alimento.id,
+      nome: alimento.nome,
+      gruppo: alimento.gruppo,
+      ruolo: alimento.ruoli[0] ?? null,
+      grammi: d.grammi !== null && d.grammi > 0 ? Math.round(d.grammi) : null,
+      etichette: alimento.etichette,
+      tipo: 'alimento',
+    }
+  }
+
+  return nuovi
+}
+
+/**
  * Legge una ricetta e scrive quello che ha capito. Nullo se non ha righe.
+ *
+ * `noti` e' il vocabolario com'era all'inizio del blocco: sta nel prompt, e se
+ * cambiasse a ogni ingrediente aggiunto non resterebbe mai in cache.
  */
 async function leggiESalva(
   ricetta: { id: number; titolo: string; ruolo: string | null; creataDa: number | null },
   vocaboli: Vocaboli,
+  noti: Vocaboli = [...vocaboli],
+  aggiunti: string[] = [],
 ) {
   const connessione = db()
   const righe = await connessione
@@ -472,15 +559,19 @@ async function leggiESalva(
   if (righe.length === 0) {
     await connessione
       .update(ricette)
-      .set({ normalizzataIl: new Date(), posti: [], etichette: [] })
+      .set({ normalizzataIl: new Date(), lettura: LETTURA, posti: [], etichette: [] })
       .where(eq(ricette.id, ricetta.id))
 
     return null
   }
 
-  const letti = await leggiIngredienti(
-    righe.map((r) => r.rigaGrezza),
+  const letti = await aggiungiNuovi(
+    await leggiIngredienti(
+      righe.map((r) => r.rigaGrezza),
+      noti,
+    ),
     vocaboli,
+    aggiunti,
   )
   const esito = converti(letti, ricetta.titolo, postiMinimi(ricetta.ruolo, ricetta.creataDa !== null))
 
@@ -517,6 +608,7 @@ async function leggiESalva(
         })),
       ) ?? {}),
       normalizzataIl: new Date(),
+      lettura: LETTURA,
     })
     .where(eq(ricette.id, ricetta.id))
 
@@ -600,6 +692,7 @@ export async function rifaiPosti(id: number): Promise<EsitoLettura> {
         })),
       ) ?? {}),
       normalizzataIl: new Date(),
+      lettura: LETTURA,
     })
     .where(eq(ricette.id, id))
 
@@ -625,14 +718,17 @@ export async function normalizzaProssime(quante: number): Promise<EsitoNormalizz
     .select({ id: ricette.id, titolo: ricette.titolo, ruolo: ricette.ruolo, creataDa: ricette.creataDa })
     .from(ricette)
     .where(DA_LEGGERE)
-    .orderBy(asc(ricette.id))
+    // Prima quelle mai lette, poi quelle da rileggere.
+    .orderBy(sql`${ricette.normalizzataIl} is not null`, asc(ricette.id))
     .limit(Math.max(1, Math.min(quante, 50)))
 
   if (daFare.length === 0) {
-    return { normalizzate: 0, convertite: 0, fallite: 0, restanti: 0, sconosciute: [], bloccate: [] }
+    return { normalizzate: 0, convertite: 0, fallite: 0, restanti: 0, aggiunti: [], sconosciute: [], bloccate: [] }
   }
 
   const vocaboli = await vocabolario()
+  const noti = [...vocaboli]
+  const aggiunti: string[] = []
   const sconosciute = new Map<string, { riga: string; quante: number }>()
   const bloccate: { titolo: string; nonCapite: number; righe: number }[] = []
   let normalizzate = 0
@@ -643,7 +739,7 @@ export async function normalizzaProssime(quante: number): Promise<EsitoNormalizz
     let letta
 
     try {
-      letta = await leggiESalva(ricetta, vocaboli)
+      letta = await leggiESalva(ricetta, vocaboli, noti, aggiunti)
     } catch (errore) {
       // Si lascia `normalizzataIl` nullo: la ricetta torna nel giro dopo.
       // Meglio riprovarla che segnarla fatta con dentro niente.
@@ -689,6 +785,7 @@ export async function normalizzaProssime(quante: number): Promise<EsitoNormalizz
     convertite,
     fallite,
     restanti: await daNormalizzare(),
+    aggiunti,
     sconosciute: [...sconosciute.values()]
       .sort((a, b) => b.quante - a.quante)
       .slice(0, SCONOSCIUTE_DA_RIPORTARE),

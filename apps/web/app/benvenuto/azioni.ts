@@ -14,6 +14,7 @@ import { leggiCosaTogliere } from '@/lib/nutrizione/attenuazioni'
 import { erroreLink, leggiSupermercati } from '@/lib/offerte/insegne'
 import { FASCE } from '@/lib/ricette/fasce'
 import { CONDIZIONI, chiaveRegola } from '@/lib/nutrizione/condizioni'
+import { stimati } from '@/lib/gusti/noti'
 import { leggiDaEvitare } from '@/lib/nutrizione/gusti'
 import { ATTIVITA, OBIETTIVI, SESSI } from '@/lib/nutrizione/fabbisogno'
 
@@ -103,7 +104,7 @@ export async function salvaEsclusioni(dati: FormData) {
 }
 
 export async function salvaNonMiPiace(dati: FormData) {
-  await scrivi({ daEvitare: leggiDaEvitare(dati) }, 'gusti')
+  await scrivi({ daEvitare: leggiDaEvitare(dati, [...(await stimati())]) }, 'gusti')
 }
 
 export async function salvaCondizioni(dati: FormData) {

@@ -13,7 +13,7 @@ function numero(valore: string | null): number {
 
 /** Il vocabolario in forma sostituibile, letto una volta per pagina. */
 async function vocabolario(): Promise<Sostituibile[]> {
-  const righe = await db().select().from(alimenti).orderBy(asc(alimenti.nome))
+  const righe = await db().select().from(alimenti).where(eq(alimenti.stimato, false)).orderBy(asc(alimenti.nome))
 
   return righe.map((a) => ({
     id: a.id,

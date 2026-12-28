@@ -59,6 +59,19 @@ export const ETICHETTE = [
   'fritto',
   'proteico',
   'zuccheri',
+  // Gli allergeni che si dichiarano da soli: vedi `allergeni.ts`.
+  'latte',
+  'crostacei',
+  'molluschi',
+  'arachidi',
+  'soia',
+  'sesamo',
+  // Cosa non mangia chi e' vegetariano, e chi e' vegano.
+  'non_vegetariano',
+  'non_vegano',
+  // Un ingrediente aggiunto da solo leggendo una ricetta: allergeni stimati,
+  // e chi ha un'allergia non se lo trova nel piatto.
+  'da_controllare',
 ] as const
 export type Etichetta = (typeof ETICHETTE)[number]
 

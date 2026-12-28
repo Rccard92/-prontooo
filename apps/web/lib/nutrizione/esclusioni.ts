@@ -1,5 +1,7 @@
 import { SENZA_LATTOSIO } from '@prontooo/db/alimenti'
 
+import { haAllergie } from './impostazioni'
+
 /**
  * Le esclusioni: l'unico punto da cui si decide se un alimento puo' entrare.
  *
@@ -37,7 +39,13 @@ export function nonMangia(
     if (originali.every((o) => no.has(o))) no.add(gemello)
   }
 
-  return [...p.esclusioni, ...[...no].map((n) => SINGOLO + n)]
+  return [
+    ...p.esclusioni,
+    // Di un ingrediente aggiunto da solo gli allergeni sono una stima, e con
+    // un'allergia non si scommette: resta fuori finche' non lo si controlla.
+    ...(haAllergie(p.esclusioni) ? ['da_controllare'] : []),
+    ...[...no].map((n) => SINGOLO + n),
+  ]
 }
 
 /** I nomi dei singoli alimenti dentro un elenco di esclusioni. */

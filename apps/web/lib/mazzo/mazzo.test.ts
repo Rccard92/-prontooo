@@ -64,10 +64,10 @@ describe('proposta per una ricetta del catalogo', () => {
     ])
   })
 
-  it('un secondo va a pranzo e a cena', () => {
+  it('un secondo si propone a cena', () => {
     const p = propostaPerRicetta('secondo', ['pesce'])
 
-    assert.deepEqual(p.fasce, ['pranzo', 'cena'])
+    assert.deepEqual(p.fasce, ['cena'])
     assert.equal(p.portata, 'secondo')
   })
 

@@ -20,7 +20,8 @@ import { PIATTI_FUORI } from '@/lib/giornata/piatti'
 import { ricalibra } from '@/lib/giornata/ricalibra'
 import { nutrientiDi } from '@/lib/lista/modello'
 import { eStessa, ricettaDelPasto } from '@/lib/ricettario/scelta'
-import { altroPiatto } from '@/lib/giornata/dalMazzo'
+import { cambiaPiatto } from '@/lib/giornata/cambia'
+import { nonPiace, piace } from '@/lib/gusti/archivio'
 import { decidiDalPasto } from '@/lib/mazzo/archivio'
 import { leggiProfilo } from '@/lib/profilo/leggi'
 import { aggiungi, preleva, rimetti } from '@/lib/dispensa/archivio'
@@ -109,27 +110,6 @@ export async function cambiaRicetta(dati: FormData) {
   if (!Number.isInteger(id)) return
 
   await cambiaPiatto(utenteId, id)
-}
-
-async function cambiaPiatto(utenteId: number, id: number) {
-  const [riga] = await db()
-    .select({ pasto: giornataPasti, data: giornate.data })
-    .from(giornataPasti)
-    .innerJoin(giornate, eq(giornate.id, giornataPasti.giornataId))
-    .where(and(eq(giornataPasti.id, id), eq(giornate.utenteId, utenteId)))
-    .limit(1)
-
-  if (!riga || riga.pasto.stato !== 'previsto') return
-
-  const nuovo = await altroPiatto(utenteId, riga.data, riga.pasto)
-
-  if (nuovo) {
-    await db()
-      .update(giornataPasti)
-      .set({ previsti: nuovo.componenti, ricettaLibro: nuovo.ricetta, bloccato: false })
-      .where(eq(giornataPasti.id, id))
-  }
-
   revalidatePath('/')
   revalidatePath('/spesa')
   revalidatePath(`/cucina/${id}`)
@@ -156,7 +136,29 @@ export async function scartaPiatto(dati: FormData) {
 
   await decidiDalPasto(utenteId, pasto.ricettaLibro, pasto.fascia, false)
   await cambiaPiatto(utenteId, pasto.id)
+  revalidatePath('/')
+  revalidatePath('/spesa')
+  revalidatePath(`/cucina/${pasto.id}`)
   revalidatePath('/mazzo')
+}
+
+/**
+ * "Qui c'e' il topinambur: ti piace?" - la risposta.
+ *
+ * Il no cambia subito i pasti da oggi in poi che ce l'hanno dentro. Si torna
+ * alla pagina da cui e' arrivata la domanda.
+ */
+export async function rispondiIngrediente(dati: FormData) {
+  const utenteId = await utenteObbligatorio()
+  const nome = String(dati.get('ingrediente') ?? '')
+  const risposta = dati.get('risposta')
+
+  if (nome === '' || (risposta !== 'si' && risposta !== 'no')) return
+
+  if (risposta === 'si') await piace(utenteId, nome)
+  else await nonPiace(utenteId, nome)
+
+  revalidatePath('/', 'layout')
 }
 
 /**

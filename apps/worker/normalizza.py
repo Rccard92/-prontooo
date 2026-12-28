@@ -213,6 +213,13 @@ def _un_blocco(base: str, segreto: str) -> tuple[str, int | None]:
         elenco = ", ".join(f"{v.get('riga')} x{v.get('quante')}" for v in sconosciute)
         messaggio += f"\n  al vocabolario mancano: {elenco}"
 
+    # Ingredienti aggiunti da soli: calorie e allergeni sono stime finche'
+    # qualcuno non li controlla e li scrive nel vocabolario.
+    aggiunti = esito.get("aggiunti") or []
+
+    if aggiunti:
+        messaggio += f"\n  alimenti nuovi, da controllare: {', '.join(aggiunti)}"
+
     # Le righe mancanti dicono cosa manca, queste dicono come e' distribuito, e
     # sono due lavori diversi: una riga difficile su otto e' una ricetta da
     # riscattare allargando il vocabolario, otto su otto e' una ricetta che in

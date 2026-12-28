@@ -7,6 +7,7 @@ import {
   MAZZI,
   NOME_FASCIA,
   NOME_PORTATA,
+  PER_COMINCIARE,
   type Portata,
   type TipoMazzo,
 } from '@/lib/mazzo/etichette'
@@ -25,15 +26,15 @@ export const dynamic = 'force-dynamic'
  *
  * Una colazione al giorno che ruota su sei combinazioni ne ripete una ogni
  * settimana, che e' quello che fa chiunque. Pranzi e cene ne vogliono di
- * piu': quattordici pasti a settimana, e la stessa ricetta non deve tornare
- * prima di due o tre settimane.
+ * piu': ventuno vuol dire tre settimane senza rivedere lo stesso piatto. Ma
+ * per cominciare ne bastano otto, ed e' quello il primo traguardo che si vede.
  */
 const OBIETTIVO: Record<FasciaMazzo, number> = {
   colazione: 6,
   spuntino: 5,
   merenda: 5,
-  pranzo: 40,
-  cena: 30,
+  pranzo: 21,
+  cena: 21,
 }
 
 export default async function LeTueRicette() {
@@ -117,11 +118,20 @@ function Mazzo({ tipo, conto }: { tipo: TipoMazzo; conto: Conteggio }) {
         </p>
       ) : null}
 
-      {conto.restano > 0 ? (
-        <Link href={`/mazzo/${tipo}`} className={`bottone relative mt-5 w-full ${scuro ? 'bottone-lime' : ''}`}>
+      {conto.restano === 0 ? null : scuro ? (
+        <div className="relative mt-5 grid grid-cols-2 gap-2.5">
+          {(['pranzo', 'cena'] as const).map((f) => (
+            <Link key={f} href={`/mazzo/piatti?pasto=${f}`} className="bottone bottone-lime px-3 whitespace-nowrap">
+              <Icona nome={f} className="size-5" />
+              {f === 'pranzo' ? 'Scegli i pranzi' : 'Scegli le cene'}
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <Link href={`/mazzo/${tipo}`} className="bottone relative mt-5 w-full">
           {conto.viste === 0 ? 'Inizia a sfogliare' : 'Continua a sfogliare'}
         </Link>
-      ) : null}
+      )}
     </section>
   )
 }
@@ -149,7 +159,8 @@ function Ventaglio({ icone }: { icone: [NomeIcona, NomeIcona, NomeIcona] }) {
 }
 
 function Avanzamento({ fascia, tenute, scuro }: { fascia: FasciaMazzo; tenute: number; scuro: boolean }) {
-  const obiettivo = OBIETTIVO[fascia]
+  const primo = PER_COMINCIARE[fascia]
+  const obiettivo = tenute < primo ? primo : OBIETTIVO[fascia]
 
   return (
     <li>
@@ -157,7 +168,7 @@ function Avanzamento({ fascia, tenute, scuro }: { fascia: FasciaMazzo; tenute: n
         <span className="font-bold">{NOME_FASCIA[fascia]}</span>
         <span className={`cifre text-sm ${scuro ? 'text-bianco/80' : 'text-fumo'}`}>
           {tenute}
-          {tenute >= obiettivo ? '' : ` di ${obiettivo}`}
+          {tenute >= obiettivo ? '' : ` di ${obiettivo}${tenute < primo ? ' per cominciare' : ''}`}
         </span>
       </div>
       <Barra quota={(tenute / obiettivo) * 100} className={`mt-1.5 h-2.5 ${scuro ? 'bg-bianco/18' : ''}`} />

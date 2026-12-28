@@ -25,6 +25,7 @@ import { Marchio } from '../../componenti/marchio'
 import { Misura, Sesso } from '../../componenti/misure'
 import { Condizioni, CosaTogliere } from '../../componenti/salute'
 import { GiorniFuori } from '../../componenti/settimana'
+import { PranziECene } from '../../componenti/pranzi-cene'
 import { SceltaStrumenti } from '../../componenti/strumenti'
 import { SceltaSupermercati } from '../../componenti/supermercati'
 import { Avviso, Barra, Bollo, luceDi } from '../../componenti/ui'
@@ -306,36 +307,33 @@ export default async function Benvenuto({
 
         {mazzi ? (
           <div className="mt-7 grid gap-3">
-            {(
-              [
-                ['leggeri', 'Colazioni e merende', 6, mazzi[0], 'colazione'],
-                ['piatti', 'Pranzi e cene', 15, mazzi[1], 'pranzo'],
-              ] as const
-            ).map(([tipo, nome, bastano, conto, icona]) => {
-              const fatto = conto.volute >= bastano
-
-              return (
-                <section key={tipo} className="scheda p-5">
-                  <div className="flex items-center gap-3.5">
-                    <Bollo icona={icona} luce={luceDi(icona)} className="size-12" />
-                    <div className="min-w-0 flex-1">
-                      <h2 className="font-marchio text-xl leading-tight font-bold tracking-[-0.02em]">{nome}</h2>
-                      <p className="cifre text-[0.9375rem] text-fumo">
-                        {conto.volute} {conto.volute === 1 ? 'tenuta' : 'tenute'}
-                        {fatto ? ', bastano per cominciare' : ` · con ${bastano} si comincia bene`}
-                      </p>
-                    </div>
-                  </div>
-                  <Barra quota={(conto.volute / bastano) * 100} className="mt-4 h-2.5" />
-                  <Link
-                    href={`/mazzo/${tipo}?benvenuto=1`}
-                    className={`mt-4 w-full ${fatto ? 'bottone-chiaro min-h-13' : 'bottone'}`}
-                  >
-                    {conto.viste === 0 ? 'Inizia a sfogliare' : 'Continua a sfogliare'}
-                  </Link>
-                </section>
-              )
-            })}
+            <section className="scheda p-4">
+              <Link href="/mazzo/leggeri?benvenuto=1" className="block">
+                <span className="flex items-center gap-3.5">
+                  <Bollo icona="colazione" luce={luceDi('colazione')} className="size-12" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-marchio text-lg leading-tight font-bold tracking-[-0.02em]">
+                      Colazioni e merende
+                    </span>
+                    <span className="block text-[0.9375rem] leading-snug text-fumo">
+                      Dolci e salate, da due minuti
+                    </span>
+                  </span>
+                  <span className="cifre text-[0.9375rem] font-bold text-basilico-scuro">
+                    {mazzi[0].volute < 6 ? `${mazzi[0].volute} di 6` : mazzi[0].volute}
+                  </span>
+                  <Icona nome="avanti" className="size-4.5 text-fumo" strokeWidth={2.2} />
+                </span>
+                <Barra quota={(mazzi[0].volute / 6) * 100} className="mt-3.5 h-2.5" />
+              </Link>
+            </section>
+            <PranziECene
+              benvenuto
+              tenute={mazzi[1].perFascia}
+              fasce={(['pranzo', 'cena'] as const).filter(
+                (f) => !p || p.fasceAttive.length === 0 || p.fasceAttive.includes(f),
+              )}
+            />
 
             <form action={preparaPrimaSettimana} className="mt-3">
               <Invia

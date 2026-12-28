@@ -75,6 +75,7 @@ type RigaRicetta = {
   kcal: string | null
   ruolo: string | null
   cotture: string[] | null
+  etichette: string[]
 }
 
 const CAMPI_RICETTA = {
@@ -85,6 +86,7 @@ const CAMPI_RICETTA = {
   kcal: ricette.kcal,
   ruolo: ricette.ruolo,
   cotture: ricette.cotture,
+  etichette: ricette.etichette,
 }
 
 /** Da righe del catalogo a piatti per una porzione, con una query sola. */
@@ -137,6 +139,7 @@ async function comePiatti(
       weekend: false,
       tuo: scelta?.voluta === true,
       cotture: r.cotture,
+      porta: r.etichette,
       etichette:
         scelta?.voluta === true
           ? scelta.etichette

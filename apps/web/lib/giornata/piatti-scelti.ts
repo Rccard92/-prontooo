@@ -38,6 +38,8 @@ export type Piatto = {
   /** Come si cuoce. Nullo = non lo sappiamo. */
   cotture?: string[] | null
   /** Gli ingredienti **per una porzione**. */
+  /** Gli allergeni scritti sulla ricetta, comprese le righe senza alimento. */
+  porta?: string[]
   ingredienti: Ingrediente[]
 }
 
@@ -105,6 +107,10 @@ export function ammissibile(p: Piatto, fascia: string, c: Contesto): boolean {
   if (p.ingredienti.some((i) => !ammesso(i.alimento, c.esclusioni))) {
     return false
   }
+
+  // Le etichette della ricetta sanno anche delle righe senza alimento: il
+  // brodo di carne nel risotto. Il lattosio no: quello si e' gia' sostituito.
+  if (p.porta?.some((e) => e !== 'lattosio' && c.esclusioni.includes(e))) return false
 
   if (!siPuoFare(p.cotture, c.strumenti)) return false
 
@@ -231,6 +237,12 @@ export function peso(
     const rossa = (id: Ingrediente) => id.alimento.etichette.includes('carne_rossa')
 
     if (p.ingredienti.some(rossa) && oggiGia.some(rossa)) voto *= 0.2
+
+    // A pranzo quasi sempre un primo o un piatto unico: un secondo ci puo'
+    // stare, ma e' l'eccezione. La cena senza primi la fanno gia' le fasce.
+    if (fascia === 'pranzo' && !['primo', 'piatto_unico'].includes(p.etichette.portata ?? 'primo')) {
+      voto *= 0.12
+    }
 
     // Un piatto in cui piu' di meta' delle calorie e' grasso esce di meno.
     const n = nutrientiDelPiatto(p)

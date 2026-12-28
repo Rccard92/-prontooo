@@ -1,3 +1,4 @@
+import { etichetteDi } from './allergeni'
 import type { VoceAlimento } from './tipi'
 
 /**
@@ -11,8 +12,11 @@ import type { VoceAlimento } from './tipi'
  * Le etichette servono alle esclusioni. Vanno curate a mano, perche' e' qui
  * che si nascondono i casi sporchi: il pesto ha latte e frutta a guscio, la
  * salsa di soia ha glutine, il wurstel ha lattosio.
+ *
+ * Crostacei, soia, sesamo e gli altri non si scrivono qui: stanno tutti in
+ * `allergeni.ts`, che le aggiunge in fondo a questo file.
  */
-export const VOCABOLARIO: VoceAlimento[] = [
+const VOCI: VoceAlimento[] = [
   // ---------- Basi: cereali, tuberi, pane ----------
   { nome: 'Pasta di semola', gruppo: 'cereale', ruoli: ['base'], fasce: ['pranzo', 'cena'], quantita: 80, unita: 'g', etichette: ['glutine'] },
   { nome: 'Pasta di semola integrale', gruppo: 'cereale', ruoli: ['base'], fasce: ['pranzo', 'cena'], quantita: 80, unita: 'g', etichette: ['glutine'] },
@@ -447,3 +451,5 @@ export const VOCABOLARIO: VoceAlimento[] = [
   { nome: 'Fiori di zucca', gruppo: 'verdura', ruoli: ['verdura'], fasce: ['pranzo', 'cena'], quantita: 80, unita: 'g' },
   { nome: 'Topinambur', gruppo: 'verdura', ruoli: ['verdura'], fasce: ['pranzo', 'cena'], quantita: 150, unita: 'g' },
 ]
+
+export const VOCABOLARIO: VoceAlimento[] = VOCI.map((v) => ({ ...v, etichette: etichetteDi(v) }))

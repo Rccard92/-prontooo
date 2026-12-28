@@ -24,6 +24,7 @@ export const PROFILO_PREDEFINITO: Omit<Profilo, 'aggiornatoIl' | 'id' | 'utenteI
   giorniFuoriPranzo: [],
   minutiMassimi: { colazione: 15, spuntino: 10, pranzo: 40, merenda: 15, cena: 45 },
   daEvitare: [],
+  piacciono: [],
   esclusioni: [],
   attenuazioni: [],
   impostazione: 'equilibrata',

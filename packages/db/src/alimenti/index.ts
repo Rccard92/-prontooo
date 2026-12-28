@@ -1,4 +1,5 @@
 export * from './tipi'
+export { etichetteDalTesto, etichetteDi, etichetteRicetta } from './allergeni'
 export {
   NUTRIENTI,
   NUTRIENTI_ZERO,

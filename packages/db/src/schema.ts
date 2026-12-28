@@ -247,6 +247,10 @@ export const ricette = pgTable(
     carboidrati: numeric('carboidrati', { precision: 10, scale: 2 }),
     grassi: numeric('grassi', { precision: 10, scale: 2 }),
     normalizzataIl: timestamp('normalizzata_il', { withTimezone: true }),
+    // Con quale versione della lettura e' stata letta. Quando la lettura
+    // impara una cosa nuova si rileggono da sole, e una volta sola, le
+    // ricette che erano rimaste fuori dal piano.
+    lettura: integer('lettura').notNull().default(1),
     // Chi l'ha scritta, quando non viene da un sito. Nullo = catalogo di
     // tutti. Una ricetta scritta a mano la vede solo chi abita con chi l'ha
     // scritta.
@@ -325,6 +329,9 @@ export const profilo = pgTable('profilo', {
   // Minuti massimi per fascia: { colazione: 10, cena: 45 }
   minutiMassimi: jsonb('minuti_massimi').$type<Record<string, number>>().notNull().default({}),
   daEvitare: jsonb('da_evitare').$type<string[]>().notNull().default([]),
+  // Gli ingredienti insoliti che ti piacciono: hai detto si', o hai tenuto o
+  // mangiato un piatto che li aveva. Quelli non te li chiedo piu'.
+  piacciono: jsonb('piacciono').$type<string[]>().notNull().default([]),
   // Le etichette escluse: rigide, un alimento che ne porta una non entra mai.
   esclusioni: jsonb('esclusioni').$type<string[]>().notNull().default([]),
   // Come si spostano le proporzioni fra i ruoli: equilibrata, proteica,
@@ -404,6 +411,9 @@ export const alimenti = pgTable(
     // Si puo' mangiare e registrare, ma il piano lo propone di rado: salumi
     // grassi, fritti, dolci veri. Vedi alimenti/occasionali.ts.
     occasionale: boolean('occasionale').notNull().default(false),
+    // Aggiunto da solo leggendo una ricetta: calorie e allergeni sono una
+    // stima finche' la voce non entra nel vocabolario scritto a mano.
+    stimato: boolean('stimato').notNull().default(false),
   },
   (t) => [uniqueIndex('alimenti_nome_idx').on(t.nome)],
 )

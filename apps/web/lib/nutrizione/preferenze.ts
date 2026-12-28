@@ -1,4 +1,4 @@
-import { and, eq, gte, sql } from 'drizzle-orm'
+import { and, eq, gte, sql, inArray } from 'drizzle-orm'
 
 import { alimenti, db, giornataPasti, giornate, profilo } from '@prontooo/db'
 
@@ -125,6 +125,15 @@ export async function pesiDiScelta(utenteId: number): Promise<Pesi> {
 
   // L'offerta inclina la scelta, non la decide: un terzo in piu' e basta.
   for (const id of offerti) pesi.set(id, (pesi.get(id) ?? 1) * 1.35)
+
+  // Quello che hai detto che ti piace: un terzo in piu', come un'offerta.
+  const tuoi = impostazioni[0]?.piacciono ?? []
+
+  if (tuoi.length > 0) {
+    const righe = await db().select({ id: alimenti.id }).from(alimenti).where(inArray(alimenti.nome, tuoi))
+
+    for (const { id } of righe) pesi.set(id, (pesi.get(id) ?? 1) * 1.35)
+  }
 
   // L'occasionale schiaccia, e sta per ultimo apposta: nessuna abitudine e
   // nessuna offerta deve poter promuovere la mortadella a piatto fisso.

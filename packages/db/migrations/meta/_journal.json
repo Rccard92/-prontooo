@@ -176,6 +176,13 @@
       "when": 1798436666466,
       "tag": "0024_redundant_talkback",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798471766648,
+      "tag": "0025_open_emma_frost",
+      "breakpoints": true
     }
   ]
 }

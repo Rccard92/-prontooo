@@ -6,6 +6,7 @@ import { db, profilo as tabellaProfilo } from '@prontooo/db'
 import { FASCE, NOME_FASCIA } from '@/lib/ricette/fasce'
 import { leggiCosaTogliere } from '@/lib/nutrizione/attenuazioni'
 import { CONDIZIONI, chiaveRegola, esclusioniSuggeriteDa } from '@/lib/nutrizione/condizioni'
+import { stimati } from '@/lib/gusti/noti'
 import { leggiDaEvitare, riassunto } from '@/lib/nutrizione/gusti'
 import { ESCLUSIONI, IMPOSTAZIONI } from '@/lib/nutrizione/impostazioni'
 import {
@@ -143,7 +144,7 @@ async function salva(dati: FormData) {
     fasceAttive: (fasceAttive.length > 0 ? [...fasceAttive] : ['pranzo', 'cena']) as string[],
     giorniFuoriPranzo,
     minutiMassimi,
-    daEvitare: leggiDaEvitare(dati),
+    daEvitare: leggiDaEvitare(dati, [...(await stimati())]),
     esclusioni: cosaTogliere.esclusioni as string[],
     attenuazioni: cosaTogliere.attenuazioni as string[],
     impostazione: IMPOSTAZIONI.some((i) => i.id === impostazione) ? impostazione : 'equilibrata',
@@ -434,12 +435,12 @@ export default async function Profilo({
           <Sezione
             id="togliere"
             icona="vietato"
-            titolo="Cosa non mangi"
+            titolo="Allergie e intolleranze"
             adesso={nomi(
               ESCLUSIONI.filter((e) => p.esclusioni.includes(e.id)).map((e) => e.nome),
-              p.attenuazioni.length > 0 ? `Meno ${p.attenuazioni.join(' e ')}` : 'Mangi tutto',
+              p.attenuazioni.length > 0 ? `Meno ${p.attenuazioni.join(' e ')}` : 'Nessuna',
             )}
-            spiega="Quello che togli non entra mai nel piano. Glutine e lattosio hanno anche una via di mezzo."
+            spiega="Quello che ti fa male, e quello che hai scelto di non mangiare. Non entra mai nel piano."
             aperta={apri('togliere')}
           >
             <CosaTogliere

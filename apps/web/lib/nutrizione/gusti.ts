@@ -113,15 +113,18 @@ export const SI_TOLGONO: VoceGusti[] = [
 /**
  * Le risposte di un modulo. Un gruppo spuntato vale per quello che contiene:
  * cosi' funziona anche senza JavaScript.
+ *
+ * `altri` sono gli alimenti aggiunti da soli leggendo le ricette: stanno nel
+ * database e non nel vocabolario, e senza un "no" detto li' si perderebbe.
  */
-export function leggiDaEvitare(dati: FormData): string[] {
+export function leggiDaEvitare(dati: FormData, altri: string[] = []): string[] {
   const no = new Set(dati.getAll('evita').map(String))
 
   for (const t of TOLTI_SPESSO) {
     if (dati.get(`evita-insieme-${t.id}`) === 'si') t.dentro.forEach((n) => no.add(n))
   }
 
-  return SI_TOLGONO.map((v) => v.nome).filter((n) => no.has(n))
+  return [...new Set([...SI_TOLGONO.map((v) => v.nome), ...altri])].filter((n) => no.has(n))
 }
 
 /** Il riassunto, coi nomi corti quando un gruppo e' tolto per intero. */
