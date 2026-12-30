@@ -311,7 +311,9 @@ Cambiare il profilo non riscrive i giorni gia' pronti: dopo il salvataggio c'e' 
 
 `ricette.creataDa` nullo = catalogo di tutti; pieno = la vede solo la casa di chi l'ha scritta. Ogni pagina che apre una ricetta per id passa da `laVede`, ogni elenco da `visibili`. Le correzioni a mano degli ingredienti valgono solo sulle ricette di casa: sul catalogo cambierebbero gli allergeni che vedono gli altri.
 
-`/importa` riceve anche il menu Condividi (`share_target`, GET): riempie il campo e aspetta il tocco. Quello che porta dentro una persona puo' essere di qualunque ruolo e si legge subito con `normalizzaUna`; il worker continua a raccogliere solo `RUOLI_IN_CATALOGO`. I contorni hanno un traguardo loro nel worker, `CONTORNI_OBIETTIVO`, perche' il catalogo era gia' pieno quando sono rientrati.
+`/importa` riceve anche il menu Condividi (`share_target`, GET): riempie il campo e aspetta il tocco. Quello che porta dentro una persona puo' essere di qualunque ruolo e si legge subito con `normalizzaUna`; il worker continua a raccogliere solo `RUOLI_IN_CATALOGO`. A catalogo pieno il worker cerca solo quello che manca: contorni e piatti unici, ognuno col suo traguardo (`CONTORNI_OBIETTIVO`, `UNICI_OBIETTIVO`). Sceglie le pagine dall'indirizzo e manda `cerca` a `/api/interno/importa`, che tiene la pagina solo se e' davvero quello (`haTuttoDentro` per i piatti unici), **prima** di pagare la lettura. `CATALOGO_TETTO` e' il freno alla spesa e non si toglie.
+
+**Un piatto unico lo dicono gli ingredienti, non la fonte**: `ePiattoUnico` nella carta - riso, cereali o patate, una proteina vera e la verdura - e `riclassifica` lo applica a primi e secondi. La pasta resta sempre un primo, perche' "niente pasta la sera" passa da li'. Se puo' andare a cena lo dice `conCereale`, coi grammi: il pangrattato su una teglia non conta. Nei log del seed c'e' quanti ce ne sono senza glutine, senza lattosio, vegetariani e vegani: e' da li' che si decide quali scriverne noi.
 
 Difficolta' e conservazione (`lib/ricette/conserva.ts`) sono stime da titolo e ingredienti, e la pagina lo dice.
 

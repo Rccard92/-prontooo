@@ -20,6 +20,8 @@ import random
 import re
 import time
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
+from dataclasses import dataclass
 from urllib.parse import urlparse
 
 import httpx
@@ -36,14 +38,21 @@ CATALOGO_OBIETTIVO = int(os.environ.get("CATALOGO_OBIETTIVO", "400"))
 # Quante sotto-sitemap aprire per fonte: sono tante, ne bastano poche.
 SOTTO_SITEMAP = int(os.environ.get("SOTTO_SITEMAP", "12"))
 
-# I contorni sono rientrati dopo, a catalogo gia' pieno: hanno un traguardo
-# loro, altrimenti "obiettivo raggiunto" li terrebbe fuori per sempre.
-CONTORNI_OBIETTIVO = int(os.environ.get("CONTORNI_OBIETTIVO", "150"))
-CONTORNI_PER_GIRO = int(os.environ.get("CONTORNI_PER_GIRO", "60"))
+# Oltre questo numero non si raccoglie piu' niente, qualunque obiettivo manchi:
+# ogni ricetta nuova si paga una lettura, e questo e' il freno alla spesa.
+CATALOGO_TETTO = int(os.environ.get("CATALOGO_TETTO", "6000"))
 
-# Dall'indirizzo si capisce quasi sempre se e' un contorno. Chi decide davvero
-# resta il web, che legge la categoria: questo serve solo a non aprire duemila
-# pagine di lasagne per trovare le zucchine trifolate.
+# Con piu' di queste ricette ancora da leggere non se ne prendono altre. Se la
+# chiave non va, il conto dei contorni resta fermo e si raccoglierebbe per sempre.
+CODA_MASSIMA = 200
+
+# Quello che i siti hanno poco e una dieta usa tanto. Si cerca apposta, a
+# catalogo gia' pieno, con un traguardo per ognuno: altrimenti "obiettivo
+# raggiunto" li terrebbe fuori per sempre.
+#
+# Dall'indirizzo si capisce quasi sempre se vale la pena aprire la pagina. Chi
+# decide davvero resta il web, che legge la categoria e gli ingredienti: questo
+# serve solo a non aprire duemila lasagne per trovare le zucchine trifolate.
 SEMBRA_UN_CONTORNO = re.compile(
     r"contorn|insalata|verdur|grigliat|trifolat|gratinat|in-padella|al-forno|al-vapore"
     r"|zucchin|melanzan|peperon|carciof|finocch|broccol|cavolfior|cavol|verza|spinac"
@@ -51,10 +60,70 @@ SEMBRA_UN_CONTORNO = re.compile(
     re.IGNORECASE,
 )
 
-# Quello che si e' gia' provato da quando il processo e' vivo. Una pagina che
-# il web ha rifiutato non e' in database, e senza questo tornerebbe a ogni giro.
-_PROVATI: set[str] = set()
-_CONTORNI: list[str] | None = None
+_CEREALE = re.compile(
+    r"(?<![a-z])(?:riso|risi|risott\w*|basmati|farro|orzo|orzott\w*|cous-?cous|cuscus|quinoa|bulgur"
+    r"|miglio|amaranto|grano-saraceno|polenta|patat[ae]|teglia)(?![a-z])",
+    re.IGNORECASE,
+)
+_PROTEINA = re.compile(
+    r"(?<![a-z])(?:poll[oi]|tacchino|manzo|vitello|maiale|agnello|coniglio|carne|salmone|tonno"
+    r"|merluzzo|pesce|orata|branzino|platessa|sgombro|baccala|gamber\w+|mazzancolle|calamar\w+"
+    r"|sepp\w+|polpo|cozze|vongole|frutti-di-mare|uov[ao]|tofu|tempeh|seitan|edamame|ceci"
+    r"|fagioli|lenticchie|fave|piselli|legumi)(?![a-z])",
+    re.IGNORECASE,
+)
+_GIA_INTERO = re.compile(
+    r"piatt[oi]-unic|paella|(?<![a-z])(?:poke|bowl|biryani|bibimbap|jambalaya|chirashi|taboul\w*|tabul\w*)(?![a-z])"
+    r"|insalata-(?:di|d)-?(?:riso|farro|orzo|quinoa|cous-?cous|bulgur|cereali)|riso-alla-cantonese",
+    re.IGNORECASE,
+)
+
+
+def sembra_un_contorno(percorso: str) -> bool:
+    return SEMBRA_UN_CONTORNO.search(percorso) is not None
+
+
+def sembra_un_piatto_unico(percorso: str) -> bool:
+    """Riso, cereali o patate insieme a una proteina, oppure un nome che lo dice."""
+    if _GIA_INTERO.search(percorso):
+        return True
+
+    return bool(_CEREALE.search(percorso) and _PROTEINA.search(percorso))
+
+
+@dataclass(frozen=True)
+class Ricerca:
+    ruolo: str
+    nome: str
+    obiettivo: int
+    per_giro: int
+    sembra: Callable[[str], bool]
+
+
+RICERCHE = [
+    Ricerca(
+        ruolo="contorno",
+        nome="contorni",
+        obiettivo=int(os.environ.get("CONTORNI_OBIETTIVO", "400")),
+        per_giro=int(os.environ.get("CONTORNI_PER_GIRO", "60")),
+        sembra=sembra_un_contorno,
+    ),
+    Ricerca(
+        ruolo="piatto_unico",
+        nome="piatti unici",
+        obiettivo=int(os.environ.get("UNICI_OBIETTIVO", "600")),
+        per_giro=int(os.environ.get("UNICI_PER_GIRO", "60")),
+        sembra=sembra_un_piatto_unico,
+    ),
+]
+
+# Quello che si e' gia' provato da quando il processo e' vivo, ricerca per
+# ricerca: un'insalata di patate col tonno puo' non essere un contorno ed essere
+# un piatto unico. Una pagina che il web ha rifiutato non e' in database, e
+# senza questo tornerebbe a ogni giro.
+_PROVATI: set[tuple[str, str]] = set()
+# Gli indirizzi di tutte le fonti: le sitemap si leggono una volta per processo.
+_INDIRIZZI: list[str] | None = None
 
 
 def sitemap_dichiarate(cliente: httpx.Client, fonte: Fonte) -> list[str]:
@@ -152,12 +221,17 @@ def quante_ricette(connessione: psycopg.Connection) -> int:
         return int(riga[0]) if riga else 0
 
 
-def importa(cliente: httpx.Client, base: str, segreto: str, url: str) -> bool:
-    """Passa un indirizzo al web, che lo parsifica e lo salva."""
+def importa(
+    cliente: httpx.Client, base: str, segreto: str, url: str, cerca: str | None = None
+) -> bool:
+    """Passa un indirizzo al web, che lo parsifica e lo salva.
+
+    Con `cerca` il web tiene la pagina solo se e' quello che stiamo cercando.
+    """
     try:
         risposta = cliente.post(
             f"{base}/api/interno/importa",
-            json={"url": url},
+            json={"url": url, **({"cerca": cerca} if cerca else {})},
             headers={"x-segreto-interno": segreto},
             timeout=45,
         )
@@ -176,42 +250,80 @@ def importa(cliente: httpx.Client, base: str, segreto: str, url: str) -> bool:
     return False
 
 
-def raccogli_contorni(base: str, segreto: str, conosciuti: set[str], mancano: int) -> int:
-    """Un blocco di contorni. Le sitemap si leggono una volta per processo."""
-    global _CONTORNI
+def raccogli_mirate(
+    base: str,
+    segreto: str,
+    conosciuti: set[str],
+    quanti: dict[str, int],
+    posto: int,
+) -> int:
+    """Un blocco per ogni ricerca che non e' ancora al suo traguardo."""
+    global _INDIRIZZI
 
-    importate = 0
+    aperte = [r for r in RICERCHE if quanti.get(r.ruolo, 0) < r.obiettivo]
+
+    if not aperte:
+        return 0
+
+    totale = 0
 
     with httpx.Client(headers={"user-agent": AGENTE}, follow_redirects=True) as cliente:
-        if _CONTORNI is None:
+        if _INDIRIZZI is None:
             trovati = [u for fonte in FONTI for u in raccogli_indirizzi(cliente, fonte)]
-            _CONTORNI = [u for u in dict.fromkeys(trovati) if SEMBRA_UN_CONTORNO.search(urlparse(u).path)]
-            random.shuffle(_CONTORNI)
+            _INDIRIZZI = list(dict.fromkeys(trovati))
+            random.shuffle(_INDIRIZZI)
 
-        da_fare = [u for u in _CONTORNI if u not in conosciuti and u not in _PROVATI]
+        for ricerca in aperte:
+            da_fare = [
+                u
+                for u in _INDIRIZZI
+                if u not in conosciuti
+                and (ricerca.ruolo, u) not in _PROVATI
+                and ricerca.sembra(urlparse(u).path)
+            ]
+            mancano = ricerca.obiettivo - quanti.get(ricerca.ruolo, 0)
+            tenute = 0
+            provate = 0
 
-        for url in da_fare[:CONTORNI_PER_GIRO]:
-            if importate >= mancano:
-                break
+            for url in da_fare[: ricerca.per_giro]:
+                if tenute >= mancano or totale >= posto:
+                    break
 
-            _PROVATI.add(url)
+                _PROVATI.add((ricerca.ruolo, url))
+                provate += 1
 
-            if importa(cliente, base, segreto, url):
-                importate += 1
-            time.sleep(PAUSA)
+                if importa(cliente, base, segreto, url, ricerca.ruolo):
+                    conosciuti.add(url)
+                    tenute += 1
+                    totale += 1
+                time.sleep(PAUSA)
 
-    print(
-        f"contorni: {importate} pagine tenute, {max(0, len(da_fare) - CONTORNI_PER_GIRO)} ancora da provare",
-        flush=True,
-    )
+            print(
+                f"{ricerca.nome}: {quanti.get(ricerca.ruolo, 0)} su {ricerca.obiettivo},"
+                f" provate {provate} pagine, tenute {tenute},"
+                f" {len(da_fare) - provate} ancora da provare",
+                flush=True,
+            )
 
-    return importate
+    return totale
 
 
-def quanti_contorni(connessione: psycopg.Connection) -> int:
+def quanti_per_ruolo(connessione: psycopg.Connection) -> dict[str, int]:
+    """Solo quelle che il piano sa usare: una ricetta non capita non riempie niente."""
     with connessione.cursor() as cursore:
         cursore.execute(
-            "select count(*) from ricette where ruolo = 'contorno' and creata_da is null"
+            "select ruolo, count(*) from ricette"
+            " where creata_da is null and ruolo is not null and jsonb_array_length(posti) > 0"
+            " group by ruolo"
+        )
+        return {riga[0]: int(riga[1]) for riga in cursore.fetchall()}
+
+
+def quante_da_leggere(connessione: psycopg.Connection) -> int:
+    with connessione.cursor() as cursore:
+        cursore.execute(
+            "select count(*) from ricette where normalizzata_il is null"
+            " and ruolo in ('primo', 'secondo', 'piatto_unico', 'contorno')"
         )
         riga = cursore.fetchone()
         return int(riga[0]) if riga else 0
@@ -227,16 +339,22 @@ def raccogli(url_db: str) -> int:
 
     with psycopg.connect(url_db, connect_timeout=15) as connessione:
         gia_presenti = quante_ricette(connessione)
-        contorni = quanti_contorni(connessione)
+        quanti = quanti_per_ruolo(connessione)
+        in_coda = quante_da_leggere(connessione)
         conosciuti = gia_in_catalogo(connessione)
 
     if gia_presenti >= CATALOGO_OBIETTIVO:
         print(f"catalogo a {gia_presenti} ricette: obiettivo raggiunto.", flush=True)
 
-        if contorni >= CONTORNI_OBIETTIVO:
+        if gia_presenti >= CATALOGO_TETTO:
+            print(f"tetto di {CATALOGO_TETTO} ricette: non ne prendo altre.", flush=True)
             return 0
 
-        return raccogli_contorni(base, segreto, conosciuti, CONTORNI_OBIETTIVO - contorni)
+        if in_coda >= CODA_MASSIMA:
+            print(f"{in_coda} ricette ancora da leggere: prima quelle.", flush=True)
+            return 0
+
+        return raccogli_mirate(base, segreto, conosciuti, quanti, CATALOGO_TETTO - gia_presenti)
 
     nuovi: list[str] = []
     quota = TETTO_PER_GIRO // len(FONTI) + 1

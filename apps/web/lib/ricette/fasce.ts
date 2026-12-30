@@ -118,6 +118,46 @@ export function daTenereInCatalogo(ruolo: Ruolo | null): boolean {
   return ruolo !== null && RUOLI_IN_CATALOGO.includes(ruolo)
 }
 
+/** Cosa puo' chiedere il worker quando va a cercare una portata precisa. */
+export const CERCATI = ['contorno', 'piatto_unico'] as const
+export type Cercato = (typeof CERCATI)[number]
+
+export function eCercato(valore: unknown): valore is Cercato {
+  return (CERCATI as readonly unknown[]).includes(valore)
+}
+
+const RIGA_POLENTA = /\bpolenta\b|farina (?:di|gialla)\b.*\bmais\b/i
+const RIGA_CHICCHI =
+  /\b(?:riso|farro|orzo|quinoa|bulgur|miglio|amaranto|grano saraceno|polenta|patat[ae]|cous ?-?cous|cuscus)\b/i
+// Quello che ha il nome giusto e non e' la cosa: l'aceto di riso, il brodo di
+// pollo, la farina di ceci.
+const RIGA_FINTA =
+  /\b(?:farina|fecola|amido|aceto|olio|latte|bevanda|vino|carta|brodo|dado|fondo|noodles?|spaghetti|vermicelli|pasta) (?:di|d'|da|vegetale)|\bbrodo\b|\bdado\b/i
+const RIGA_PASTA =
+  /\b(?:pasta(?! (?:d'|di) (?:acciughe|olive|curry))|spaghett\w*|penne|rigatoni|fusilli|linguine|tagliatelle|lasagne|gnocchi|ravioli|tortellini|maccheroni|orecchiette|farfalle|paccheri|bucatini)\b/i
+const RIGA_PROTEINA =
+  /\b(?:poll[oi]|tacchino|manzo|vitello\w*|maiale|agnello|coniglio|carne|macinato|salmone|tonno|merluzzo|pesce|orata|branzino|spigola|platessa|sgombro|baccal\w*|gamber\w+|mazzancolle|calamar\w+|sepp\w+|polp[oi]|cozze|vongole|totani|uov[ao]|tofu|tempeh|seitan|edamame|ceci|fagioli|lenticchie|cicerchie|fave|piselli)\b/i
+const RIGA_VERDURA =
+  /\b(?:zucchin\w+|melanzan\w+|peperon[ie]|pomodor\w+|carot\w+|spinac\w+|broccol\w+|cavol\w+|verz\w+|biet\w+|cicori\w+|scarol\w+|radicchi\w*|lattug\w+|insalat\w+|rucola|finocchi\w*|asparag\w+|carciof\w+|fung\w+|champignon|zucca|fagiolin\w+|cetriol\w+|porr[oi]|verdur\w+|sedano)\b/i
+
+/**
+ * Dentro c'e' un pasto intero? Letto dalle righe, prima di salvare la pagina.
+ *
+ * E' un setaccio, non un giudizio: ogni pagina che passa si paga per leggerla,
+ * e questo butta quelle che di sicuro non lo sono. Coi grammi decide poi
+ * `ePiattoUnico`, dopo la lettura.
+ */
+export function haTuttoDentro(righe: string[]): boolean {
+  const vere = righe.filter((r) => !RIGA_FINTA.test(r))
+
+  return (
+    !righe.some((r) => RIGA_PASTA.test(r)) &&
+    (vere.some((r) => RIGA_CHICCHI.test(r)) || righe.some((r) => RIGA_POLENTA.test(r))) &&
+    vere.some((r) => RIGA_PROTEINA.test(r)) &&
+    vere.some((r) => RIGA_VERDURA.test(r))
+  )
+}
+
 export type Classificazione = {
   ruolo: Ruolo | null
   fasce: Fascia[]

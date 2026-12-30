@@ -11,7 +11,7 @@ import {
   sceltePiatti,
 } from '@prontooo/db'
 import { SENZA_LATTOSIO } from '@prontooo/db/alimenti'
-import { OLIO_ASSORBITO, famiglieDi } from '@prontooo/db/carta'
+import { type Carta, OLIO_ASSORBITO, conCereale, famiglieDi } from '@prontooo/db/carta'
 import { PREFISSO_NOSTRE } from '@prontooo/db/nostre'
 
 import { conviventi } from '../casa/archivio'
@@ -91,6 +91,7 @@ type RigaRicetta = {
   ruolo: string | null
   cotture: string[] | null
   etichette: string[]
+  carta: Carta | null
 }
 
 export const CAMPI_RICETTA = {
@@ -102,6 +103,7 @@ export const CAMPI_RICETTA = {
   ruolo: ricette.ruolo,
   cotture: ricette.cotture,
   etichette: ricette.etichette,
+  carta: ricette.carta,
 }
 
 /** Da righe del catalogo a piatti per una porzione, con una query sola. */
@@ -162,6 +164,7 @@ export async function comePiatti(
               ...propostaPerRicetta(
                 r.ruolo,
                 tutti.map((i) => i.alimento.gruppo),
+                r.carta ? conCereale(r.carta) : undefined,
               ),
               stagioni: propostaStagioni(
                 r.titolo,

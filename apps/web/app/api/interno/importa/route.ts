@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 
+import { eCercato } from '@/lib/ricette/fasce'
 import { importaDaUrl } from '@/lib/ricette/importa'
 
 export const dynamic = 'force-dynamic'
@@ -23,7 +24,7 @@ export async function POST(richiesta: Request) {
     return NextResponse.json({ ok: false, motivo: 'non autorizzato' }, { status: 401 })
   }
 
-  let corpo: { url?: unknown }
+  let corpo: { url?: unknown; cerca?: unknown }
 
   try {
     corpo = await richiesta.json()
@@ -35,7 +36,7 @@ export async function POST(richiesta: Request) {
     return NextResponse.json({ ok: false, motivo: 'manca url' }, { status: 400 })
   }
 
-  const esito = await importaDaUrl(corpo.url)
+  const esito = await importaDaUrl(corpo.url, false, eCercato(corpo.cerca) ? corpo.cerca : null)
 
   return NextResponse.json(esito, { status: esito.ok ? 200 : 422 })
 }

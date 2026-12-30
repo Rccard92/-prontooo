@@ -83,7 +83,7 @@ export async function ricalcolaCarte(ids?: number[]): Promise<number> {
  */
 export async function riepilogoCarte(): Promise<string[]> {
   const righe = await db()
-    .select({ ruolo: ricette.ruolo, carta: ricette.carta, titolo: ricette.titolo, minuti: ricette.minutiTotali })
+    .select({ ruolo: ricette.ruolo, carta: ricette.carta, titolo: ricette.titolo, minuti: ricette.minutiTotali, etichette: ricette.etichette })
     .from(ricette)
     .where(and(isNotNull(ricette.carta), sql`jsonb_array_length(${ricette.posti}) > 0`))
   const uscita: string[] = []
@@ -93,6 +93,18 @@ export async function riepilogoCarte(): Promise<string[]> {
     const mete = METE.map((m) => `${m} ${sue.filter((r) => r.carta!.adatta.includes(m)).length}`).join(', ')
 
     uscita.push(`carte ${ruolo}: ${sue.length} nel piano. Vanno bene per: ${mete}`)
+
+    // Dove si resta corti: e' da qui che si decide quali scriverne noi.
+    const senza = (nome: string, no: string) => `${nome} ${sue.filter((r) => !r.etichette.includes(no)).length}`
+
+    uscita.push(
+      `  ${ruolo}: ${[
+        senza('senza glutine', 'glutine'),
+        senza('senza lattosio', 'lattosio'),
+        senza('vegetariane', 'non_vegetariano'),
+        senza('vegane', 'non_vegano'),
+      ].join(', ')}`,
+    )
 
     if (ruolo === 'contorno') continue
 

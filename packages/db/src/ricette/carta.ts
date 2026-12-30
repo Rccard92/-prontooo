@@ -236,6 +236,38 @@ export type Carta = {
   contro: string | null
 }
 
+/**
+ * C'e' un cereale che fa il piatto? Il pangrattato su una teglia no.
+ *
+ * Decide se un piatto unico puo' andare anche a cena, dove pasta e riso non
+ * si propongono.
+ */
+export function conCereale(c: Pick<Carta, 'amidi'>): boolean {
+  return c.amidi.some((a) => a !== 'patate' && a !== 'pane')
+}
+
+/** Formaggio e salumi insaporiscono: da soli non fanno il secondo dentro al primo. */
+const FANNO_IL_SECONDO: Famiglia[] = FAMIGLIE.filter((f) => f !== 'formaggi' && f !== 'salumi')
+
+/**
+ * E' un piatto unico anche se la fonte lo chiama primo o secondo?
+ *
+ * I siti la portata "piatto unico" quasi non ce l'hanno: un'insalata di farro
+ * col tonno sta fra i primi, una teglia di merluzzo e patate fra i secondi. Lo
+ * dicono gli ingredienti: riso, cereali o patate, una proteina vera e la
+ * verdura, a porzione.
+ *
+ * La pasta resta fuori apposta. Pasta, tonno e zucchine e' completa anche lei,
+ * ma la chiamano tutti un primo, e "niente pasta la sera" passa da li'.
+ */
+export function ePiattoUnico(c: Carta | null): boolean {
+  if (c === null || c.manca.length > 0) return false
+  if (c.amidi.includes('pasta') || c.amidi.includes('gnocchi')) return false
+  if (!c.amidi.some((a) => a !== 'pane')) return false
+
+  return c.famiglie.some((f) => FANNO_IL_SECONDO.includes(f))
+}
+
 export type VoceCarta = { alimento: AlimentoCarta; grammi: number }
 
 /** Grassi di condimento: l'olio per intero, la panna per la parte che e' grasso. */

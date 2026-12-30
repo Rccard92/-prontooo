@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { RUOLI_IN_CATALOGO, classifica, daTenereInCatalogo, ruoloDaIngredienti } from './fasce'
+import { RUOLI_IN_CATALOGO, classifica, daTenereInCatalogo, eCercato, haTuttoDentro, ruoloDaIngredienti } from './fasce'
 
 describe('classifica', () => {
   it('riconosce i primi e li mette a pranzo e a cena', () => {
@@ -271,5 +271,39 @@ describe('la pasta e’ un primo anche quando il sugo parla d’altro', () => {
     assert.equal(con('Pasta brisee', 80), 'secondo')
     assert.equal(con('Pangrattato', 60), 'secondo')
     assert.equal(ruoloDaIngredienti('dolce', [{ nome: 'Riso Carnaroli', grammi: 80 }]), 'dolce')
+  })
+})
+
+describe('il setaccio dei piatti unici, prima di salvare la pagina', () => {
+  it('passa chi ha cereale, proteina e verdura', () => {
+    for (const righe of [
+      ['300 g di riso basmati', '400 g di petto di pollo', '1 broccolo', 'olio, sale'],
+      ['Farro 320 g', 'Tonno sott’olio 200 g', 'Pomodorini 250 g', 'Basilico q.b.'],
+      ['Patate 800 g', '4 filetti di merluzzo', '2 finocchi'],
+      ['Farina di mais per polenta 300 g', 'Spezzatino di manzo 600 g', 'Funghi 300 g'],
+    ]) {
+      assert.ok(haTuttoDentro(righe), righe.join(', '))
+    }
+  })
+
+  it('ferma chi ne ha solo il nome', () => {
+    for (const righe of [
+      // Il brodo di pollo non e' pollo.
+      ['Riso Carnaroli 320 g', 'Brodo di pollo 1 l', 'Asparagi 400 g'],
+      // L'aceto di riso non e' riso, la farina di ceci non sono ceci.
+      ['Pollo 500 g', 'Aceto di riso 2 cucchiai', 'Carote 3'],
+      ['Farina di ceci 200 g', 'Zucchine 3', 'Olio'],
+      // La pasta resta un primo.
+      ['Pasta 320 g', 'Patate 200 g', 'Tonno 160 g', 'Zucchine 2'],
+      ['Riso 320 g', 'Zafferano', 'Burro 50 g'],
+    ]) {
+      assert.ok(!haTuttoDentro(righe), righe.join(', '))
+    }
+  })
+
+  it('cerca solo le portate che conosce', () => {
+    assert.ok(eCercato('contorno'))
+    assert.ok(!eCercato('dolce'))
+    assert.ok(!eCercato(undefined))
   })
 })

@@ -64,6 +64,10 @@ describe('proposta per una ricetta del catalogo', () => {
     ])
   })
 
+  it('il pangrattato su una teglia non la toglie dalla cena', () => {
+    assert.deepEqual(propostaPerRicetta('piatto_unico', ['cereale', 'pesce'], false).fasce, ['pranzo', 'cena'])
+  })
+
   it('un secondo si propone a cena', () => {
     const p = propostaPerRicetta('secondo', ['pesce'])
 

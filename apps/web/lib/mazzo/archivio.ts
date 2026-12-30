@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm'
 
 import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@prontooo/db'
 import { SENZA_LATTOSIO, eOccasionale } from '@prontooo/db/alimenti'
-import { type Carta as CartaRicetta, FRITTURA } from '@prontooo/db/carta'
+import { type Carta as CartaRicetta, FRITTURA, conCereale } from '@prontooo/db/carta'
 import { PREFISSO_NOSTRE } from '@prontooo/db/nostre'
 
 import { PREFISSO_CATALOGO } from './chiavi'
@@ -315,17 +315,14 @@ export async function prossimeCarte(
  * gia' acceso in tutti e due.
  */
 function perPasto(pasto: PastoGrande) {
-  const conCereale = sql`exists (
-    select 1 from ${ricettaIngredienti}
-    join ${alimenti} on ${alimenti.id} = ${ricettaIngredienti.alimentoId}
-    where ${ricettaIngredienti.ricettaId} = ${ricette.id} and ${alimenti.gruppo} = 'cereale'
-  )`
+  // Lo stesso `conCereale` della carta: il pangrattato su una teglia non conta.
+  const cereale = sql`coalesce(${ricette.carta} -> 'amidi' ?| array['pasta', 'riso', 'cereali', 'gnocchi'], false)`
 
   return pasto === 'pranzo'
     ? inArray(ricette.ruolo, ['primo', 'piatto_unico'])
     : or(
         inArray(ricette.ruolo, ['secondo', 'contorno']),
-        and(eq(ricette.ruolo, 'piatto_unico'), sql`not ${conCereale}`),
+        and(eq(ricette.ruolo, 'piatto_unico'), sql`not ${cereale}`),
       )
 }
 
@@ -413,7 +410,7 @@ async function carte(righe: RigaCarta[], strumenti?: MieiStrumenti, sa?: Sapere)
           )
         : [],
       proposta: {
-        ...propostaPerRicetta(r.ruolo, gruppi),
+        ...propostaPerRicetta(r.ruolo, gruppi, r.carta ? conCereale(r.carta) : undefined),
         stagioni: propostaStagioni(
           r.titolo,
           sue.map((i) => i.alimento).filter((n): n is string => n !== null),

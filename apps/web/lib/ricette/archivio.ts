@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm'
 
 import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@prontooo/db'
+import { conCereale, ePiattoUnico } from '@prontooo/db/carta'
 import { ricalcolaCarte } from '@prontooo/db/carte'
 import { PREFISSO_NOSTRE } from '@prontooo/db/nostre'
 
@@ -195,6 +196,7 @@ export async function riclassifica(): Promise<number> {
         ruolo: ricette.ruolo,
         porzioni: ricette.porzioni,
         kcal: ricette.kcal,
+        carta: ricette.carta,
       })
       .from(ricette)
       // Una ricetta scritta in casa il ruolo ce l'ha da chi l'ha scritta.
@@ -221,10 +223,16 @@ export async function riclassifica(): Promise<number> {
   for (const r of tutte) {
     const daTitolo = classifica(r.categoriaFonte, r.fonteUrl, r.titolo).ruolo
     const porzioni = porzioniVere(r.porzioni, Number(r.kcal ?? 0), daTitolo)
-    const ruolo = ruoloDaIngredienti(
+    const daDentro = ruoloDaIngredienti(
       daTitolo,
       (cereali.get(r.id) ?? []).map((i) => ({ ...i, grammi: i.grammi / porzioni })),
     )
+    // Cereale, proteina e verdura insieme: e' gia' un pasto, comunque lo
+    // chiami la fonte.
+    const ruolo =
+      (daDentro === 'primo' || daDentro === 'secondo') && ePiattoUnico(r.carta)
+        ? 'piatto_unico'
+        : daDentro
 
     // Non capirla piu' non e' una correzione: resta il ruolo che aveva.
     if (ruolo === null || ruolo === r.ruolo) continue
@@ -238,19 +246,25 @@ export async function riclassifica(): Promise<number> {
 
     // Chi l'aveva tenuta ha confermato la nostra proposta sbagliata: "secondo,
     // a cena". Si corregge una volta sola, adesso che la ricetta cambia, e
-    // solo dove la portata e' ancora quella che avevamo scritto noi.
-    if ((r.ruolo === 'secondo' || r.ruolo === 'contorno') && (ruolo === 'primo' || ruolo === 'piatto_unico')) {
-      await connessione
-        .update(sceltePiatti)
-        .set({ portata: ruolo, fasce: ['pranzo'] })
-        .where(
-          and(
-            eq(sceltePiatti.chiave, `catalogo-${r.id}`),
-            eq(sceltePiatti.voluta, true),
-            eq(sceltePiatti.portata, r.ruolo),
-          ),
-        )
-    }
+    // solo dove la portata e' ancora quella che avevamo scritto noi. I pasti
+    // si toccano solo se dentro c'e' un cereale: una teglia di merluzzo e
+    // patate a cena ci stava bene, e ci resta.
+    if (ruolo !== 'primo' && ruolo !== 'piatto_unico') continue
+    if (r.ruolo !== 'primo' && r.ruolo !== 'secondo' && r.ruolo !== 'contorno') continue
+
+    const viaDallaCena =
+      r.ruolo !== 'primo' && (ruolo === 'primo' || r.carta === null || conCereale(r.carta))
+
+    await connessione
+      .update(sceltePiatti)
+      .set({ portata: ruolo, ...(viaDallaCena ? { fasce: ['pranzo'] } : {}) })
+      .where(
+        and(
+          eq(sceltePiatti.chiave, `catalogo-${r.id}`),
+          eq(sceltePiatti.voluta, true),
+          eq(sceltePiatti.portata, r.ruolo),
+        ),
+      )
   }
 
   // Un primo e un secondo hanno porzioni diverse: la carta si rifa'.

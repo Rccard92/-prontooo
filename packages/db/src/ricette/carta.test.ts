@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { NUTRIENTI, VOCABOLARIO, etichetteRicetta } from '../alimenti'
-import { type Carta, type VoceCarta, FAMIGLIE, cartaDi } from './carta'
+import { type Carta, type VoceCarta, FAMIGLIE, cartaDi, conCereale, ePiattoUnico } from './carta'
 import { cottureDi } from './cotture'
 import { type Nostra, DELLA_DOMENICA, NOSTRE, leggiNostre } from './nostre'
 
@@ -167,4 +167,32 @@ test('ce n’è abbastanza per ogni modo di mangiare', () => {
 test('una riga scritta male si ferma subito', () => {
   assert.throws(() => leggiNostre('# x | secondo | 10 | X\nPollo tanto\nCuoci.\n'), /non capisco/)
   assert.throws(() => leggiNostre('# x | dolcetto | 10 | X\nMela 100\nCuoci.\n'), /ruolo/)
+})
+
+test('un piatto unico si riconosce dagli ingredienti, comunque lo chiami la fonte', () => {
+  const si: [string, Record<string, number>, string][] = [
+    ['Insalata di riso con tonno e verdure', { 'Riso basmati': 80, 'Tonno al naturale': 90, Zucchine: 100, Carote: 60 }, 'primo'],
+    ['Merluzzo con patate e finocchi', { Merluzzo: 180, Patate: 200, Finocchi: 150 }, 'secondo'],
+  ]
+  const no: [string, Record<string, number>, string][] = [
+    // Completa, ma la pasta resta un primo: la sera non la si vuole.
+    ['Pasta con tonno e zucchine', { 'Pasta di semola': 80, 'Tonno al naturale': 90, Zucchine: 180 }, 'primo'],
+    ['Risotto alle zucchine', { 'Riso Carnaroli': 80, Zucchine: 180, 'Parmigiano Reggiano': 20 }, 'primo'],
+    ['Pollo e broccoli', { 'Petto di pollo': 160, Broccoli: 200 }, 'secondo'],
+    // Il pane nelle polpette non e' la base di un pasto.
+    ['Polpette con verdure', { 'Petto di pollo': 150, 'Pane integrale': 40, Zucchine: 200 }, 'secondo'],
+    ['Riso e pollo', { 'Riso basmati': 80, 'Petto di pollo': 150 }, 'primo'],
+  ]
+
+  for (const [titolo, cosa, ruolo] of si) assert.ok(ePiattoUnico(carta(titolo, cosa, ruolo)), titolo)
+  for (const [titolo, cosa, ruolo] of no) assert.ok(!ePiattoUnico(carta(titolo, cosa, ruolo)), titolo)
+  assert.ok(!ePiattoUnico(null))
+})
+
+test('il pangrattato non fa di una teglia un piatto di cereali', () => {
+  const teglia = carta('Teglia', { Merluzzo: 180, Patate: 200, Finocchi: 150, Pangrattato: 15 }, 'secondo')
+
+  assert.ok(ePiattoUnico(teglia))
+  assert.ok(!conCereale(teglia))
+  assert.ok(conCereale(carta('Riso', { 'Riso basmati': 80, 'Petto di pollo': 100 })))
 })

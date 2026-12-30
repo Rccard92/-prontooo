@@ -3,7 +3,7 @@ import { and, eq, isNotNull } from 'drizzle-orm'
 import { db, ricettaIngredienti, ricette } from '@prontooo/db'
 import { cottureDi } from '@prontooo/db/cotture'
 
-import { classifica, daTenereInCatalogo } from './fasce'
+import { type Cercato, classifica, daTenereInCatalogo, haTuttoDentro } from './fasce'
 import { estraiRicetta } from './jsonld'
 
 const AGENTE = 'Mozilla/5.0 (compatible; eProntoooBot/0.1; progetto personale)'
@@ -72,6 +72,8 @@ export async function importaDaUrl(
   indirizzo: string,
   /** Vero quando la chiede una persona: allora vale anche un dolce. */
   qualunque = false,
+  /** Il worker sta cercando solo questo: il resto non si salva e non si paga. */
+  cerca: Cercato | null = null,
 ): Promise<EsitoImport> {
   const url = urlValido(indirizzo)
 
@@ -132,6 +134,13 @@ export async function importaDaUrl(
       ok: false,
       motivo: `Questa è ${ruolo ?? 'una ricetta non classificabile'}: il catalogo tiene primi, secondi, piatti unici e contorni.`,
     }
+  }
+
+  if (cerca === 'contorno' && ruolo !== 'contorno') {
+    return { ok: false, motivo: `Cercavo un contorno, questa è ${ruolo}.` }
+  }
+  if (cerca === 'piatto_unico' && (ruolo === 'contorno' || !haTuttoDentro(estratta.ingredienti))) {
+    return { ok: false, motivo: 'Cercavo un piatto unico, qui manca cereale, proteina o verdura.' }
   }
 
   const cotture = cottureDi(estratta.titolo, estratta.passaggi, estratta.ingredienti)

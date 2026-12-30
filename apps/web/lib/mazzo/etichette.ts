@@ -100,8 +100,12 @@ export function eTipoMazzo(valore: string): valore is TipoMazzo {
 export function propostaPerRicetta(
   ruolo: string | null,
   gruppi: string[],
+  /**
+   * C'e' un cereale che fa il piatto? Lo dice la carta della ricetta, coi
+   * grammi. Senza, si guarda se ce n'e' uno qualunque, pangrattato compreso.
+   */
+  conCereale: boolean = gruppi.includes('cereale'),
 ): Omit<Etichettatura, 'stagioni'> {
-  const conCereale = gruppi.includes('cereale')
 
   switch (ruolo) {
     case 'primo':
