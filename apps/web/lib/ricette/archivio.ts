@@ -5,7 +5,7 @@ import { conCereale, ePiattoUnico } from '@prontooo/db/carta'
 import { ricalcolaCarte } from '@prontooo/db/carte'
 import { PREFISSO_NOSTRE } from '@prontooo/db/nostre'
 
-import { RUOLI_IN_CATALOGO, classifica, fascePerRuolo, ruoloDaIngredienti } from './fasce'
+import { RUOLI_IN_CATALOGO, classifica, fascePerRuolo, nominaPasta, ruoloDaIngredienti } from './fasce'
 import { cercaNel, chiaveConfigurata, leggiIngredienti } from './normalizza'
 import { comeAlimento, descriviRighe, eAroma } from './nuovi-alimenti'
 import { porzioniVere } from './porzioni'
@@ -230,7 +230,9 @@ export async function riclassifica(): Promise<number> {
     // Cereale, proteina e verdura insieme: e' gia' un pasto, comunque lo
     // chiami la fonte.
     const ruolo =
-      (daDentro === 'primo' || daDentro === 'secondo') && ePiattoUnico(r.carta)
+      (daDentro === 'primo' || daDentro === 'secondo') &&
+      !nominaPasta(r.titolo) &&
+      ePiattoUnico(r.carta)
         ? 'piatto_unico'
         : daDentro
 
@@ -250,7 +252,7 @@ export async function riclassifica(): Promise<number> {
     // si toccano solo se dentro c'e' un cereale: una teglia di merluzzo e
     // patate a cena ci stava bene, e ci resta.
     if (ruolo !== 'primo' && ruolo !== 'piatto_unico') continue
-    if (r.ruolo !== 'primo' && r.ruolo !== 'secondo' && r.ruolo !== 'contorno') continue
+    if (r.ruolo === null || !RUOLI_IN_CATALOGO.some((x) => x === r.ruolo)) continue
 
     const viaDallaCena =
       r.ruolo !== 'primo' && (ruolo === 'primo' || r.carta === null || conCereale(r.carta))

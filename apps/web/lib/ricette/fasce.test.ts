@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 
-import { RUOLI_IN_CATALOGO, classifica, daTenereInCatalogo, eCercato, haTuttoDentro, ruoloDaIngredienti } from './fasce'
+import { RUOLI_IN_CATALOGO, classifica, daTenereInCatalogo, eCercato, haTuttoDentro, nominaPasta, ruoloDaIngredienti } from './fasce'
 
 describe('classifica', () => {
   it('riconosce i primi e li mette a pranzo e a cena', () => {
@@ -298,6 +298,26 @@ describe('il setaccio dei piatti unici, prima di salvare la pagina', () => {
       ['Riso 320 g', 'Zafferano', 'Burro 50 g'],
     ]) {
       assert.ok(!haTuttoDentro(righe), righe.join(', '))
+    }
+  })
+
+  it('la pasta fatta in casa si riconosce dal titolo', () => {
+    // Casi veri, dal primo giro in produzione: dentro hanno patate e farina.
+    for (const titolo of [
+      'Gnocchi con gamberi e stracciatella',
+      'Gnocchetti al nero di seppia con ragù di seppie',
+      'Lasagne al radicchio',
+      'Spaghetti di soia con vongole e pomodorini',
+    ]) {
+      assert.ok(nominaPasta(titolo), titolo)
+    }
+    for (const titolo of [
+      'Insalata di farro con pollo e verdure',
+      'Baccalà in umido con patate',
+      'Risotto alla pescatora',
+      'Pasta sfoglia con verdure',
+    ]) {
+      assert.ok(!nominaPasta(titolo), titolo)
     }
   })
 

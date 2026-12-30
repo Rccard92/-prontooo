@@ -194,6 +194,20 @@ export function classifica(
   return { ruolo: null, fasce: [] }
 }
 
+/**
+ * Il titolo promette pasta o gnocchi?
+ *
+ * Serve quando gli ingredienti non lo dicono: gli gnocchi fatti in casa sono
+ * patate e farina, le lasagne farina e uova. Restano primi, e la sera non si
+ * propongono, qualunque cosa ci sia sopra.
+ */
+const TITOLO_DI_PASTA =
+  /\bpasta\b(?!\s+(?:frolla|sfoglia|bris|matta|madre|choux|fillo|kataifi))|gnocch|lasagn|spaghett|penne\b|pennette|rigaton|paccher|tagliatell|fusill|orecchiett|raviol|tortell|cannellon|linguin|bucatin|\btrofie\b|cavatell|strozzapret|\bpici\b|pappardell|tagliolin|fettuccin|maccheron|bigoli|mezze maniche|conchiglion|farfall|cas[ae]recc|vermicell|\bziti\b|calamarata|malloreddus|fregola|cappellett|agnolott|culurgion|passatell|canederl|spatzle|spätzle|noodle|\bramen\b|\budon\b|\bsoba\b/i
+
+export function nominaPasta(titolo: string): boolean {
+  return TITOLO_DI_PASTA.test(titolo)
+}
+
 /** Pasta e gnocchi, non gli impasti: la sfoglia di una torta salata non e' un primo. */
 const PASTA = /^(?:pasta(?! (?:sfoglia|fillo|bris|frolla|matta|kataifi|di mandorle|di zucchero|di acciughe))|gnocch|lasagn|raviol|tortell|noodle|spaghett|fregola|cannellon)/i
 const CHICCHI = /^(?:riso|farro|orzo|cous cous|quinoa|polenta|bulgur|miglio|amaranto|grano saraceno)/i

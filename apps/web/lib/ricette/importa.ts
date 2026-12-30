@@ -3,7 +3,7 @@ import { and, eq, isNotNull } from 'drizzle-orm'
 import { db, ricettaIngredienti, ricette } from '@prontooo/db'
 import { cottureDi } from '@prontooo/db/cotture'
 
-import { type Cercato, classifica, daTenereInCatalogo, haTuttoDentro } from './fasce'
+import { type Cercato, classifica, daTenereInCatalogo, haTuttoDentro, nominaPasta } from './fasce'
 import { estraiRicetta } from './jsonld'
 
 const AGENTE = 'Mozilla/5.0 (compatible; eProntoooBot/0.1; progetto personale)'
@@ -139,7 +139,7 @@ export async function importaDaUrl(
   if (cerca === 'contorno' && ruolo !== 'contorno') {
     return { ok: false, motivo: `Cercavo un contorno, questa è ${ruolo}.` }
   }
-  if (cerca === 'piatto_unico' && (ruolo === 'contorno' || !haTuttoDentro(estratta.ingredienti))) {
+  if (cerca === 'piatto_unico' && (ruolo === 'contorno' || nominaPasta(estratta.titolo) || !haTuttoDentro(estratta.ingredienti))) {
     return { ok: false, motivo: 'Cercavo un piatto unico, qui manca cereale, proteina o verdura.' }
   }
 
