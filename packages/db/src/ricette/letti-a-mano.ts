@@ -18,6 +18,16 @@
  * col riso, e chi ha mezz'ora quella che ci sta in mezz'ora.
  */
 export const STESSO_PIATTO: string[][] = [
+  // Riso, fagioli neri e peperoni
+  [
+    'prontooo://ricetta/riso-fagioli-mais',
+    'https://www.misya.info/ricetta/moros-y-cristianos.htm',
+  ],
+  // Polenta, borlotti e cavolo nero
+  [
+    'prontooo://ricetta/polenta-borlotti-cavolo',
+    'https://ricette.giallozafferano.it/Farinata-di-cavolo-nero-e-borlotti.html',
+  ],
   // Agnello con carciofi
   [
     'https://www.misya.info/ricetta/agnello-con-carciofi.htm',
@@ -1409,6 +1419,7 @@ export const STESSO_PIATTO: string[][] = [
   ],
   // Pasta con le seppie
   [
+    'prontooo://ricetta/riso-seppie-piselli',
     'https://ricette.giallozafferano.it/Pasta-con-le-seppie.html',
     'https://ricette.giallozafferano.it/Garganelli-al-ragu-di-seppioline-e-piselli.html',
   ],
@@ -2522,6 +2533,7 @@ export const STESSO_PIATTO: string[][] = [
   ],
   // Spaghetti integrali terra e mare al cartoccio
   [
+    'prontooo://ricetta/cous-cous-pesce-spada',
     'https://ricette.giallozafferano.it/Spaghetti-integrali-terra-e-mare-al-cartoccio.html',
     'https://ricette.giallozafferano.it/Pasta-pesce-spada-e-menta.html',
     'https://www.cookaround.com/ricetta/riso-venere-pesce-spada-e-caponatina.html',
@@ -2957,6 +2969,7 @@ export const STESSO_PIATTO: string[][] = [
   ],
   // Zuppa di cavolo
   [
+    'prontooo://ricetta/zuppa-ceci-patate',
     'https://www.cookaround.com/ricetta/zuppa-di-cavolo.html',
     'https://ricette.giallozafferano.it/Zuppa-di-cavolo-nero.html',
     'https://www.melarossa.it/ricette/per-categoria/zuppa-di-cavolo-nero/',

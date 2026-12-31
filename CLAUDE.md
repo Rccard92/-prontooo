@@ -196,7 +196,7 @@ Il catalogo a dicembre 2026: 2575 ricette raccolte, 1674 utilizzabili nel piano.
 
 **Dicembre 2026, le abitudini.** Pizza la sera che dici tu, pranzo della domenica, al massimo due cose accanto al piatto, piatti unici che bastano da soli (vedi "Le abitudini").
 
-**Dicembre 2026, le ricette girano intorno alle risposte.** Carta d'identita', regime, 230 ricette nostre, giornata composta tutta insieme (vedi sotto).
+**Dicembre 2026, le ricette girano intorno alle risposte.** Carta d'identita', regime, 262 ricette nostre, giornata composta tutta insieme (vedi sotto).
 
 **Dicembre 2026, si riparte dalle ricette.** Da settembre l'app non l'aveva usata nessuno, e il motivo era il cuore: piatti che non tornavano, il tiramisu' a colazione. Rifatti: il **mazzo**, la **dispensa**, la **settimana dal mazzo**, la **casa condivisa**, il **costo**, le **ricette di casa**, le **foto**, i **supermercati** e tutto il **design** (tutte sotto). Quello che manca sta nella roadmap, sezione 13.
 
@@ -266,7 +266,7 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 
 ### Le ricette scritte da noi
 
-`packages/db/src/ricette/nostre/`: 230 fra secondi, contorni, primi e piatti unici, piu' cinque pizze, nel formato spiegato in `index.ts`. Nascono perche' i siti pubblicano pasta e feste, e nessuno pubblica la fettina con i broccoletti. Ingredienti e grammi sono per una persona, i valori si calcolano, e `carta.test.ts` rifiuta una ricetta che non mantiene quello che promette o un ricettario che lascia scoperta una dieta. `fonteUrl` comincia con `prontooo://ricetta/`: il link non si mostra (`eNostra`), e la normalizzazione non le tocca (`NON_NOSTRE`). L'id non si cambia: sarebbe un'altra ricetta. Non hanno foto.
+`packages/db/src/ricette/nostre/`: 262 fra secondi, contorni, primi e piatti unici, piu' cinque pizze, nel formato spiegato in `index.ts`. Nascono perche' i siti pubblicano pasta e feste, e nessuno pubblica la fettina con i broccoletti. Ingredienti e grammi sono per una persona, i valori si calcolano, e `carta.test.ts` rifiuta una ricetta che non mantiene quello che promette o un ricettario che lascia scoperta una dieta. `fonteUrl` comincia con `prontooo://ricetta/`: il link non si mostra (`eNostra`), e la normalizzazione non le tocca (`NON_NOSTRE`). L'id non si cambia: sarebbe un'altra ricetta. Non hanno foto.
 
 ## La cernita: un piatto solo, e solo piatti
 
@@ -330,7 +330,7 @@ Cambiare il profilo non riscrive i giorni gia' pronti: dopo il salvataggio c'e' 
 
 `ricette.creataDa` nullo = catalogo di tutti; pieno = la vede solo la casa di chi l'ha scritta. Ogni pagina che apre una ricetta per id passa da `laVede`, ogni elenco da `visibili`. Le correzioni a mano degli ingredienti valgono solo sulle ricette di casa: sul catalogo cambierebbero gli allergeni che vedono gli altri.
 
-`/importa` riceve anche il menu Condividi (`share_target`, GET): riempie il campo e aspetta il tocco. Quello che porta dentro una persona puo' essere di qualunque ruolo e si legge subito con `normalizzaUna`; il worker continua a raccogliere solo `RUOLI_IN_CATALOGO`. A catalogo pieno il worker cerca solo quello che manca: contorni e piatti unici, ognuno col suo traguardo (`CONTORNI_OBIETTIVO`, `UNICI_OBIETTIVO`). Sceglie le pagine dall'indirizzo e manda `cerca` a `/api/interno/importa`, che tiene la pagina solo se e' davvero quello (`haTuttoDentro` per i piatti unici), **prima** di pagare la lettura. Un contorno si riconosce da come **comincia** il nome ("zucchine trifolate" si', "pasta e zucchine" no), e un nome che c'e' gia' da un altro sito non si riapre. `CATALOGO_TETTO` e' il freno alla spesa e non si toglie.
+`/importa` riceve anche il menu Condividi (`share_target`, GET): riempie il campo e aspetta il tocco. Quello che porta dentro una persona puo' essere di qualunque ruolo e si legge subito con `normalizzaUna`; il worker continua a raccogliere solo `RUOLI_IN_CATALOGO`. A catalogo pieno il worker cerca solo quello che manca: contorni e piatti unici, ognuno col suo traguardo (`CONTORNI_OBIETTIVO`, `UNICI_OBIETTIVO`). Sceglie le pagine dall'indirizzo e manda `cerca` a `/api/interno/importa`, che tiene la pagina solo se e' davvero quello (`haTuttoDentro` per i piatti unici), **prima** di pagare la lettura. Un contorno si riconosce da come **comincia** il nome ("zucchine trifolate" si', "pasta e zucchine" no), e un nome che c'e' gia' da un altro sito non si riapre. `CATALOGO_TETTO` e' il freno alla spesa e non si toglie. **I piatti unici sono chiusi** a 250 piatti diversi: sui siti erano finiti, il resto e' scritto da noi, e non se ne cercano altri per fare numero.
 
 **Un piatto unico lo dicono gli ingredienti, non la fonte**: `ePiattoUnico` nella carta - riso, cereali o patate, una proteina vera e la verdura - e `riclassifica` lo applica a primi e secondi. La pasta resta sempre un primo, perche' "niente pasta la sera" passa da li', e `nominaPasta` guarda anche il titolo: gli gnocchi fatti in casa dentro hanno patate e farina. Se puo' andare a cena lo dice `conCereale`, coi grammi: il pangrattato su una teglia non conta. Nei log del seed c'e' quanti ce ne sono senza glutine, senza lattosio, vegetariani e vegani: e' da li' che si decide quali scriverne noi.
 

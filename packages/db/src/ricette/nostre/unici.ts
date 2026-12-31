@@ -425,4 +425,211 @@ Salmone fresco 130, Patate 230, Broccoli 200, Olio 4 + prezzemolo, limone, sale
 Lessa le patate a pezzi per 15 minuti, coi broccoli negli ultimi 6.
 Cuoci il salmone in padella senza olio, 4 minuti per lato.
 Condisci patate e broccoli con olio, limone e prezzemolo.
+
+# riso-uova-asparagi | piatto_unico | 25 | Riso basmati con uova e asparagi
+Riso basmati 70, Uova 120, Asparagi 200, Parmigiano Reggiano 10, Olio 6 + sale, pepe
+Cuoci il riso.
+Taglia gli asparagi a rondelle, lascia intere le punte e saltali con l'olio per 8 minuti.
+Cuoci le uova sode col tuorlo morbido, 7 minuti dal bollore.
+Componi il piatto con riso, asparagi, uova a metà e parmigiano.
+
+# riso-seppie-piselli | piatto_unico | 40 | Riso basmati con seppie e piselli
+Riso basmati 70, Seppie 200, Piselli 130, Passata di pomodoro 100, Cipolla 30, Olio 9 + prezzemolo, sale
+Rosola la cipolla con l'olio e aggiungi le seppie a strisce per 5 minuti.
+Unisci passata e un bicchiere d'acqua, copri e cuoci 20 minuti a fuoco basso.
+Aggiungi i piselli e cuoci altri 10 minuti, finché le seppie sono tenere.
+Servi col riso cotto a parte.
+
+# riso-polpette-tacchino | piatto_unico | 35 | Riso con polpette di tacchino al pomodoro e spinaci
+Riso basmati 65, Petto di tacchino 140, Passata di pomodoro 150, Spinaci 150, Pangrattato 8, Olio 9 + aglio, basilico, sale
+Trita il tacchino, impastalo con pangrattato, basilico e sale e fai delle polpette piccole.
+Scalda la passata con olio e aglio, adagiaci le polpette, copri e cuoci 15 minuti.
+Aggiungi gli spinaci negli ultimi 3 minuti.
+Servi sul riso.
+
+# riso-pollo-uovo-giapponese | piatto_unico | 25 | Riso con pollo, uovo e cipolla alla giapponese
+Riso basmati 70, Petto di pollo 100, Uova 60, Cipolla 120, Salsa di soia 15, Olio 6 + zenzero, cipollotto
+Cuoci il riso.
+Stufa la cipolla a fettine con olio e mezzo bicchiere d'acqua per 8 minuti.
+Aggiungi il pollo a bocconcini, la soia e lo zenzero e cuoci 6 minuti.
+Versa l'uovo sbattuto, copri un minuto e fai scivolare tutto sul riso.
+
+# riso-manzo-coreano | piatto_unico | 35 | Riso alla coreana con manzo, verdure e uovo
+Riso basmati 65, Fettina di manzo 80, Uova 60, Spinaci 100, Carote 70, Germogli di soia 50, Salsa di soia 14, Olio 6 + sesamo, aglio, peperoncino
+Cuoci il riso.
+Salta le verdure una alla volta con metà olio, due minuti a testa, tenendole croccanti.
+Cuoci la carne a strisce con soia e aglio per 2 minuti e l'uovo in padella.
+Metti il riso nella ciotola, le verdure e la carne intorno, l'uovo sopra. Si mescola a tavola.
+
+# riso-tempeh-cavolo | piatto_unico | 25 | Riso saltato con tempeh, cavolo e carote
+Riso basmati 65, Tempeh 100, Cavolo cappuccio 130, Carote 70, Salsa di soia 14, Olio 6 + zenzero, lime
+Cuoci il riso e scolalo un minuto prima.
+Dora il tempeh a cubetti con l'olio per 6 minuti.
+Aggiungi cavolo e carote sottili e cuoci 5 minuti.
+Unisci riso, soia e zenzero e salta tutto a fuoco vivo.
+
+# riso-fagioli-mais | piatto_unico | 25 | Riso e fagioli neri con peperoni e mais
+Riso basmati 60, Fagioli neri 160, Peperoni 130, Mais in scatola 40, Cipolla 30, Olio 8 + cumino, paprika, lime, sale
+Cuoci il riso.
+Rosola cipolla e peperoni a dadini con olio e spezie per 10 minuti.
+Aggiungi fagioli e mais, scalda 3 minuti e servi sul riso con il lime.
+
+# farro-sgombro-finocchi | piatto_unico | 30 | Insalata di farro con sgombro, finocchi e arance
+Farro perlato 65, Sgombro al naturale 90, Finocchi 170, Arance 80, Olio 6 + limone, pepe, sale
+Cuoci il farro 25 minuti e raffreddalo sotto l'acqua.
+Affetta il finocchio sottile e pela l'arancia a vivo.
+Mescola tutto con lo sgombro a pezzi, olio e limone.
+
+# farro-feta-melanzane | piatto_unico | 30 | Farro con feta, melanzane e pomodorini
+Farro perlato 70, Feta 50, Ceci lessati 60, Melanzane 180, Pomodorini 120, Olio 6 + origano, basilico, sale
+Cuoci il farro 25 minuti.
+Cuoci le melanzane a cubetti con l'olio e un goccio d'acqua, col coperchio, per 12 minuti.
+Aggiungi pomodorini e ceci per altri 3.
+Unisci il farro e la feta sbriciolata. È buono anche freddo.
+
+# orzo-tacchino-funghi | piatto_unico | 30 | Orzo con tacchino, funghi e carote
+Orzo perlato 65, Petto di tacchino 130, Funghi 180, Carote 60, Olio 9 + timo, aglio, sale
+Cuoci l'orzo 25 minuti.
+Rosola funghi e carote a fettine con olio, aglio e timo per 10 minuti.
+Aggiungi il tacchino a bocconi, cuoci 6 minuti e unisci l'orzo.
+
+# orzo-cozze-zucchine | piatto_unico | 35 | Orzo con cozze, zucchine e zafferano
+Orzo perlato 70, Cozze 200, Zucchine 180, Olio 9 + zafferano, aglio, prezzemolo
+Cuoci l'orzo 25 minuti.
+Apri le cozze in padella col coperchio, sgusciale e filtra l'acqua che hanno fatto.
+Salta le zucchine a dadini con olio e aglio per 6 minuti.
+Unisci orzo, cozze, zafferano e un po' della loro acqua e fai insaporire due minuti.
+
+# cous-cous-pesce-spada | piatto_unico | 30 | Cous cous con pesce spada e melanzane
+Cous cous 65, Pesce spada 130, Melanzane 180, Pomodorini 100, Olio 8 + menta, capperi, sale
+Cuoci le melanzane a cubetti con l'olio e un goccio d'acqua, col coperchio, per 12 minuti.
+Aggiungi pomodorini, capperi e pesce spada a dadini e cuoci 5 minuti.
+Versa sul cous cous sgranato e profuma con la menta.
+
+# cous-cous-primavera | piatto_unico | 25 | Cous cous di primavera con fave, piselli e asparagi
+Cous cous 60, Fave 150, Piselli 100, Asparagi 120, Olio 9 + menta, limone, sale
+Sbollenta fave e piselli per 5 minuti e togli la pelle alle fave più grandi.
+Salta gli asparagi a rondelle con l'olio per 6 minuti, poi unisci fave e piselli.
+Mescola col cous cous sgranato, la menta e il limone.
+
+# bulgur-polpette-manzo | piatto_unico | 35 | Bulgur con polpettine di manzo speziate e insalata di pomodori
+Bulgur 60, Macinato di manzo 120, Pomodori 170, Cetrioli 80, Olio 5 + cumino, menta, limone, sale
+Cuoci il bulgur 12 minuti e scolalo.
+Impasta la carne con cumino, menta e sale, fai polpettine piccole e cuocile in padella 8 minuti.
+Condisci pomodori e cetrioli a dadini con olio e limone.
+Servi le polpettine sul bulgur, con l'insalata accanto.
+
+# quinoa-uova-barbabietola | piatto_unico | 25 | Quinoa con uova sode, barbabietola e songino
+Quinoa 60, Uova 120, Barbabietola 130, Songino 50, Olio 6 + aceto, sale
+Sciacqua la quinoa e cuocila 15 minuti nel doppio dell'acqua.
+Cuoci le uova 8 minuti dal bollore.
+Mescola la quinoa con la barbabietola già cotta a cubetti, il songino, olio e aceto.
+Finisci con le uova a spicchi.
+
+# grano-saraceno-cannellini | piatto_unico | 30 | Grano saraceno con cannellini, funghi e radicchio
+Grano saraceno 55, Fagioli cannellini 170, Funghi 150, Radicchio 100, Olio 9 + aglio, timo, sale
+Cuoci il grano saraceno 18 minuti.
+Salta i funghi con olio e aglio per 8 minuti, poi il radicchio a strisce per 3.
+Unisci fagioli e grano saraceno e lascia insaporire due minuti.
+
+# polenta-uova-funghi | piatto_unico | 25 | Polenta morbida con uova e funghi
+Polenta 60, Uova 120, Funghi 220, Parmigiano Reggiano 10, Olio 7 + aglio, prezzemolo, sale, pepe
+Cuoci la polenta istantanea, lasciandola morbida.
+Salta i funghi con olio e aglio per 10 minuti.
+Cuoci le uova in padella col coperchio, col tuorlo morbido.
+Versa la polenta nel piatto e mettici sopra funghi, uova e parmigiano.
+
+# polenta-borlotti-cavolo | piatto_unico | 35 | Polenta con borlotti e cavolo nero
+Polenta 60, Fagioli borlotti 170, Cavolo nero 180, Passata di pomodoro 80, Olio 10 + aglio, salvia, sale
+Stufa il cavolo nero a strisce con olio, aglio e mezzo bicchiere d'acqua per 12 minuti.
+Aggiungi passata, fagioli e salvia e cuoci altri 10 minuti.
+Servi sulla polenta istantanea, morbida.
+
+# noodles-uova-germogli | piatto_unico | 20 | Noodles di riso con uova, carote e germogli di soia
+Noodles di riso 65, Uova 120, Carote 90, Germogli di soia 100, Arachidi 8, Salsa di soia 14, Olio 5 + lime, cipollotto
+Ammolla i noodles come dice la confezione.
+Strapazza le uova con metà olio e tienile da parte.
+Salta carote sottili e germogli col resto dell'olio per 4 minuti.
+Aggiungi noodles, soia e uova e finisci con arachidi e lime.
+
+# zuppa-miso-noodles | piatto_unico | 20 | Zuppa di miso con noodles, tofu e funghi
+Noodles di riso 55, Tofu 160, Funghi 120, Spinaci 80, Miso 15, Olio 6 + zenzero, cipollotto
+Rosola i funghi a fettine con olio e zenzero per 5 minuti.
+Aggiungi mezzo litro d'acqua, il tofu a cubetti e gli spinaci e scalda 5 minuti.
+Spegni e sciogli il miso in un mestolo di brodo, poi versalo nella pentola: non deve bollire.
+Servi sui noodles già ammollati.
+
+# tortino-patate-uova | piatto_unico | 40 | Tortino al forno di patate, uova e spinaci
+Patate 220, Uova 120, Albume 60, Spinaci 150, Olio 8 + noce moscata, sale, pepe
+Lessa le patate a fettine per 8 minuti e scalda il forno a 200 gradi.
+Fai appassire gli spinaci in padella e strizzali.
+Sbatti uova e albume, unisci patate, spinaci e olio e versa in una teglia piccola.
+Inforna 20 minuti, finché è dorato.
+
+# spezzatino-tacchino-patate | piatto_unico | 40 | Spezzatino di tacchino con patate e piselli
+Petto di tacchino 150, Patate 220, Piselli 100, Carote 60, Cipolla 30, Olio 10 + rosmarino, sale
+Rosola cipolla e carote con l'olio, poi il tacchino a bocconi per 4 minuti.
+Aggiungi le patate a cubetti e un bicchiere e mezzo d'acqua, copri e cuoci 20 minuti.
+Unisci i piselli e cuoci altri 8 minuti, finché il fondo è cremoso.
+
+# hamburger-piatto-patate | piatto_unico | 40 | Hamburger al piatto con patate al forno e pomodori
+Hamburger di manzo 130, Patate 230, Pomodori 150, Lattuga 40, Olio 7 + rosmarino, paprika, sale
+Taglia le patate a spicchi, condiscile con olio, paprika e rosmarino e infornale a 200 gradi per 30 minuti.
+Cuoci l'hamburger sulla piastra, 4 minuti per lato.
+Servi con pomodori e lattuga.
+
+# zuppa-merluzzo-patate | piatto_unico | 30 | Zuppa di merluzzo, patate e porri
+Merluzzo 200, Patate 230, Porri 130, Carote 50, Olio 10 + timo, prezzemolo, sale, pepe
+Stufa porri e carote a rondelle con l'olio per 6 minuti.
+Aggiungi le patate a cubetti e mezzo litro d'acqua e cuoci 15 minuti.
+Schiaccia qualche patata per addensare, unisci il merluzzo a pezzi e cuoci altri 5 minuti.
+
+# patate-dolci-fagioli-neri | piatto_unico | 45 | Patate dolci al forno con fagioli neri e pomodorini
+Patate dolci 230, Fagioli neri 180, Pomodorini 120, Avocado 30, Olio 5 + paprika, lime, sale
+Dividi le patate dolci a metà per il lungo, ungile e infornale a 200 gradi per 35 minuti.
+Scalda i fagioli con la paprika e un goccio d'acqua.
+Incidi le patate e riempile con fagioli, pomodorini e avocado a dadini. Lime sopra.
+
+# lonza-patate-verza | piatto_unico | 35 | Lonza di maiale con patate e verza
+Lonza di maiale 140, Patate 220, Verza 200, Olio 9 + salvia, semi di finocchio, sale
+Stufa la verza a strisce e le patate a dadini con olio e un bicchiere d'acqua, col coperchio, per 22 minuti.
+Cuoci la lonza a fettine in padella con la salvia, 3 minuti per lato.
+Servi la carne sopra le verdure.
+
+# trota-patate-bietola | piatto_unico | 30 | Trota con patate lesse e bietola
+Trota 160, Patate 230, Bietola 200, Olio 8 + aglio, limone, sale
+Lessa le patate a pezzi per 15 minuti, con la bietola negli ultimi 5.
+Cuoci la trota in padella dal lato della pelle, 6 minuti, poi girala per altri 2.
+Condisci le verdure con olio e limone.
+
+# zuppa-ceci-patate | piatto_unico | 35 | Zuppa di ceci e patate con cavolo nero
+Ceci lessati 170, Patate 150, Cavolo nero 130, Passata di pomodoro 60, Cipolla 30, Olio 10 + rosmarino, sale
+Rosola la cipolla con metà olio e il rosmarino.
+Aggiungi patate a cubetti, cavolo nero a strisce, passata e mezzo litro d'acqua e cuoci 20 minuti.
+Unisci i ceci, frullane un mestolo per addensare e cuoci altri 5.
+Servi con l'olio rimasto a crudo.
+
+# curry-tofu-patate | piatto_unico | 35 | Curry di tofu, patate e piselli
+Tofu 160, Patate 200, Piselli 130, Passata di pomodoro 100, Cipolla 40, Olio 8 + curry, zenzero, coriandolo, sale
+Rosola la cipolla con olio, curry e zenzero.
+Aggiungi patate a cubetti, passata e un bicchiere d'acqua, copri e cuoci 18 minuti.
+Unisci tofu a cubi e piselli e cuoci altri 8 minuti.
+
+# piadina-uova-spinaci | piatto_unico | 15 | Piadina integrale con uova strapazzate e spinaci
+Piadina integrale 80, Uova 120, Spinaci 150, Pomodorini 80, Olio 4 + sale, pepe
+Fai appassire gli spinaci in padella con metà olio.
+Strapazza le uova col resto dell'olio, lasciandole morbide.
+Scalda la piadina e farciscila con uova, spinaci e pomodorini.
+
+# fajitas-pollo-peperoni | piatto_unico | 25 | Fajitas di pollo e peperoni
+Tortilla di frumento 70, Petto di pollo 140, Peperoni 180, Cipolla 60, Yogurt greco 0% 40, Olio 8 + paprika, cumino, lime, sale
+Salta peperoni e cipolla a strisce con metà olio, a fuoco vivo, per 10 minuti.
+Aggiungi il pollo a strisce con le spezie e il resto dell'olio e cuoci 6 minuti.
+Scalda le tortillas e riempile, con lo yogurt condito col lime.
+
+# panzanella-tonno | piatto_unico | 15 | Panzanella con tonno e cetrioli
+Pane raffermo 80, Tonno al naturale 110, Pomodori 200, Cetrioli 100, Cipolla 20, Olio 10 + basilico, aceto, sale
+Bagna il pane con acqua e aceto, strizzalo e sbriciolalo.
+Taglia pomodori, cetrioli e cipolla e mescolali al pane con l'olio.
+Aggiungi tonno e basilico e lascia riposare qualche minuto.
 `

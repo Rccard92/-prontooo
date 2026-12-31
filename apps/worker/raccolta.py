@@ -150,7 +150,9 @@ RICERCHE = [
     Ricerca(
         ruolo="piatto_unico",
         nome="piatti unici",
-        obiettivo=int(os.environ.get("UNICI_OBIETTIVO", "600")),
+        # Raggiunto: a fine dicembre 2026 sui siti erano finiti, e quello che
+        # mancava lo abbiamo scritto noi. Si riapre solo se il numero scende.
+        obiettivo=int(os.environ.get("UNICI_OBIETTIVO", "250")),
         per_giro=int(os.environ.get("UNICI_PER_GIRO", "60")),
         sembra=sembra_un_piatto_unico,
     ),
