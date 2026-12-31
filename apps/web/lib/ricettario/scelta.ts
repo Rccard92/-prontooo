@@ -6,7 +6,9 @@ import { eNostra } from '@prontooo/db/nostre'
 import type { Componente } from '../giornata/modello'
 import { numeroDiRicetta } from '../giornata/daRicetta'
 import { PREFISSO_COMBO, combinazioneDa } from '../mazzo/combinazioni'
+import { leggiProfilo } from '../profilo/leggi'
 import { eFascia } from '../ricette/fasce'
+import { entroIlTempo, minutiDavvero, siPropone, tempoPerPasto, unaPerPiatto } from '../ricette/proponibili'
 
 import { LIBRO } from './libro'
 import {
@@ -71,13 +73,17 @@ export const DAL_CATALOGO = 'catalogo-'
  * duecento ricette a ogni apertura della pagina di oggi sarebbe mezzo mega
  * per niente.
  */
-export async function catalogoComponibile(): Promise<RicettaComponibile[]> {
+export async function catalogoComponibile(utenteId: number): Promise<RicettaComponibile[]> {
+  const tempo = tempoPerPasto(await leggiProfilo(utenteId))
+  // Dove non ci sta nel tempo che hai, quella ricetta non c'e'.
+  const ciSta = (fascia: string, minuti: number | null) =>
+    tempo[fascia] === undefined || (minuti !== null && minuti > 0 && minuti <= tempo[fascia])
   const righe = await db()
     .select({
       id: ricette.id,
       titolo: ricette.titolo,
       fasce: ricette.fasce,
-      minuti: ricette.minutiTotali,
+      minuti: minutiDavvero,
       posti: ricette.posti,
       immagineUrl: ricette.immagineUrl,
       fonteNome: ricette.fonteNome,
@@ -85,10 +91,12 @@ export async function catalogoComponibile(): Promise<RicettaComponibile[]> {
     })
     .from(ricette)
     .where(
-      and(
+      unaPerPiatto(
+        siPropone,
         isNotNull(ricette.normalizzataIl),
         isNull(ricette.creataDa),
         sql`jsonb_array_length(${ricette.posti}) > 0`,
+        entroIlTempo(Math.max(...Object.values(tempo))),
       ),
     )
 
@@ -98,7 +106,7 @@ export async function catalogoComponibile(): Promise<RicettaComponibile[]> {
     // del libro sarebbero la stessa cosa.
     id: `${DAL_CATALOGO}${r.id}`,
     titolo: r.titolo,
-    fasce: r.fasce.filter(eFascia),
+    fasce: r.fasce.filter(eFascia).filter((f) => ciSta(f, r.minuti)),
     minuti: r.minuti ?? 0,
     posti: r.posti,
     passi: [],
@@ -287,7 +295,7 @@ export async function laRicettaStessa(
     db()
       .select({
         titolo: ricette.titolo,
-        minuti: ricette.minutiTotali,
+        minuti: minutiDavvero,
         passaggi: ricette.passaggi,
         immagineUrl: ricette.immagineUrl,
         fonteNome: ricette.fonteNome,
@@ -359,6 +367,7 @@ function scegli(
  * "cambia ricetta", che deve poter scorrere le altre senza ricomporre il pasto.
  */
 export async function ricettaDelPasto(
+  utenteId: number,
   fascia: string,
   componenti: Componente[],
   scelta?: string | null,
@@ -367,7 +376,7 @@ export async function ricettaDelPasto(
 
   const [arricchiti, catalogo] = await Promise.all([
     arricchisci(componenti),
-    catalogoComponibile(),
+    catalogoComponibile(utenteId),
   ])
 
   return conIPassi(scegli(fascia, arricchiti, scelta, catalogo))
@@ -382,6 +391,7 @@ export type PastoDaVestire = {
 
 /** Le ricette di tutti i pasti del giorno, con una sola lettura del database. */
 export async function ricetteDeiPasti(
+  utenteId: number,
   pasti: PastoDaVestire[],
 ): Promise<Map<number, RicettaDelPasto>> {
   const ids = pasti.flatMap((p) =>
@@ -392,7 +402,7 @@ export async function ricetteDeiPasti(
   // vengono tutti dal mazzo, non c'e' motivo di leggerlo.
   const [dati, catalogo] = await Promise.all([
     leggiAlimenti(ids),
-    pasti.every((p) => eStessa(p.ricettaLibro)) ? Promise.resolve([]) : catalogoComponibile(),
+    pasti.every((p) => eStessa(p.ricettaLibro)) ? Promise.resolve([]) : catalogoComponibile(utenteId),
   ])
   const per = new Map<number, RicettaDelPasto>()
 
@@ -441,13 +451,14 @@ export async function ricetteDeiPasti(
  * la seconda, perche' la prima e' quella che stai gia' guardando.
  */
 export async function ricettaSuccessiva(
+  utenteId: number,
   fascia: string,
   componenti: Componente[],
   attuale: string | null,
 ): Promise<string | null> {
   const [arricchiti, catalogo] = await Promise.all([
     arricchisci(componenti),
-    catalogoComponibile(),
+    catalogoComponibile(utenteId),
   ])
   const elenco = proposte(fascia, arricchiti, catalogo)
 

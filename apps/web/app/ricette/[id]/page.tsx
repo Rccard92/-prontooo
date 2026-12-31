@@ -100,12 +100,15 @@ export default async function PaginaRicetta({
     ricetta.minutiCottura ? `${durata(ricetta.minutiCottura)} di cottura` : null,
   ].filter(Boolean)
 
+  // Attese comprese: il sito scrive venti minuti e poi la marinatura di due ore.
+  const minutiInTutto = ricetta.minutiVeri ?? ricetta.minutiTotali
+
   const dati = [
-    ricetta.minutiTotali ? { nome: 'in tutto', valore: durata(ricetta.minutiTotali)! } : null,
+    minutiInTutto ? { nome: 'in tutto', valore: durata(minutiInTutto)! } : null,
     ricetta.passaggi.length > 0
       ? {
           nome: 'difficoltà',
-          valore: difficolta(ricetta.minutiTotali, ingredienti.length, ricetta.passaggi.length),
+          valore: difficolta(minutiInTutto, ingredienti.length, ricetta.passaggi.length),
         }
       : null,
     // Di un fritto non si sa: l'olio scritto e' quello della padella.

@@ -309,11 +309,15 @@ def raccogli_mirate(
 
 
 def quanti_per_ruolo(connessione: psycopg.Connection) -> dict[str, int]:
-    """Solo quelle che il piano sa usare: una ricetta non capita non riempie niente."""
+    """
+    I piatti diversi che il piano sa usare. Una ricetta non capita non riempie
+    niente, e la quinta insalata di riso nemmeno: il traguardo e' la varieta'.
+    """
     with connessione.cursor() as cursore:
         cursore.execute(
             "select ruolo, count(*) from ricette"
             " where creata_da is null and ruolo is not null and jsonb_array_length(posti) > 0"
+            " and scarto is null and coalesce(ordine, 0) = 0"
             " group by ruolo"
         )
         return {riga[0]: int(riga[1]) for riga in cursore.fetchall()}

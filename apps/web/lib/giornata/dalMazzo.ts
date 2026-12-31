@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNotNull, isNull, like, lte, ne, or, sql } from 'drizzle-orm'
+import { and, asc, eq, gte, inArray, isNotNull, isNull, like, lte, ne, not, or, sql } from 'drizzle-orm'
 
 import {
   type Alimento,
@@ -21,7 +21,7 @@ import { urgenzaDi } from '../dispensa/modello'
 import { arrotonda, nutrientiDi, sommaNutrienti } from '../lista/modello'
 import { COMBINAZIONI, PREFISSO_COMBO } from '../mazzo/combinazioni'
 import { type Etichettatura, propostaPerRicetta } from '../mazzo/etichette'
-import { conQuestiStrumenti, perIlPeso, senzaEsclusi } from '../mazzo/archivio'
+import { conQuestiStrumenti, perIlPeso, perPasto, senzaEsclusi } from '../mazzo/archivio'
 import { propostaStagioni } from '../mazzo/stagioni'
 import { attive, senzaLeEscluse } from '../nutrizione/attenuazioni'
 import { nonMangia, singoli } from '../nutrizione/esclusioni'
@@ -33,6 +33,7 @@ import { alimentiInOfferta } from '../offerte/archivio'
 import { leggiProfilo } from '../profilo/leggi'
 import { FASCE } from '../ricette/fasce'
 import { porzioniVere } from '../ricette/porzioni'
+import { entroIlTempo, maiDeciso, minutiDavvero, siPropone, tempoPerPasto, unaPerPiatto } from '../ricette/proponibili'
 
 import {
   bersagliConPizza,
@@ -44,7 +45,7 @@ import {
   serataPizza,
   serviPizza,
 } from './abitudini'
-import { LIMITI, numeroDiRicetta } from './daRicetta'
+import { numeroDiRicetta } from './daRicetta'
 import { type PastoComposto, difetti, miglioreGiornata, pranzoInDueTempi } from './giorno'
 import type { Componente, TipoGiorno } from './modello'
 import {
@@ -84,6 +85,8 @@ type Mondo = {
 
 type RigaRicetta = {
   id: number
+  piatto: number | null
+  ordine: number | null
   titolo: string
   minuti: number | null
   porzioni: number | null
@@ -96,8 +99,10 @@ type RigaRicetta = {
 
 export const CAMPI_RICETTA = {
   id: ricette.id,
+  piatto: ricette.piatto,
+  ordine: ricette.ordine,
   titolo: ricette.titolo,
-  minuti: ricette.minutiTotali,
+  minuti: minutiDavvero,
   porzioni: ricette.porzioni,
   kcal: ricette.kcal,
   ruolo: ricette.ruolo,
@@ -115,20 +120,34 @@ export async function comePiatti(
 ): Promise<Piatto[]> {
   if (righe.length === 0) return []
 
-  const ingredienti = await db()
-    .select({
-      ricettaId: ricettaIngredienti.ricettaId,
-      alimentoId: ricettaIngredienti.alimentoId,
-      grammi: ricettaIngredienti.grammi,
-    })
-    .from(ricettaIngredienti)
-    .where(
-      inArray(
-        ricettaIngredienti.ricettaId,
-        righe.map((r) => r.id),
-      ),
-    )
-    .orderBy(asc(ricettaIngredienti.posizione))
+  const numeri = [...new Set(righe.map((r) => r.piatto).filter((n): n is number => n !== null))]
+  const [ingredienti, uguali] = await Promise.all([
+    db()
+      .select({
+        ricettaId: ricettaIngredienti.ricettaId,
+        alimentoId: ricettaIngredienti.alimentoId,
+        grammi: ricettaIngredienti.grammi,
+      })
+      .from(ricettaIngredienti)
+      .where(
+        inArray(
+          ricettaIngredienti.ricettaId,
+          righe.map((r) => r.id),
+        ),
+      )
+      .orderBy(asc(ricettaIngredienti.posizione)),
+    numeri.length === 0
+      ? Promise.resolve([])
+      : db()
+          .select({ id: ricette.id, piatto: ricette.piatto })
+          .from(ricette)
+          .where(inArray(ricette.piatto, numeri)),
+  ])
+  const gemelle = new Map<number, string[]>()
+
+  for (const g of uguali) {
+    gemelle.set(g.piatto!, [...(gemelle.get(g.piatto!) ?? []), PREFISSO_CATALOGO + g.id])
+  }
 
   const per = new Map<number, Ingrediente[]>()
 
@@ -151,6 +170,7 @@ export async function comePiatti(
 
     return {
       chiave,
+      gemelle: r.piatto === null ? undefined : gemelle.get(r.piatto),
       titolo: r.titolo,
       minuti: r.minuti,
       weekend: false,
@@ -183,6 +203,27 @@ export async function comePiatti(
         ),
     }
   })
+}
+
+/**
+ * Se dello stesso piatto ne hai tenute due, vale la migliore.
+ *
+ * Solo se le hai messe negli stessi pasti: il riso la sera e la pasta a pranzo
+ * sono due risposte diverse. Le tue scelte restano dove sono, non si toccano.
+ */
+function unaPerScelta(righe: RigaRicetta[], scelte: Mondo['scelte']): RigaRicetta[] {
+  const viste = new Set<string>()
+
+  return [...righe]
+    .sort((a, b) => (a.ordine ?? 0) - (b.ordine ?? 0))
+    .filter((r) => {
+      if (r.piatto === null) return true
+
+      const fasce = scelte.get(PREFISSO_CATALOGO + r.id)?.etichette.fasce ?? []
+      const chiave = `${r.piatto}|${[...fasce].sort().join()}`
+
+      return !viste.has(chiave) && viste.add(chiave)
+    })
 }
 
 /** Le combinazioni di colazione e merenda come piatti, tue e proposte. */
@@ -347,38 +388,40 @@ async function leggiMondo(
     .filter(([, s]) => s.voluta)
     .map(([k]) => numeroDiRicetta(k))
     .filter((n): n is number => n !== null)
-  const scartate = [...scelte.entries()]
-    .filter(([, s]) => !s.voluta)
-    .map(([k]) => numeroDiRicetta(k))
-    .filter((n): n is number => n !== null)
 
+  const tempo = tempoPerPasto(p)
   const buona = and(
+    siPropone,
     isNotNull(ricette.normalizzataIl),
     sql`jsonb_array_length(${ricette.posti}) > 0`,
     or(isNull(ricette.creataDa), inArray(ricette.creataDa, casa)),
   )
-  const decisi = [...tenute, ...scartate]
   const tutte = and(
     buona,
     ...senzaEsclusi(esclusioni),
     ...conQuestiStrumenti(p?.strumenti),
     ...(vuoleDimagrire(p) ? perIlPeso(p?.strumenti) : []),
-    ...(decisi.length > 0
-      ? [sql`${ricette.id} <> all(${sql.param(`{${decisi.join(',')}}`)}::int[])`]
-      : []),
+    // Ne' quelle su cui hai gia' detto la tua, ne' le loro gemelle.
+    maiDeciso(utenteId),
+    ne(ricette.ruolo, 'pizza'),
   )
-  // Del catalogo si pesca solo fra le schede complete: foto, tempo che sta in
-  // una sera, calorie che tornano, e adatte a quello per cui mangi. Le nostre
-  // invece si leggono sempre tutte: sono quelle che riempiono i buchi.
-  const proposte = and(
-    tutte,
-    sql`${ricette.fonteUrl} not like ${`${PREFISSO_NOSTRE}%`}`,
+  const nostra = like(ricette.fonteUrl, `${PREFISSO_NOSTRE}%`)
+  // Del catalogo si pesca solo fra le schede complete: foto, calorie che
+  // tornano, e adatte a quello per cui mangi. Le nostre invece vanno bene
+  // tutte: sono quelle che riempiono i buchi.
+  const completa = and(
     inArray(ricette.ruolo, ['primo', 'secondo', 'piatto_unico']),
     sql`${ricette.carta} -> 'adatta' ? ${regimeDi(p).meta}`,
     isNotNull(ricette.immagineUrl),
     isNotNull(ricette.kcal),
-    sql`${ricette.minutiTotali} between 5 and 45`,
     sql`jsonb_array_length(${ricette.passaggi}) > 0`,
+  )
+  // Un piatto solo, scelto pasto per pasto: a pranzo le linguine zucchine e
+  // gamberetti, e a chi ha quaranta minuti quelle che si fanno in quaranta.
+  const proposte = or(
+    ...(['pranzo', 'cena'] as const).map((f) =>
+      unaPerPiatto(tutte, or(nostra, completa), perPasto(f), entroIlTempo(tempo[f]!)),
+    ),
   )
 
   const [sue, nostre, campione, pizze] = await Promise.all([
@@ -388,11 +431,11 @@ async function leggiMondo(
     db()
       .select(CAMPI_RICETTA)
       .from(ricette)
-      .where(and(tutte, like(ricette.fonteUrl, `${PREFISSO_NOSTRE}%`), ne(ricette.ruolo, 'pizza'))),
+      .where(and(nostra, proposte)),
     db()
       .select(CAMPI_RICETTA)
       .from(ricette)
-      .where(proposte)
+      .where(and(not(nostra), proposte))
       .orderBy(sql`random()`)
       .limit(conLeOfferte ? CAMPIONE_OFFERTE : CAMPIONE),
     serataPizza(p?.abitudini, data)
@@ -479,7 +522,7 @@ async function leggiMondo(
     ),
     piatti: [
       ...combinazioni(scelte, vocabolario, gemello),
-      ...(await comePiatti([...sue, ...nostre, ...campione], scelte, perId, gemello)),
+      ...(await comePiatti([...unaPerScelta(sue, scelte), ...nostre, ...campione], scelte, perId, gemello)),
     ],
     contesto: {
       data,
@@ -491,10 +534,7 @@ async function leggiMondo(
       pesi,
       offerte,
       settimaneSenzaRipetere: settimane,
-      minuti: {
-        ...Object.fromEntries(Object.entries(LIMITI).map(([f, l]) => [f, l.minuti])),
-        ...(p?.minutiMassimi ?? {}),
-      },
+      minuti: tempo,
     },
   }
 }

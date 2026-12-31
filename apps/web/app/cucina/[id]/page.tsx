@@ -96,7 +96,7 @@ export default async function Piatto({
   const numero = numeroDiRicetta(pasto.ricettaLibro)
   const [ricetta, alternative, offerte, kcalPer, tenute, prezzi, suo, gruppi, copie, cotture, contorni] =
     await Promise.all([
-      ricettaDelPasto(pasto.fascia, pasto.previsti, pasto.ricettaLibro),
+      ricettaDelPasto(utenteId, pasto.fascia, pasto.previsti, pasto.ricettaLibro),
       alternativeDei(utenteId, [pasto]),
       offertePerAlimenti(utenteId, ids),
       kcalDeiPasti([pasto]),

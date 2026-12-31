@@ -11,6 +11,7 @@ import {
   type Piatto,
   adattoAlPeso,
   eLeggera,
+  eQuelPiatto,
   peso,
   pesca,
   scegliPiatto,
@@ -81,7 +82,7 @@ export function pranzoInDueTempi(
   caso: () => number,
 ): { primo: Piatto; secondo: Piatto } | null {
   const scegli = (elenco: Piatto[], fascia: string, oggi: Ingrediente[]) => {
-    const buoni = elenco.filter((p) => !evita.includes(p.chiave))
+    const buoni = elenco.filter((p) => !evita.some((k) => eQuelPiatto(p, k)))
 
     return pesca(
       buoni,

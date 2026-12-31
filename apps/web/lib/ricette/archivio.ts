@@ -3,6 +3,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-o
 import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@prontooo/db'
 import { conCereale, ePiattoUnico } from '@prontooo/db/carta'
 import { ricalcolaCarte } from '@prontooo/db/carte'
+import { aggiornaCernita, ricalcolaMinuti } from '@prontooo/db/cernite'
 import { PREFISSO_NOSTRE } from '@prontooo/db/nostre'
 
 import { RUOLI_IN_CATALOGO, classifica, fascePerRuolo, nominaPasta, ruoloDaIngredienti } from './fasce'
@@ -696,7 +697,7 @@ async function leggiESalva(
       lettura: LETTURA,
     })
     .where(eq(ricette.id, ricetta.id))
-  await ricalcolaCarte([ricetta.id])
+  await Promise.all([ricalcolaCarte([ricetta.id]), ricalcolaMinuti([ricetta.id])])
 
   return { letti, esito }
 }
@@ -864,6 +865,16 @@ export async function normalizzaProssime(quante: number): Promise<EsitoNormalizz
         nonCapite: letti.filter((l) => l.tipo === 'sconosciuto').length,
         righe: letti.length,
       })
+    }
+  }
+
+  // Quelle appena entrate potrebbero essere un piatto che c'e' gia'. Se il
+  // confronto fallisce le ricette restano lette: lo rifa' il deploy dopo.
+  if (convertite > 0) {
+    try {
+      for (const riga of await aggiornaCernita()) console.log(riga)
+    } catch (errore) {
+      console.error('cernita fallita:', errore)
     }
   }
 

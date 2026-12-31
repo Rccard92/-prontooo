@@ -7,6 +7,7 @@ import { PREFISSO_CATALOGO, conQuestiStrumenti, perIlPeso } from '@/lib/mazzo/ar
 import { ammesso, nonMangia } from '@/lib/nutrizione/esclusioni'
 import { vuoleDimagrire } from '@/lib/nutrizione/limiti'
 import { leggiProfilo } from '@/lib/profilo/leggi'
+import { entroIlTempo, minutiDavvero, numeroPiatto, siPropone, tempoPerPasto } from '@/lib/ricette/proponibili'
 
 import { type Scorta, inCasa } from './archivio'
 import { urgenzaDi } from './modello'
@@ -94,13 +95,15 @@ export async function cosaCucino(
 
   const suo = await leggiProfilo(utenteId)
   const esclusioni = nonMangia(suo)
+  const tempo = tempoPerPasto(suo)
 
   const righe = await db()
     .select({
       id: ricette.id,
       titolo: ricette.titolo,
       immagineUrl: ricette.immagineUrl,
-      minuti: ricette.minutiTotali,
+      minuti: minutiDavvero,
+      piatto: numeroPiatto,
       etichetteRicetta: ricette.etichette,
       alimentoId: alimenti.id,
       alimento: alimenti.nome,
@@ -119,6 +122,9 @@ export async function cosaCucino(
     )
     .where(
       and(
+        siPropone,
+        // Qui il pasto non c'e': vale il piu' lungo dei due.
+        entroIlTempo(Math.max(tempo.pranzo!, tempo.cena!)),
         sql`jsonb_array_length(${ricette.posti}) > 0`,
         inArray(ricette.ruolo, ['primo', 'secondo', 'piatto_unico', 'contorno']),
         or(isNull(ricette.creataDa), inArray(ricette.creataDa, await conviventi(utenteId))),
@@ -138,6 +144,7 @@ export async function cosaCucino(
 
   const per = new Map<number, Candidata>()
   const vietate = new Set<number>()
+  const numeri = new Map<number, number>()
 
   for (const r of righe) {
     const inTutto = { nome: r.alimento, etichette: [...r.etichetteRicetta, ...r.etichette] }
@@ -155,9 +162,16 @@ export async function cosaCucino(
 
     ricetta.ingredienti.push({ id: r.alimentoId, nome: r.alimento })
     per.set(r.id, ricetta)
+    numeri.set(r.id, r.piatto)
   }
 
   const ammesse = [...per.values()].filter((r) => !vietate.has(r.id))
 
-  return { scorte: buone, proposte: ordina(ammesse, presenti, urgenti, quante) }
+  // Dello stesso piatto si mostra la ricetta per cui hai piu' cose in casa.
+  const visti = new Set<number>()
+  const proposte = ordina(ammesse, presenti, urgenti, ammesse.length)
+    .filter((r) => !visti.has(numeri.get(r.id)!) && visti.add(numeri.get(r.id)!))
+    .slice(0, quante)
+
+  return { scorte: buone, proposte }
 }

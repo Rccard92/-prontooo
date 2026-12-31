@@ -227,7 +227,7 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 
 `lib/giornata/piatti-scelti.ts` ha le regole, senza database, e si prova da solo. `dalMazzo.ts` legge e scrive. Chi ha caricato il PDF del nutrizionista resta sul compositore descritto sotto: quella dieta e' prescritta e il mazzo non la scavalca.
 
-- **Regole dure**: esclusioni, fascia, stagione, gli strumenti che hai, minuti (nel weekend il tuo piatto lungo passa), niente contorno da solo. **Regole morbide**: quello che scade in casa, la proteina che non esce da un po', salute, abitudini, offerte. Una regola morbida pesa e basta, non svuota mai il mazzo
+- **Regole dure**: esclusioni, fascia, stagione, gli strumenti che hai, minuti (sempre, vedi "Il tempo che hai"), niente contorno da solo. **Regole morbide**: quello che scade in casa, la proteina che non esce da un po', salute, abitudini, offerte. Una regola morbida pesa e basta, non svuota mai il mazzo
 - **Le proposte si dichiarano.** Finche' il mazzo e' corto (`BASTANO`) il buco lo riempie una ricetta del catalogo, con scritto "Te la propongo io" e il modo di tenerla o scartarla da li'
 - **Accanto al piatto al massimo due cose** (`POSTI_ACCANTO`), pane compreso, e una sola verdura. Nasce da una zuppa di lenticchie servita con insalata di finocchi, cicoria, pane e petto di tacchino: ogni aggiunta faceva tornare un numero, e insieme erano tre cene. Mai la carne coi legumi. La verdura che manca si prova prima ad alzarla **nel** piatto
 - **Un piatto unico intero non si accompagna** (`ePastoIntero`: amido, proteina e almeno 90 g di verdura). A pranzo pesa di piu', e quasi meta' delle proposte sono piatti unici finche' non ne hai tenuti otto tuoi (`UNICI_PROPOSTI`)
@@ -246,6 +246,7 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 
 - **La pizza** e' un pasto fisso: 300 g, mai aggiustati, niente contorno e niente lista della spesa. Gli altri pasti si stringono, ma mai sotto il 70% del solito. Esce la prima che puoi mangiare: margherita, senza lattosio, senza glutine, marinara. Se nessuna va bene e' una cena normale. Sono ricette nostre con ruolo `pizza` e fasce vuote: ne' il mazzo ne' la ricerca le vedono
 - **La domenica** a pranzo c'e' un primo al sugo o al ragu' e un secondo di carne, e la cena scende al 23% del giorno. Chi non mangia carne ha il secondo della sua dieta, chi non mangia glutine la polenta o il risotto. Se la domenica il pranzo te lo porti dietro, e' un giorno normale
+- Il pranzo della domenica sta nel tempo del pranzo come tutti gli altri: chi ha 40 minuti ha un primo da 40 minuti
 - `altroPiatto` lo sa: cambiare la pizza da' una cena vera, cambiare il pranzo della domenica un'altra coppia
 
 ### Correggere una ricetta dal pasto
@@ -266,6 +267,24 @@ Le carte si chiedono dodici alla volta e il telefono ne tiene sempre qualcuna in
 ### Le ricette scritte da noi
 
 `packages/db/src/ricette/nostre/`: 230 fra secondi, contorni, primi e piatti unici, piu' cinque pizze, nel formato spiegato in `index.ts`. Nascono perche' i siti pubblicano pasta e feste, e nessuno pubblica la fettina con i broccoletti. Ingredienti e grammi sono per una persona, i valori si calcolano, e `carta.test.ts` rifiuta una ricetta che non mantiene quello che promette o un ricettario che lascia scoperta una dieta. `fonteUrl` comincia con `prontooo://ricetta/`: il link non si mostra (`eNostra`), e la normalizzazione non le tocca (`NON_NOSTRE`). L'id non si cambia: sarebbe un'altra ricetta. Non hanno foto.
+
+## La cernita: un piatto solo, e solo piatti
+
+Nasce da "zucchine e gamberetti" proposta ventuno volte, con riso, pennette, linguine e tagliatelle, e da "come fare le tagliatelle" servita a pranzo. `packages/db/src/ricette/cernite.ts` scrive, `apps/web/lib/ricette/proponibili.ts` legge.
+
+- **`ricette.piatto`** e' un numero uguale per tutte le ricette che fanno lo stesso piatto, `ordine` dice quale e' la migliore (0). Nessuna si cancella
+- **Le 3212 ricette di dicembre 2026 sono state lette una per una**, e la risposta e' scritta in `letti-a-mano.ts`, per indirizzo: 497 piatti con piu' ricette. Quel file vince sempre. Se due piatti sono stati uniti o separati male si corregge li', e al deploy dopo e' a posto
+- **Quelle raccolte dopo** le confronta `cernita.ts`: stesso condimento, stessa forma e titoli vicini. Sta stretta apposta, perche' un doppione in piu' si vede e un piatto sparito no
+- **Si sceglie dopo i filtri, mai prima** (`unaPerPiatto`): fra le ricette uguali prende la migliore di quelle che vanno bene **a chi mangia**. Un celiaco ha zucchine e gamberetti col riso. Le condizioni vanno passate tutte li' dentro
+- **Tenere o scartare vale per il piatto** (`maiDeciso`), e la rotazione della settimana pure (`gemelle`, `eQuelPiatto`)
+- **`scarto = 'preparazione'`**: impasti, brodi, sughi da soli e pasta fatta in casa. Non si propongono e non si cercano (`siPropone`), ma per id si aprono: possono essere gia' nella giornata di qualcuno
+- Il traguardo del worker conta i piatti diversi, non le ricette
+
+## Il tempo che hai
+
+`ricette.minutiVeri` (`packages/db/src/ricette/tempo.ts`) e' quanto ci vuole **davvero**: il tempo dichiarato, oppure quello che si legge nel procedimento quando e' piu' lungo. I siti scrivono venti minuti e poi due ore di marinatura. Si legge sempre con `minutiDavvero`, mai `minutiTotali` da solo.
+
+**I minuti del profilo sono una regola dura**, per il mazzo, il piano, la strada del nutrizionista e "cosa cucino". Vale anche nel weekend, la domenica e per i piatti tenuti: quelli troppo lunghi restano fra i tuoi, con scritto perche' non escono. Un tempo che non si sa non passa, tranne sulle ricette scritte da te. I pasti gia' pronti che non ci stanno li segnala `daSistemare`.
 
 ## Il regime: tutte le risposte diventano una regola sola
 

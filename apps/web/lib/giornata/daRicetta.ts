@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm'
 
 import { type Alimento, alimenti, db, ricettaIngredienti, ricette } from '@prontooo/db'
 import { SENZA_LATTOSIO } from '@prontooo/db/alimenti'
@@ -6,6 +6,7 @@ import { SENZA_LATTOSIO } from '@prontooo/db/alimenti'
 import { type Nutrienti, nutrientiDi, sommaNutrienti } from '../lista/modello'
 import { ammesso, singoli } from '../nutrizione/esclusioni'
 import { eFascia } from '../ricette/fasce'
+import { minutiDavvero, numeroPiatto, siPropone } from '../ricette/proponibili'
 
 import type { Componente } from './modello'
 
@@ -84,6 +85,9 @@ export const LIMITI: Record<string, { ruoli: string[]; minuti: number }> = {
 
 export type Candidata = {
   id: number
+  /** Uguale per tutte le ricette che fanno lo stesso piatto. */
+  piatto?: number
+  ordine?: number | null
   titolo: string
   fasce: string[]
   etichette: string[]
@@ -145,22 +149,32 @@ export function distanza(c: Candidata, voluta: Ripartizione): number {
  * dalla normalizzazione, **non** i tag del sito. Un sito che scrive "senza
  * glutine" non conta niente qui dentro.
  */
-async function candidate(): Promise<Candidata[]> {
+async function candidate(casa: number[]): Promise<Candidata[]> {
   return db()
     .select({
       id: ricette.id,
+      piatto: numeroPiatto,
+      ordine: ricette.ordine,
       titolo: ricette.titolo,
       fasce: ricette.fasce,
       etichette: ricette.etichette,
       ruolo: ricette.ruolo,
-      minuti: ricette.minutiTotali,
+      minuti: minutiDavvero,
       kcal: ricette.kcal,
       proteine: ricette.proteine,
       grassi: ricette.grassi,
       cotture: ricette.cotture,
     })
     .from(ricette)
-    .where(and(isNotNull(ricette.normalizzataIl), sql`jsonb_array_length(${ricette.posti}) > 0`))
+    .where(
+      and(
+        siPropone,
+        isNotNull(ricette.normalizzataIl),
+        sql`jsonb_array_length(${ricette.posti}) > 0`,
+        // Quelle scritte in un'altra casa non si vedono, e quindi non si pescano.
+        or(isNull(ricette.creataDa), inArray(ricette.creataDa, casa)),
+      ),
+    )
 }
 
 type RigaIngrediente = { alimento: Alimento | null; grammi: number }
@@ -250,6 +264,8 @@ export async function pastiDalleRicette(
   voluta?: Ripartizione,
   /** Gli strumenti che hai, e il fritto quando vuoi perdere peso. */
   vaBene: (c: Candidata) => boolean = () => true,
+  /** Quanto tempo hai per ogni pasto, e chi abita con te. */
+  { minuti = {}, casa = [] }: { minuti?: Record<string, number>; casa?: number[] } = {},
 ): Promise<{ pasti: Map<string, PastoDaRicetta>; alimenti: Map<number, Alimento> }> {
   const usati = new Map<number, Alimento>()
   const volute = fasce.filter(eFascia)
@@ -257,13 +273,16 @@ export async function pastiDalleRicette(
   if (volute.length === 0) return { pasti: new Map(), alimenti: usati }
 
   const [tutte, gemelli] = await Promise.all([
-    candidate(),
+    candidate(casa),
     cambiaIlLattosio ? leggiGemelli() : Promise.resolve(new Map<string, Alimento>()),
   ])
 
   const esclusi = new Set(esclusioni)
   const nonPiace = new Set(singoli(esclusioni))
-  const evitate = new Set<number>(daSaltare)
+  // Si evita il piatto, non la ricetta: ieri le linguine zucchine e gamberetti,
+  // oggi non il risotto con le stesse cose.
+  const piattoDi = new Map(tutte.map((r) => [r.id, r.piatto ?? r.id]))
+  const evitate = new Set<number>(daSaltare.map((id) => piattoDi.get(id) ?? id))
   const esito = new Map<string, PastoDaRicetta>()
 
   for (const fascia of volute) {
@@ -275,20 +294,30 @@ export async function pastiDalleRicette(
 
     // Si guarda anche l'etichetta salvata, ma solo per scartare in fretta il
     // grosso: quella vera e' la verifica sugli ingredienti, piu' sotto.
-    const adatte = tutte.filter(
+    const tetto = minuti[fascia] ?? limiti.minuti
+    const tutteAdatte = tutte.filter(
       (r) =>
         r.fasce.includes(fascia) &&
         vaBene(r) &&
         r.ruolo !== null &&
         limiti.ruoli.includes(r.ruolo) &&
-        // Chi non dichiara i minuti passa: non sapere quanto ci vuole non e'
-        // lo stesso che metterci troppo, e scartarle tutte butterebbe via
-        // mezzo catalogo per un campo vuoto.
-        (r.minuti === null || r.minuti <= limiti.minuti) &&
+        // Il tempo che hai detto e' una regola. Se quello della ricetta non si
+        // sa nemmeno leggendo il procedimento, non si propone.
+        r.minuti !== null &&
+        r.minuti > 0 &&
+        r.minuti <= tetto &&
         r.etichette.every((e) => !esclusi.has(e) || (e === 'lattosio' && cambiaIlLattosio)),
     )
 
-    const nuove = adatte.filter((r) => !evitate.has(r.id))
+    // Una sola per piatto: la prima che va bene.
+    const perPiatto = new Map<number, Candidata>()
+
+    for (const r of [...tutteAdatte].sort((a, b) => (a.ordine ?? 0) - (b.ordine ?? 0))) {
+      if (!perPiatto.has(r.piatto ?? r.id)) perPiatto.set(r.piatto ?? r.id, r)
+    }
+
+    const adatte = [...perPiatto.values()]
+    const nuove = adatte.filter((r) => !evitate.has(r.piatto ?? r.id))
 
     // Se togliendo quelle gia' viste non resta niente, si ripescano.
     //
@@ -348,7 +377,7 @@ export async function pastiDalleRicette(
         if (riga.alimento) usati.set(riga.alimento.id, riga.alimento)
       }
 
-      evitate.add(candidata.id)
+      evitate.add(candidata.piatto ?? candidata.id)
       esito.set(fascia, { ricetta: `${DAL_CATALOGO}${candidata.id}`, componenti, nutrienti })
       break
     }

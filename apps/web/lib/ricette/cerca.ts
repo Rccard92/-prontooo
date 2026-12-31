@@ -5,6 +5,7 @@ import { alimenti, db, ricettaIngredienti, ricette, sceltePiatti } from '@pronto
 import { PREFISSO_CATALOGO, senzaEsclusi } from '../mazzo/archivio'
 
 import { visibili } from './mie'
+import { minutiDavvero, siPropone, unaPerPiatto } from './proponibili'
 
 /** Quante per pagina: due schermate di pollice, poi si chiede il resto. */
 export const PER_PAGINA = 24
@@ -38,8 +39,9 @@ export function paroleDi(testo: string): string[] {
  * ingrediente: "pollo zucchine" trova anche il pollo alla mediterranea.
  */
 export async function cercaRicette(utenteId: number, f: Filtri) {
-  const dove = and(
+  const condizioni = and(
     await visibili(utenteId),
+    siPropone,
     // Le pizze sono un'abitudine, non una ricetta: si accendono dal profilo.
     sql`${ricette.ruolo} is distinct from 'pizza'`,
     // Una ricetta letta e non capita resta sfogliabile, in fondo.
@@ -64,7 +66,7 @@ export async function cercaRicette(utenteId: number, f: Filtri) {
       ),
     ),
     f.ruolo ? eq(ricette.ruolo, f.ruolo) : undefined,
-    f.entro ? lte(ricette.minutiTotali, f.entro) : undefined,
+    f.entro ? lte(minutiDavvero, f.entro) : undefined,
     f.diCasa ? sql`${ricette.creataDa} is not null` : undefined,
     f.esclusioni.length > 0 ? and(...senzaEsclusi(f.esclusioni)) : undefined,
     f.tenute
@@ -82,6 +84,8 @@ export async function cercaRicette(utenteId: number, f: Filtri) {
         )
       : undefined,
   )
+  // Una ricetta per piatto. Fra le tue no: quelle le hai tenute tu, una per una.
+  const dove = f.tenute || f.diCasa ? condizioni : unaPerPiatto(condizioni)
   const prima = paroleDi(f.testo)[0]
 
   const [righe, [conto]] = await Promise.all([
@@ -90,7 +94,7 @@ export async function cercaRicette(utenteId: number, f: Filtri) {
         id: ricette.id,
         titolo: ricette.titolo,
         immagineUrl: ricette.immagineUrl,
-        minutiTotali: ricette.minutiTotali,
+        minutiTotali: minutiDavvero,
         porzioni: ricette.porzioni,
         ruolo: ricette.ruolo,
         fonteNome: ricette.fonteNome,

@@ -7,8 +7,10 @@ import {
   type Contesto,
   type Piatto,
   ammissibile,
+  eQuelPiatto,
   peso,
   scegliPiatto,
+  ultimaVolta,
 } from './piatti-scelti'
 import { kcalComponenti, servi } from './servi'
 import { limitiPer } from '../nutrizione/limiti'
@@ -88,12 +90,26 @@ test('fuori fascia, fuori stagione, contorno da solo: no', () => {
   assert.equal(ammissibile(con({ portata: 'contorno' }), 'cena', contesto), false)
 })
 
-test('troppo lungo in settimana, ma la domenica il tuo ragu’ passa', () => {
+test('quaranta minuti sono quaranta minuti: anche la domenica, anche se il piatto e’ tuo', () => {
   const ragu = { ...fettina, minuti: 180 }
 
   assert.equal(ammissibile(ragu, 'pranzo', contesto), false)
-  assert.equal(ammissibile(ragu, 'pranzo', { ...contesto, data: '2026-12-27' }), true)
-  assert.equal(ammissibile({ ...ragu, tuo: false }, 'pranzo', { ...contesto, data: '2026-12-27' }), false)
+  assert.equal(ammissibile(ragu, 'pranzo', { ...contesto, data: '2026-12-27' }), false)
+  assert.equal(ammissibile(ragu, 'pranzo', { ...contesto, minuti: { pranzo: 180 } }), true)
+})
+
+test('se non si sa quanto ci vuole, una proposta non passa e un piatto tuo si’', () => {
+  assert.equal(ammissibile({ ...fettina, minuti: null, tuo: false }, 'pranzo', contesto), false)
+  assert.equal(ammissibile({ ...fettina, minuti: null, tuo: true }, 'pranzo', contesto), true)
+})
+
+test('il risotto con le stesse cose delle linguine di ieri e’ lo stesso piatto', () => {
+  const riso = { ...fettina, chiave: 'catalogo-2', gemelle: ['catalogo-1', 'catalogo-2'] }
+  const c = { ...contesto, usi: [{ data: '2026-12-26', chiave: 'catalogo-1', alimenti: [] }] }
+
+  assert.ok(eQuelPiatto(riso, 'catalogo-1'))
+  assert.equal(ultimaVolta(riso, c), 2)
+  assert.equal(scegliPiatto('cena', [riso], contesto, [], { evita: ['catalogo-1'] }), null)
 })
 
 test('quello che scade in casa pesa di piu’', () => {

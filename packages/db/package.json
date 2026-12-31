@@ -10,6 +10,7 @@
     "./cotture": "./src/ricette/cotture.ts",
     "./carta": "./src/ricette/carta.ts",
     "./carte": "./src/ricette/carte.ts",
+    "./cernite": "./src/ricette/cernite.ts",
     "./nostre": "./src/ricette/nostre/index.ts"
   },
   "scripts": {

@@ -21,6 +21,7 @@ import {
   ammissibile,
   cartaDelPiatto,
   eLeggera,
+  eQuelPiatto,
   giorniFra,
   meseDi,
   nutrientiDelPiatto,
@@ -384,7 +385,7 @@ function scegliContorno(t: Tavola, conAmido: boolean): Piatto | null {
   const { c, fascia } = t
   const visti = (k: Piatto) =>
     c.usi.some(
-      (u) => giorniFra(u.data, c.data) <= 3 && (u.chiave === k.chiave || u.accanto?.includes(k.chiave)),
+      (u) => giorniFra(u.data, c.data) <= 3 && (eQuelPiatto(k, u.chiave) || u.accanto?.some((x) => eQuelPiatto(k, x))),
     )
   const usate = new Set(c.usi.filter((u) => giorniFra(u.data, c.data) <= 1).flatMap((u) => u.alimenti))
   const buoni = t.contorni.filter((k) => {

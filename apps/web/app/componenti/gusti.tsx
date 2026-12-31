@@ -4,6 +4,7 @@ import { alimenti, db, ricettaIngredienti, ricette } from '@prontooo/db'
 
 import { ammesso } from '@/lib/nutrizione/esclusioni'
 import { SI_TOLGONO, TOLTI_SPESSO, elenco } from '@/lib/nutrizione/gusti'
+import { siPropone } from '@/lib/ricette/proponibili'
 
 import { iconaDi } from './icone'
 import { SceltaGusti } from './scelta-gusti'
@@ -29,7 +30,7 @@ const GRUPPI: [string, string][] = [
 
 /** In quante ricette del piano sta ogni alimento, e quante sono in tutto. */
 async function quanteRicette(): Promise<{ per: Map<string, number>; tutte: number }> {
-  const buone = and(isNull(ricette.creataDa), sql`jsonb_array_length(${ricette.posti}) > 0`)
+  const buone = and(siPropone, isNull(ricette.creataDa), sql`jsonb_array_length(${ricette.posti}) > 0`)
   const [righe, [conto]] = await Promise.all([
     db()
       .select({

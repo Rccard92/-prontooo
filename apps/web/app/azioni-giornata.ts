@@ -275,7 +275,7 @@ export async function sostituisciComponente(dati: FormData) {
   // componenti nuovi puo' non calzare piu' e si rifa' la scelta.
   const ricettaLibro = eStessa(pasto.ricettaLibro)
     ? pasto.ricettaLibro
-    : ((await ricettaDelPasto(pasto.fascia, previsti, null))?.id ?? null)
+    : ((await ricettaDelPasto(utenteId, pasto.fascia, previsti, null))?.id ?? null)
 
   await db()
     .update(giornataPasti)
@@ -503,7 +503,7 @@ export async function mettiAvanzo(dati: FormData) {
 
   if (!pasto) return
 
-  const ricetta = await ricettaDelPasto(pasto.fascia, pasto.previsti, pasto.ricettaLibro)
+  const ricetta = await ricettaDelPasto(utenteId, pasto.fascia, pasto.previsti, pasto.ricettaLibro)
   const titolo = ricetta?.titolo ?? pasto.previsti[0]?.nome ?? 'pasto'
   const ids = pasto.previsti.map((c) => c.alimentoId).filter((i): i is number => i !== null)
   const gruppi =

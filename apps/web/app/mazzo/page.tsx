@@ -13,6 +13,8 @@ import {
 } from '@/lib/mazzo/etichette'
 
 import { NOME_STAGIONE, STAGIONI_ANNO, type Stagione } from '@/lib/mazzo/stagioni'
+import { leggiProfilo } from '@/lib/profilo/leggi'
+import { tempoPerPasto } from '@/lib/ricette/proponibili'
 
 import { Icona, type NomeIcona } from '../componenti/icone'
 import { Barra, Bollo, Nervature, Pagina, Testata, Titolino, luceDi } from '../componenti/ui'
@@ -40,11 +42,12 @@ const OBIETTIVO: Record<FasciaMazzo, number> = {
 export default async function LeTueRicette() {
   const utenteId = await utenteObbligatorio()
 
-  const [leggeri, piatti, sceltiLeggeri, sceltiPiatti] = await Promise.all([
+  const [leggeri, piatti, sceltiLeggeri, sceltiPiatti, profilo] = await Promise.all([
     conteggio(utenteId, 'leggeri'),
     conteggio(utenteId, 'piatti'),
     scelteVolute(utenteId, 'leggeri'),
     scelteVolute(utenteId, 'piatti'),
+    leggiProfilo(utenteId),
   ])
 
   return (
@@ -77,7 +80,7 @@ export default async function LeTueRicette() {
         ))}
       </div>
 
-      <Elenco titolo="Pranzi e cene tenuti" scelte={sceltiPiatti} />
+      <Elenco titolo="Pranzi e cene tenuti" scelte={sceltiPiatti} tempo={tempoPerPasto(profilo)} />
       <Elenco titolo="Colazioni e merende tenute" scelte={sceltiLeggeri} />
     </Pagina>
   )
@@ -176,7 +179,7 @@ function Avanzamento({ fascia, tenute, scuro }: { fascia: FasciaMazzo; tenute: n
   )
 }
 
-function Elenco({ titolo, scelte }: { titolo: string; scelte: Scelta[] }) {
+function Elenco({ titolo, scelte, tempo = {} }: { titolo: string; scelte: Scelta[]; tempo?: Record<string, number> }) {
   if (scelte.length === 0) return null
 
   return (
@@ -185,6 +188,9 @@ function Elenco({ titolo, scelte }: { titolo: string; scelte: Scelta[] }) {
       <ul className="scheda divide-y divide-bordo overflow-hidden">
         {scelte.map((s) => {
           const fascia = s.fasce[0] ?? 'pranzo'
+          // Troppo lunga per ogni pasto in cui l'hai messa: finche' il tempo e'
+          // quello, il piano non la usa, e qui si dice perche'.
+          const lunga = s.minuti !== null && s.fasce.length > 0 && s.fasce.every((f) => s.minuti! > (tempo[f] ?? Infinity))
           const testo = (
             <>
               <span className="block leading-snug font-bold">{s.titolo}</span>
@@ -198,6 +204,11 @@ function Elenco({ titolo, scelte }: { titolo: string; scelte: Scelta[] }) {
                     : []),
                 ].join(' · ')}
               </span>
+              {lunga ? (
+                <span className="cifre mt-0.5 block text-sm font-bold">
+                  Ci vogliono {s.minuti} minuti, più di quelli che hai: il piano non la usa
+                </span>
+              ) : null}
             </>
           )
 

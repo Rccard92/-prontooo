@@ -10,6 +10,7 @@ import {
 
 import { SENZA_LATTOSIO, cheFarneCol, diStagione, meseCorrente } from '@prontooo/db/alimenti'
 
+import { conviventi } from '../casa/archivio'
 import { type VoceConAlimento, vociDi, listaAttiva, righePerFascia } from '../lista/archivio'
 import { leggiProfilo } from '../profilo/leggi'
 import { restaFritto, siPuoFare } from '../cucina/strumenti'
@@ -26,6 +27,7 @@ import { corpoDi } from '../nutrizione/regime'
 import { pesiDiScelta, scegliPesato } from '../nutrizione/preferenze'
 import { arrotonda, nutrientiDi, sommaNutrienti } from '../lista/modello'
 import { FASCE } from '../ricette/fasce'
+import { tempoPerPasto } from '../ricette/proponibili'
 
 import { MOLTIPLICATORI, type Componente, type TipoGiorno, nutrientiConsumati } from './modello'
 import { numeroDiRicetta, pastiDalleRicette, scalaRicetta } from './daRicetta'
@@ -404,6 +406,7 @@ export async function componiGiorno(
     (r) =>
       siPuoFare(r.cotture, impostazioni?.strumenti) &&
       !(vuoleDimagrire(impostazioni) && restaFritto(r.cotture, impostazioni?.strumenti)),
+    { minuti: tempoPerPasto(impostazioni), casa: await conviventi(utenteId) },
   )
 
   const nutrientiDelPasto = new Map<string, ReturnType<typeof sommaNutrienti>>()

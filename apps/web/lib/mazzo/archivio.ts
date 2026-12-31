@@ -28,6 +28,7 @@ import { vuoleDimagrire } from '../nutrizione/limiti'
 import { metaDi } from '../nutrizione/regime'
 import { leggiProfilo } from '../profilo/leggi'
 import { porzioniVere } from '../ricette/porzioni'
+import { entroIlTempo, maiDeciso, minutiDavvero, siPropone, tempoPerPasto, unaPerPiatto } from '../ricette/proponibili'
 
 export { PREFISSO_CATALOGO }
 
@@ -207,11 +208,20 @@ export function perIlPeso(strumenti: MieiStrumenti) {
 
 type Gusti = Awaited<ReturnType<typeof leggiProfilo>>
 
-/** Le ricette che il mazzo dei piatti mostra a questa persona. */
-function nelMazzo(p: Gusti, casa: number[]) {
+/**
+ * Le ricette che il mazzo dei piatti mostra a questa persona.
+ *
+ * Il tempo e' una regola e non un ordine: chi ha detto quaranta minuti non
+ * vuole vedere un piatto da due ore nemmeno in fondo.
+ */
+function nelMazzo(p: Gusti, casa: number[], pasto: PastoGrande | null = null) {
   const esclusioni = nonMangia(p)
+  const tempo = tempoPerPasto(p)
+  const quando = (f: PastoGrande) => and(perPasto(f), entroIlTempo(tempo[f]!))
 
   return [
+    siPropone,
+    pasto ? quando(pasto) : or(quando('pranzo'), quando('cena')),
     ...conQuestiStrumenti(p?.strumenti),
     ...(vuoleDimagrire(p) ? perIlPeso(p?.strumenti) : []),
     inArray(ricette.ruolo, RUOLI_NEL_MAZZO),
@@ -276,19 +286,14 @@ export async function prossimeCarte(
     .from(ricette)
     .where(
       and(
-        // Solo quelle che il piano sa usare: ingredienti capiti e grammi.
-        ...nelMazzo(p, await conviventi(utenteId)),
-        pasto ? perPasto(pasto) : undefined,
+        // Una carta per piatto: la migliore fra quelle che il piano sa usare e
+        // che a te vanno bene.
+        unaPerPiatto(...nelMazzo(p, await conviventi(utenteId), pasto), maiDeciso(utenteId)),
+        // Dopo, e non dentro: tolta la carta che hai in mano uscirebbe la sua gemella.
         esclusi.length > 0 ? notInArray(ricette.id, esclusi) : undefined,
-        sql`not exists (
-          select 1 from ${sceltePiatti}
-          where ${sceltePiatti.utenteId} = ${utenteId}
-            and ${sceltePiatti.chiave} = ${PREFISSO_CATALOGO} || ${ricette.id}
-        )`,
       ),
     )
-    // Prima quelle che e' piu' probabile tu voglia: con la foto, e che stanno
-    // in una sera. Dentro, un ordine mescolato ma fisso - md5 dell'id - cosi'
+    // Prima quelle che e' piu' probabile tu voglia: con la foto. Dentro, un ordine mescolato ma fisso - md5 dell'id - cosi'
     // le fonti si alternano invece di arrivare a blocchi, e ricaricando la
     // pagina non cambia la carta che avevi davanti.
     .orderBy(
@@ -298,7 +303,6 @@ export async function prossimeCarte(
       sql`not coalesce(${ricette.carta} -> 'adatta' ? ${metaDi(p)}, false)`,
       // Le nostre la foto non ce l'hanno e sono scritte apposta: una ogni tre.
       sql`(${ricette.immagineUrl} is null and not (${ricette.fonteUrl} like ${`${PREFISSO_NOSTRE}%`} and ${ricette.id} % 3 = 0)) or ${ricette.kcal} is null or jsonb_array_length(${ricette.passaggi}) = 0`,
-      sql`coalesce(${ricette.minutiTotali}, 999) > 45`,
       sql`md5(${ricette.id}::text)`,
     )
     .limit(quante)
@@ -314,7 +318,7 @@ export async function prossimeCarte(
  * Un secondo a pranzo si puo' mettere lo stesso: la carta della cena ce l'ha
  * gia' acceso in tutti e due.
  */
-function perPasto(pasto: PastoGrande) {
+export function perPasto(pasto: PastoGrande) {
   // Lo stesso `conCereale` della carta: il pangrattato su una teglia non conta.
   const cereale = sql`coalesce(${ricette.carta} -> 'amidi' ?| array['pasta', 'riso', 'cereali', 'gnocchi'], false)`
 
@@ -330,7 +334,7 @@ const CAMPI_CARTA = {
   id: ricette.id,
   titolo: ricette.titolo,
   immagineUrl: ricette.immagineUrl,
-  minutiTotali: ricette.minutiTotali,
+  minutiTotali: minutiDavvero,
   fonteNome: ricette.fonteNome,
   ruolo: ricette.ruolo,
   kcal: ricette.kcal,
@@ -576,15 +580,17 @@ export async function conteggio(utenteId: number, tipo: TipoMazzo): Promise<Cont
 
   const p = await leggiProfilo(utenteId)
   const esclusioni = nonMangia(p)
-  let totale = COMBINAZIONI.length - (tipo === 'leggeri' ? (await combinazioniVietate(esclusioni)).length : 0)
+  let restano: number
 
   if (tipo === 'piatti') {
     const [riga] = await db()
       .select({ n: sql<number>`count(*)::int` })
       .from(ricette)
-      .where(and(...nelMazzo(p, await conviventi(utenteId))))
+      .where(unaPerPiatto(...nelMazzo(p, await conviventi(utenteId)), maiDeciso(utenteId)))
 
-    totale = riga?.n ?? 0
+    restano = riga?.n ?? 0
+  } else {
+    restano = Math.max(0, COMBINAZIONI.length - (await combinazioniVietate(esclusioni)).length - scelte.length)
   }
 
   return {
@@ -592,7 +598,7 @@ export async function conteggio(utenteId: number, tipo: TipoMazzo): Promise<Cont
     volute: scelte.filter((s) => s.voluta).length,
     perFascia,
     lavoro: scelte.filter((s) => s.voluta && s.lavoro).length,
-    restano: Math.max(0, totale - scelte.length),
+    restano,
   }
 }
 
@@ -603,6 +609,8 @@ export type Scelta = {
   portata: string | null
   lavoro: boolean
   stagioni: string[]
+  /** Quanto ci vuole, attese comprese. Nullo per le combinazioni e quando non si sa. */
+  minuti: number | null
 }
 
 /** Le carte volute di un mazzo, per rivederle e toglierne qualcuna. */
@@ -628,6 +636,7 @@ export async function scelteVolute(utenteId: number, tipo: TipoMazzo): Promise<S
     .orderBy(asc(sceltePiatti.decisaIl))
 
   const titoli = new Map<string, string>()
+  const minuti = new Map<string, number | null>()
 
   if (tipo === 'leggeri') {
     for (const c of COMBINAZIONI) titoli.set(PREFISSO_COMBO + c.id, c.titolo)
@@ -638,17 +647,20 @@ export async function scelteVolute(utenteId: number, tipo: TipoMazzo): Promise<S
 
     if (ids.length > 0) {
       const righe = await db()
-        .select({ id: ricette.id, titolo: ricette.titolo })
+        .select({ id: ricette.id, titolo: ricette.titolo, minuti: minutiDavvero })
         .from(ricette)
         .where(inArray(ricette.id, ids))
 
-      for (const r of righe) titoli.set(PREFISSO_CATALOGO + r.id, r.titolo)
+      for (const r of righe) {
+        titoli.set(PREFISSO_CATALOGO + r.id, r.titolo)
+        minuti.set(PREFISSO_CATALOGO + r.id, r.minuti)
+      }
     }
   }
 
   return scelte
     .filter((s) => titoli.has(s.chiave))
-    .map((s) => ({ ...s, titolo: titoli.get(s.chiave)! }))
+    .map((s) => ({ ...s, titolo: titoli.get(s.chiave)!, minuti: minuti.get(s.chiave) ?? null }))
 }
 
 /** Cosa hai deciso di una ricetta, se l'hai decisa. */

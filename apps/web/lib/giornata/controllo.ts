@@ -5,12 +5,13 @@ import { alimenti, db, giornataPasti, giornate, ricette, sceltePiatti } from '@p
 import type { Etichettatura } from '../mazzo/etichette'
 import { vuoleDimagrire } from '../nutrizione/limiti'
 import { leggiProfilo } from '../profilo/leggi'
+import { tempoPerPasto } from '../ricette/proponibili'
 
 import { cambiaPiatto } from './cambia'
 import { oggi } from './componi'
 import { numeroDiRicetta } from './daRicetta'
 import { CAMPI_RICETTA, comePiatti } from './dalMazzo'
-import { adattoAlPeso } from './piatti-scelti'
+import { adattoAlPeso, ciStaNelTempo } from './piatti-scelti'
 
 /**
  * I pasti gia' pronti, riguardati con le regole di adesso.
@@ -25,7 +26,7 @@ export type DaSistemare = {
   data: string
   fascia: string
   titolo: string
-  motivo: 'pasto' | 'peso'
+  motivo: 'pasto' | 'peso' | 'tempo'
 }
 
 /** I pranzi e le cene da oggi in poi che si possono ancora cambiare. */
@@ -94,6 +95,7 @@ export async function daSistemare(utenteId: number): Promise<DaSistemare[]> {
     (await comePiatti(righe, scelte, new Map(tutti.map((a) => [a.id, a])), (a) => a)).map((x) => [x.chiave, x]),
   )
   const dimagrire = vuoleDimagrire(p)
+  const minuti = tempoPerPasto(p)
 
   return pasti.flatMap((pasto): DaSistemare[] => {
     const piatto = piatti.get(pasto.chiave ?? '')
@@ -108,6 +110,11 @@ export async function daSistemare(utenteId: number): Promise<DaSistemare[]> {
       !(piatto.etichette.fasce as string[]).includes(pasto.fascia)
     ) {
       return [{ ...voce, motivo: 'pasto' }]
+    }
+
+    // Hai detto quanto tempo hai: un piatto piu' lungo non e' da quel giorno.
+    if (piatto.minuti !== null && !ciStaNelTempo(piatto, pasto.fascia, { minuti })) {
+      return [{ ...voce, motivo: 'tempo' }]
     }
 
     return dimagrire && !adattoAlPeso(piatto, pasto.fascia, { strumenti: p?.strumenti })

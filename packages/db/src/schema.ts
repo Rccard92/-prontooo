@@ -204,6 +204,11 @@ export const ricette = pgTable(
     minutiPreparazione: integer('minuti_preparazione'),
     minutiCottura: integer('minuti_cottura'),
     minutiTotali: integer('minuti_totali'),
+    // Quanto ci vuole davvero, riposi e marinature compresi. Il sito scrive
+    // "20 minuti" e poi al terzo passaggio "lasciate marinare due ore": e'
+    // questo il numero che si confronta col tempo che hai. Lo calcola
+    // ricette/tempo.ts, e il seed lo rifa' a ogni deploy.
+    minutiVeri: integer('minuti_veri'),
     porzioni: integer('porzioni'),
     difficolta: text('difficolta'),
     // La categoria come l'ha scritta la fonte: "Primi piatti", "Dolci".
@@ -253,6 +258,17 @@ export const ricette = pgTable(
     // ricette/carta.ts dagli ingredienti, e il seed la rifa' a ogni deploy.
     // Nulla finche' la ricetta non e' stata letta.
     carta: jsonb('carta').$type<Carta>(),
+    // Perche' non si propone: 'preparazione' = un impasto, un brodo, la pasta
+    // fatta in casa. Nullo = si propone. La riga resta, perche' puo' stare
+    // nella giornata di qualcuno e perche' senza il suo indirizzo il worker la
+    // riscaricherebbe. Lo decide ricette/cernita.ts.
+    scarto: text('scarto'),
+    // Le ricette che sono lo stesso piatto - pasta zucchine e gamberetti, con
+    // le linguine o col riso - portano lo stesso numero, l'id di una di loro.
+    // Se ne propone una sola. Nullo = non ne ha di uguali.
+    piatto: integer('piatto'),
+    // A che posto sta fra quelle uguali: la prima e' la migliore.
+    ordine: integer('ordine'),
     normalizzataIl: timestamp('normalizzata_il', { withTimezone: true }),
     // Con quale versione della lettura e' stata letta. Quando la lettura
     // impara una cosa nuova si rileggono da sole, e una volta sola, le
@@ -268,6 +284,7 @@ export const ricette = pgTable(
     // Lo stesso link non entra due volte: reimportarlo aggiorna la riga esistente.
     uniqueIndex('ricette_fonte_url_idx').on(t.fonteUrl),
     index('ricette_titolo_idx').on(t.titolo),
+    index('ricette_piatto_idx').on(t.piatto),
   ],
 )
 

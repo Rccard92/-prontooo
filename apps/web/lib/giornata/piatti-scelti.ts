@@ -29,6 +29,8 @@ export type Ingrediente = { alimento: Alimento; grammi: number }
 export type Piatto = {
   /** `catalogo-12` o `combo-latte-cereali`. */
   chiave: string
+  /** Le altre ricette dello stesso piatto: il risotto, se questa e' la pasta. */
+  gemelle?: string[]
   titolo: string
   minuti: number | null
   weekend: boolean
@@ -164,15 +166,28 @@ export function ammissibile(p: Piatto, fascia: string, c: Contesto): boolean {
   // scelta tua, e ci pensa il peso a farli uscire di rado.
   if (c.dimagrire && !p.tuo && !adattoAlPeso(p, fascia, c)) return false
 
-  // Il ragu' della domenica lo hai tenuto sapendo quanto ci vuole: nel
-  // weekend il tempo non conta, se il piatto e' tuo.
+  return ciStaNelTempo(p, fascia, c)
+}
+
+/**
+ * Quaranta minuti sono quaranta minuti, attese comprese.
+ *
+ * Vale sempre: anche nel weekend, e anche per un piatto che hai tenuto. Chi ha
+ * piu' tempo alza il numero nel profilo, e i piatti lunghi tornano da soli.
+ * Se non si sa quanto ci vuole, una proposta non passa e un piatto tuo si'.
+ */
+export function ciStaNelTempo(p: Pick<Piatto, 'minuti' | 'tuo'>, fascia: string, c: Pick<Contesto, 'minuti'>): boolean {
   const tetto = c.minuti[fascia]
 
-  if (tetto !== undefined && p.minuti !== null && p.minuti > tetto) {
-    return p.tuo && eWeekend(c.data)
-  }
+  if (tetto === undefined) return true
+  if (p.minuti === null || p.minuti <= 0) return p.tuo
 
-  return true
+  return p.minuti <= tetto
+}
+
+/** Questa ricetta e' quel piatto: lei, o una che fa la stessa cosa. */
+export function eQuelPiatto(p: Pick<Piatto, 'chiave' | 'gemelle'>, chiave: string | null | undefined): boolean {
+  return chiave != null && (p.chiave === chiave || (p.gemelle?.includes(chiave) ?? false))
 }
 
 /** Un piatto che chi vuole perdere peso puo' mangiare in un giorno qualunque. */
@@ -263,9 +278,9 @@ export function aPosto(p: Piatto, fascia: string, c: Contesto, oggiGia: Famiglia
 }
 
 /** Giorni dall'ultima volta, prima o dopo che sia. Null = non c'e' traccia. */
-export function ultimaVolta(chiave: string, c: Contesto): number | null {
+export function ultimaVolta(p: Pick<Piatto, 'chiave' | 'gemelle'>, c: Contesto): number | null {
   const distanze = c.usi
-    .filter((u) => u.chiave === chiave || u.accanto?.includes(chiave))
+    .filter((u) => eQuelPiatto(p, u.chiave) || u.accanto?.some((k) => eQuelPiatto(p, k)))
     .map((u) => giorniFra(u.data, c.data))
 
   return distanze.length === 0 ? null : Math.min(...distanze)
@@ -273,7 +288,7 @@ export function ultimaVolta(chiave: string, c: Contesto): number | null {
 
 /** Sotto questi giorni, lo stesso piatto non torna finche' ce n'e' un altro. */
 export function troppoPresto(p: Piatto, fascia: string, c: Contesto): boolean {
-  const giorni = ultimaVolta(p.chiave, c)
+  const giorni = ultimaVolta(p, c)
 
   if (giorni === null) return false
 
@@ -372,7 +387,7 @@ export function peso(
   voto *= Math.min(1.8, Math.max(0.3, media))
 
   if (eLeggera(fascia)) {
-    const giorni = ultimaVolta(p.chiave, c)
+    const giorni = ultimaVolta(p, c)
 
     if (giorni !== null && giorni <= 3) voto *= 0.3
 
@@ -461,10 +476,10 @@ export function scegliPiatto(
   oggiGia: Ingrediente[],
   opzioni: { evita?: string[]; daPortare?: boolean; caso?: () => number } = {},
 ): Piatto | null {
-  const evita = new Set(opzioni.evita ?? [])
+  const evita = opzioni.evita ?? []
   const buoni = piatti.filter(
     (p) =>
-      !evita.has(p.chiave) &&
+      !evita.some((k) => eQuelPiatto(p, k)) &&
       (!opzioni.daPortare || p.etichette.lavoro) &&
       ammissibile(p, fascia, c),
   )
@@ -498,7 +513,7 @@ export function scegliPiatto(
 
   if (gara.length === 0) {
     gara = [...(tuoi.length > 0 ? tuoi : buoni)]
-      .sort((a, b) => (ultimaVolta(b.chiave, c) ?? 999) - (ultimaVolta(a.chiave, c) ?? 999))
+      .sort((a, b) => (ultimaVolta(b, c) ?? 999) - (ultimaVolta(a, c) ?? 999))
       .slice(0, 5)
   }
 

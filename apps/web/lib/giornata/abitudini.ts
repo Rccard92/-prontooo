@@ -117,9 +117,6 @@ export function bersagliDomenica(f: Pick<Fabbisogno, 'giornaliero' | 'proteine'>
   })
 }
 
-/** Quanto si puo' stare ai fornelli la domenica. */
-const MINUTI_DOMENICA = 90
-
 const RAGU = /rag[uù]|bolognese/i
 const SUGO = /sugo|pomodor|sorrentina|amatriciana|\bal forno\b|lasagn|cannelloni|arrabbiata|norma\b/i
 
@@ -133,10 +130,9 @@ const SENZA_RIPETERE = 13
  * secondo della sua dieta: e' il pranzo a essere in due tempi, non la carne.
  */
 export function perLaDomenica(piatti: Piatto[], c: Contesto): { primi: Piatto[]; secondi: Piatto[] } {
-  const qui: Contesto = { ...c, minuti: { ...c.minuti, pranzo: Math.max(MINUTI_DOMENICA, c.minuti.pranzo ?? 0) } }
   // Un secondo nasce per la cena: la domenica a pranzo ci va lo stesso.
   const siPuo = (p: Piatto) =>
-    ammissibile({ ...p, etichette: { ...p.etichette, fasce: ['pranzo'] } }, 'pranzo', qui)
+    ammissibile({ ...p, etichette: { ...p.etichette, fasce: ['pranzo'] } }, 'pranzo', c)
   const pasta = (p: Piatto) =>
     cartaDelPiatto(p)?.amidi.some((a) => a === 'pasta' || a === 'gnocchi') ?? false
   const conSugo = piatti.filter(
@@ -165,7 +161,7 @@ export function perLaDomenica(piatti: Piatto[], c: Contesto): { primi: Piatto[];
     return siPuo(p)
   })
   const freschi = (elenco: Piatto[]) => {
-    const buoni = elenco.filter((p) => (ultimaVolta(p.chiave, c) ?? 99) > SENZA_RIPETERE)
+    const buoni = elenco.filter((p) => (ultimaVolta(p, c) ?? 99) > SENZA_RIPETERE)
 
     return buoni.length > 0 ? buoni : elenco
   }

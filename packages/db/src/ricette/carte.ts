@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 
 import { db } from '../client'
 import { alimenti, ricettaIngredienti, ricette } from '../schema'
@@ -83,9 +83,17 @@ export async function ricalcolaCarte(ids?: number[]): Promise<number> {
  */
 export async function riepilogoCarte(): Promise<string[]> {
   const righe = await db()
-    .select({ ruolo: ricette.ruolo, carta: ricette.carta, titolo: ricette.titolo, minuti: ricette.minutiTotali, etichette: ricette.etichette })
+    .select({ ruolo: ricette.ruolo, carta: ricette.carta, titolo: ricette.titolo, minuti: sql<number>`coalesce(${ricette.minutiVeri}, ${ricette.minutiTotali}, 999)`.mapWith(Number), etichette: ricette.etichette })
     .from(ricette)
-    .where(and(isNotNull(ricette.carta), sql`jsonb_array_length(${ricette.posti}) > 0`))
+    .where(
+      and(
+        isNotNull(ricette.carta),
+        sql`jsonb_array_length(${ricette.posti}) > 0`,
+        // Piatti, non ricette: cinque risotti alla zucca sono uno.
+        isNull(ricette.scarto),
+        sql`coalesce(${ricette.ordine}, 0) = 0`,
+      ),
+    )
   const uscita: string[] = []
 
   for (const ruolo of ['primo', 'secondo', 'piatto_unico', 'contorno']) {
@@ -108,7 +116,7 @@ export async function riepilogoCarte(): Promise<string[]> {
 
     if (ruolo === 'contorno') continue
 
-    const buone = sue.filter((r) => r.carta!.adatta.includes('dimagrire') && (r.minuti ?? 0) <= 45)
+    const buone = sue.filter((r) => r.carta!.adatta.includes('dimagrire') && r.minuti <= 45)
     const famiglie = FAMIGLIE.map((f) => {
       const n = buone.filter((r) => r.carta!.famiglie[0] === f).length
 

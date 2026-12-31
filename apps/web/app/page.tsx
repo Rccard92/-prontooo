@@ -418,7 +418,12 @@ async function appenaSpostata(
 
 /** I pasti in arrivo che non tornano piu', detti per nome e cambiati in un tocco. */
 function Sistema({ pasti }: { pasti: DaSistemare[] }) {
-  const pesanti = pasti.filter((p) => p.motivo === 'peso').length
+  const motivi = new Set(pasti.map((p) => p.motivo))
+  const perche = [
+    motivi.has('tempo') && 'ci vuole più tempo di quello che hai',
+    motivi.has('pasto') && 'non sono ricette per quel pasto',
+    motivi.has('peso') && 'hanno troppi grassi per perdere peso',
+  ].filter((x) => x !== false)
 
   return (
     <form action={sistemaPasti} className="scheda mt-5 p-5">
@@ -426,12 +431,8 @@ function Sistema({ pasti }: { pasti: DaSistemare[] }) {
         {pasti.length === 1 ? 'Un pasto è da cambiare' : `${pasti.length} pasti sono da cambiare`}
       </h2>
       <p className="mt-1 text-[0.9375rem] text-fumo">
-        {pesanti === pasti.length
-          ? 'Per perdere peso c’è di meglio: hanno dentro troppi grassi.'
-          : pesanti === 0
-            ? 'Non sono ricette per quel pasto.'
-            : 'Alcuni non sono per quel pasto, altri sono troppo grassi per perdere peso.'}{' '}
-        Se uno lo vuoi lo stesso, lascialo.
+        {perche.length === 1 ? 'Il motivo: ' : 'I motivi: '}
+        {perche.join(', oppure ')}. Se uno lo vuoi lo stesso, lascialo.
       </p>
       <ul className="my-3 divide-y divide-bordo">
         {pasti.map((p) => (
@@ -444,7 +445,7 @@ function Sistema({ pasti }: { pasti: DaSistemare[] }) {
                 </span>
               </span>
               <span className="pillola shrink-0 bg-limone-tenue text-inchiostro">
-                {p.motivo === 'peso' ? 'Troppo grasso' : `Non da ${p.fascia}`}
+                {p.motivo === 'peso' ? 'Troppo grasso' : p.motivo === 'tempo' ? 'Troppo lungo' : `Non da ${p.fascia}`}
               </span>
             </Link>
           </li>
@@ -530,7 +531,7 @@ export default async function Oggi({
 
       scoperte = await scopertePerUtente(utenteId)
       ;[ricette, kcal, tenute, contorni] = await Promise.all([
-        ricetteDeiPasti(previsti),
+        ricetteDeiPasti(utenteId, previsti),
         kcalDeiPasti(previsti),
         chiaviTenute(utenteId),
         contorniDei(previsti),
