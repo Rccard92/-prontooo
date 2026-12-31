@@ -53,10 +53,24 @@ CODA_MASSIMA = 200
 # Dall'indirizzo si capisce quasi sempre se vale la pena aprire la pagina. Chi
 # decide davvero resta il web, che legge la categoria e gli ingredienti: questo
 # serve solo a non aprire duemila lasagne per trovare le zucchine trifolate.
-SEMBRA_UN_CONTORNO = re.compile(
-    r"contorn|insalata|verdur|grigliat|trifolat|gratinat|in-padella|al-forno|al-vapore"
-    r"|zucchin|melanzan|peperon|carciof|finocch|broccol|cavolfior|cavol|verza|spinac"
-    r"|biet|cicori|fagiolin|asparag|carot|zucca|patat|radicchi|scarol|funghi|pisell",
+# Un contorno si riconosce da come **comincia** il nome del piatto: "zucchine
+# trifolate" lo e', "pasta e zucchine" e "torta di carote" no. Cercare la verdura
+# in qualunque punto dell'indirizzo faceva aprire cento pagine per tenerne sei.
+_COMINCIA_DA_CONTORNO = re.compile(
+    r"(?:contorn|insalat|verdur|pure-|purea-|caponat|peperonat|ratatouille|parmigiana-(?:di|bianca)"
+    r"|chips-di|zucchin|melanzan|peperon[ei]-|friggitell|carciof|finocch|broccol|cavol|cavolett|verz|spinac"
+    r"|biet|cicori|fagiolin|asparag|agrett|carot|zucca|patat|radicchi|scarol|indivi|funghi|champignon"
+    r"|porcini|pisell|cipoll|porri|cardi|puntarell|topinambur|barbabietol|pomodori-|rape|cime-di-rapa"
+    r"|fave|sedano|lattug|crauti|taccole)",
+    re.IGNORECASE,
+)
+# Comincia bene ma e' altro: un primo, un secondo, un dolce, una conserva.
+_NON_E_UN_CONTORNO = re.compile(
+    r"(?<![a-z])(?:past[ae]|spaghett\w*|penne|lasagn\w*|gnocch\w*|zupp\w*|minestr\w*|vellutat\w*|fusilli|risoni|pastina|spatzle|grano"
+    r"|ripien[eaio]|crosta|carne|pancetta|macinato|salsiccia|salsicce|prosciutto|speck|wurstel|bistecc\w*|cotolett\w*|polpett\w*|burger"
+    r"|cozze-e|acciughe|alici|surimi|tort[ae]|crostat\w*|quiche|sformat\w*|muffin|plumcake|dolce|cioccolato"
+    r"|marmellata|biscott\w*|pizz(?:a|e|ette)|panin\w*|focacc\w*|sugo|sott-?olio|sottolio|sott-?aceto"
+    r"|sottaceto|conserva|congelar\w*|come)(?![a-z])",
     re.IGNORECASE,
 )
 
@@ -72,6 +86,16 @@ _PROTEINA = re.compile(
     r"|fagioli|lenticchie|fave|piselli|legumi)(?![a-z])",
     re.IGNORECASE,
 )
+_CARNE_O_PESCE = re.compile(
+    r"(?<![a-z])(?:poll[oi]|tacchino|manzo|vitello|maiale|agnello|coniglio|salmone|tonno|merluzzo"
+    r"|pesce|orata|branzino|platessa|sgombro|baccala|gamber\w+|mazzancolle|calamar\w+|sepp\w+"
+    r"|polpo|cozze|vongole|mare|uov[ao]|tofu|tempeh|seitan)(?![a-z])",
+    re.IGNORECASE,
+)
+_CHICCHI = re.compile(
+    r"(?<![a-z])(?:riso|farro|orzo|cous-?cous|cuscus|quinoa|bulgur|miglio|amaranto|polenta|cereali)(?![a-z])",
+    re.IGNORECASE,
+)
 _GIA_INTERO = re.compile(
     r"piatt[oi]-unic|paella|(?<![a-z])(?:poke|bowl|biryani|bibimbap|jambalaya|chirashi|taboul\w*|tabul\w*)(?![a-z])"
     r"|insalata-(?:di|d)-?(?:riso|farro|orzo|quinoa|cous-?cous|bulgur|cereali)|riso-alla-cantonese",
@@ -80,7 +104,22 @@ _GIA_INTERO = re.compile(
 
 
 def sembra_un_contorno(percorso: str) -> bool:
-    return SEMBRA_UN_CONTORNO.search(percorso) is not None
+    """Comincia con una verdura, e nel resto non c'e' quello che la fa diventare altro."""
+    nome = percorso.rstrip("/").rsplit("/", 1)[-1]
+
+    if not _COMINCIA_DA_CONTORNO.match(nome) or _NON_E_UN_CONTORNO.search(nome):
+        return False
+
+    # Con una proteina e' un secondo, con un cereale un piatto unico. I legumi no:
+    # "insalata di ceci" e "patate e piselli" sono contorni.
+    return not (_CARNE_O_PESCE.search(nome) or _CHICCHI.search(nome))
+
+
+def nome_del_piatto(url: str) -> str:
+    """Il nome in fondo all'indirizzo, uguale fra un sito e l'altro."""
+    nome = urlparse(url).path.rstrip("/").rsplit("/", 1)[-1].lower()
+
+    return re.sub(r"(?:-\d+)?(?:\.html?)?$", "", nome)
 
 
 def sembra_un_piatto_unico(percorso: str) -> bool:
@@ -273,11 +312,16 @@ def raccogli_mirate(
             _INDIRIZZI = list(dict.fromkeys(trovati))
             random.shuffle(_INDIRIZZI)
 
+        # Un nome che c'e' gia' e' quasi sempre lo stesso piatto da un altro sito:
+        # non conta per il traguardo, e leggerlo si paga lo stesso.
+        nomi = {nome_del_piatto(u) for u in conosciuti}
+
         for ricerca in aperte:
             da_fare = [
                 u
                 for u in _INDIRIZZI
                 if u not in conosciuti
+                and nome_del_piatto(u) not in nomi
                 and (ricerca.ruolo, u) not in _PROVATI
                 and ricerca.sembra(urlparse(u).path)
             ]
@@ -289,11 +333,15 @@ def raccogli_mirate(
                 if tenute >= mancano or totale >= posto:
                     break
 
+                if nome_del_piatto(url) in nomi:
+                    continue
+
                 _PROVATI.add((ricerca.ruolo, url))
                 provate += 1
 
                 if importa(cliente, base, segreto, url, ricerca.ruolo):
                     conosciuti.add(url)
+                    nomi.add(nome_del_piatto(url))
                     tenute += 1
                     totale += 1
                 time.sleep(PAUSA)

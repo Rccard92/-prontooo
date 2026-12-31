@@ -32,6 +32,39 @@ class Riconoscere(unittest.TestCase):
         ):
             self.assertFalse(r.sembra_un_piatto_unico(percorso), percorso)
 
+    def test_un_contorno_comincia_con_la_verdura(self) -> None:
+        for percorso in (
+            "/Zucchine-trifolate.html",
+            "/ricetta/insalata-di-ceci.htm",
+            "/ricette/per-categoria/finocchi-gratinati-light/",
+            "/ricetta/pure-di-patate.htm",
+            "/Patate-dolci-al-forno.html",
+            "/ricetta/contorno-di-pisellini.html",
+        ):
+            self.assertTrue(r.sembra_un_contorno(percorso), percorso)
+
+    def test_una_verdura_nel_nome_non_basta(self) -> None:
+        for percorso in (
+            "/pasta-e-zucchine.htm",
+            "/torta-di-carote.htm",
+            "/pollo-in-padella-con-peperoni.html",
+            "/insalata-di-riso.htm",
+            "/insalata-di-pollo.htm",
+            "/patate-e-cozze.htm",
+            "/zucchine-ripiene-di-carne.htm",
+            "/melanzane-sott-olio.htm",
+            # La cartella non conta, conta il nome del piatto.
+            "/verdure/lasagne.htm",
+        ):
+            self.assertFalse(r.sembra_un_contorno(percorso), percorso)
+
+    def test_lo_stesso_nome_su_due_siti(self) -> None:
+        self.assertEqual(
+            r.nome_del_piatto("https://a.it/Finocchi-Gratinati.html"),
+            r.nome_del_piatto("https://b.it/ricetta/finocchi-gratinati-1.htm"),
+        )
+        self.assertEqual(r.nome_del_piatto("https://c.it/ricette/verza-stufata/"), "verza-stufata")
+
 
 class Mirate(unittest.TestCase):
     def setUp(self) -> None:
@@ -62,9 +95,6 @@ class Mirate(unittest.TestCase):
         self.assertCountEqual(
             self.chieste,
             [
-                # "insalata" potrebbe essere un contorno: rifiutata li', si
-                # riprova come piatto unico.
-                ("insalata-di-riso-e-tonno.html", "contorno"),
                 ("zucchine-in-padella.html", "contorno"),
                 ("insalata-di-riso-e-tonno.html", "piatto_unico"),
             ],
@@ -73,6 +103,12 @@ class Mirate(unittest.TestCase):
         self.chieste.clear()
         self.assertEqual(r.raccogli_mirate("b", "s", conosciuti, {}, 100), 0)
         self.assertEqual(self.chieste, [])
+
+    def test_un_piatto_che_c_e_gia_non_si_riapre(self) -> None:
+        conosciuti = {"https://b.it/ricetta/Zucchine-in-padella-2.htm"}
+
+        r.raccogli_mirate("b", "s", conosciuti, {}, 100)
+        self.assertNotIn(("zucchine-in-padella.html", "contorno"), self.chieste)
 
     def test_a_traguardo_raggiunto_non_si_apre_niente(self) -> None:
         pieni = {x.ruolo: x.obiettivo for x in r.RICERCHE}
