@@ -9,6 +9,7 @@ import { VOCABOLARIO } from './alimenti/vocabolario'
 import { db } from './client'
 import { ricalcolaCarte, riepilogoCarte } from './ricette/carte'
 import { COTTURE, cottureDi } from './ricette/cotture'
+import { stampaInventario } from './ricette/inventario'
 import { FONTE_NOSTRA, NOSTRE, PREFISSO_NOSTRE, minimiDi } from './ricette/nostre'
 import {
   alimenti,
@@ -457,6 +458,8 @@ async function seed() {
   await seedEtichetteRicette()
   console.log(`carte: ${await ricalcolaCarte()} aggiornate`)
   for (const riga of await riepilogoCarte()) console.log(riga)
+  // Serve una volta, per il controllo a mano dei doppioni. Non deve fermare un rilascio.
+  await stampaInventario().catch((errore) => console.error('inventario fallito:', errore))
 
   console.log(
     inseriti.length === 0
